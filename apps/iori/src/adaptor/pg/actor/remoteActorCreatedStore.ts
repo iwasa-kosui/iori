@@ -11,6 +11,7 @@ const store = async (event: RemoteActorCreated): RA<void, never> => {
       uri: event.aggregateState.uri,
       inboxUrl: event.aggregateState.inboxUrl,
       type: event.aggregateState.type,
+      logoUri: event.aggregateState.logoUri,
     });
     await tx.insert(remoteActorsTable).values({
       actorId: event.aggregateId,
