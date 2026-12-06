@@ -1,0 +1,9 @@
+{
+  "name": "iori-workspace",
+  "private": true,
+  "license": "MIT",
+  "packageManager": "pnpm@10.12.4",
+  "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true"
+  }
+}
