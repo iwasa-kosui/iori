@@ -32,7 +32,7 @@ const createCloudflare = () => ({
 describe('setup', () => {
   let root: string;
   let cloudflare: ReturnType<typeof createCloudflare>;
-  let calls: { args: string[]; options: WranglerOptions | undefined }[];
+  let calls: { args: string[]; options: WranglerOptions | undefined; given: string[] }[];
   let output: string[];
   let questions: string[];
 
@@ -53,8 +53,12 @@ describe('setup', () => {
   const creations = () => commands().filter((command) => / create /.test(command));
   const deployed = () => commands().some((command) => command.startsWith('deploy '));
 
-  const wrangler = (args: readonly string[], options?: WranglerOptions): WranglerResult => {
-    calls.push({ args: [...args], options });
+  const accountConfigPath = () => join(root, 'wrangler.account.json');
+
+  const wrangler = (given: readonly string[], options?: WranglerOptions): WranglerResult => {
+    const at = given.indexOf(accountConfigPath());
+    const args = at < 0 ? [...given] : [...given.slice(0, at - 1), ...given.slice(at + 1)];
+    calls.push({ args, options, given: [...given] });
     const command = args.join(' ');
     for (const [prefix, result] of cloudflare.failures) {
       if (command.startsWith(prefix)) return result;
@@ -129,6 +133,7 @@ describe('setup', () => {
       run,
       fetchImpl,
       settingsPath: settingsPath(),
+      accountConfigPath: accountConfigPath(),
       terminal,
       ask: (question) => {
         questions.push(question);
@@ -450,6 +455,36 @@ describe('setup', () => {
 
     await expect(setup({ argv: [], env: { LANG: 'ja_JP.UTF-8', IORI_SETTINGS_PATH: path }, run: wrangler }))
       .rejects.toThrow(path);
+    expect(calls).toEqual([]);
+  });
+
+  it('アカウントに依存するコマンドは、すべて保存するアカウントの設定を --config で渡す', async () => {
+    await runSetup();
+    await runSetup(['--new-invite']);
+
+    const unscoped = calls.filter(({ given }) => !given.includes('--config')).map(({ args }) => args.join(' '));
+    expect([...new Set(unscoped)]).toEqual(['whoami --json', 'auth token --json']);
+    expect(JSON.parse(readFileSync(accountConfigPath(), 'utf8'))).toEqual({ account_id: ACCOUNT_ID });
+    expect(statSync(accountConfigPath()).mode & 0o777).toBe(0o600);
+  });
+
+  it('初回にデプロイが1件も無い同名の Worker があれば、上書きせずに停止する', async () => {
+    cloudflare.failures.set('deployments list', ok('[]'));
+
+    await expect(runSetup()).rejects.toThrow('既に存在する');
+    expect(creations()).toEqual([]);
+  });
+
+  it('削除の途中の印があれば、deploy も invite も停止して destroy を案内する', async () => {
+    await runSetup();
+    writeFileSync(
+      settingsPath(),
+      JSON.stringify({ ...JSON.parse(readFileSync(settingsPath(), 'utf8')), destroying: true }),
+    );
+    calls = [];
+
+    await expect(runSetup()).rejects.toThrow('iori destroy --cancel');
+    await expect(runSetup(['--new-invite'])).rejects.toThrow('iori destroy');
     expect(calls).toEqual([]);
   });
 
