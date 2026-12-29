@@ -5,10 +5,9 @@ import { blueskyItemActionProps } from './blueskyPostActions.ts';
 import { BlueskyReplyModal } from './BlueskyReplyModal.tsx';
 import { BlueskyReportPostModal } from './BlueskyReportPostModal.tsx';
 import { BlueskyTimelineItemView } from './BlueskyTimelineItemView.tsx';
+import { secondaryButtonClass } from './styles.ts';
 
-const mutedTextClass = 'text-charcoal-light dark:text-gray-400 mb-4';
-const retryButtonClass =
-  'rounded-clay bg-terracotta text-white px-4 py-2 shadow-clay-sm disabled:opacity-50 disabled:cursor-not-allowed';
+const mutedTextClass = 'py-8 text-center text-sm text-muted';
 
 const EMPTY_MESSAGE = 'Bluesky でブックマークした投稿はまだありません';
 
@@ -19,33 +18,29 @@ export const BlueskyBookmarksList = () => {
   if (state.kind === 'loading') return <p class={mutedTextClass}>読み込んでいます</p>;
   if (state.kind === 'error') {
     return (
-      <div class='space-y-3'>
+      <div class='space-y-3 text-center'>
         <p class={mutedTextClass}>{blueskyBookmarksLoadErrorMessage(state.error)}</p>
-        <button type='button' class={retryButtonClass} onClick={reload}>もう一度読み込む</button>
+        <button type='button' class={secondaryButtonClass} onClick={reload}>もう一度読み込む</button>
       </div>
     );
   }
   return (
     <>
       {state.items.length === 0
-        ? (
-          <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-8 text-center'>
-            <p class='text-charcoal-light dark:text-gray-400'>{EMPTY_MESSAGE}</p>
-          </div>
-        )
+        ? <p class={mutedTextClass}>{EMPTY_MESSAGE}</p>
         : (
-          <div class='space-y-6 py-2'>
+          <div>
             {state.items.map((item) => (
               <BlueskyTimelineItemView key={item.feedItemId} item={item} {...blueskyItemActionProps(actions, item)} />
             ))}
           </div>
         )}
       {state.loadMoreFailure !== undefined && (
-        <div class='py-4 space-y-3'>
-          <p class='text-charcoal-light dark:text-gray-400'>
+        <div class='space-y-3 py-4 text-center'>
+          <p class='text-sm text-muted'>
             {blueskyBookmarksLoadErrorMessage(state.loadMoreFailure.error)}
           </p>
-          <button type='button' class={retryButtonClass} disabled={state.isLoadingMore} onClick={retryLoadMore}>
+          <button type='button' class={secondaryButtonClass} disabled={state.isLoadingMore} onClick={retryLoadMore}>
             もう一度読み込む
           </button>
         </div>

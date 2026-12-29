@@ -69,7 +69,7 @@ export const submitPost = async (
   try {
     await saveMediaDescriptions(value.uploaded, deps);
   } catch (err) {
-    return { kind: 'failed', message: failureMessage('save the image description', err) };
+    return { kind: 'failed', message: failureMessage('画像の説明の保存', err) };
   }
   if (value.destination === 'bluesky') {
     if (value.visibility !== 'public') return { kind: 'failed', message: BLUESKY_ONLY_VISIBILITY_ERROR };
@@ -82,7 +82,7 @@ export const submitPost = async (
       });
       return { kind: 'postedToBluesky', url };
     } catch (err) {
-      return { kind: 'failed', message: blueskyFailureMessage('post', err) };
+      return { kind: 'failed', message: blueskyFailureMessage('投稿', err) };
     }
   }
   const spoilerText = value.cw.trim();
@@ -98,7 +98,7 @@ export const submitPost = async (
       ...(value.sensitive ? { sensitive: true } : {}),
     });
   } catch (err) {
-    return { kind: 'failed', message: failureMessage('post', err) };
+    return { kind: 'failed', message: failureMessage('投稿', err) };
   }
   deps.onPosted(status);
   return { kind: 'posted', status };

@@ -5,12 +5,10 @@ type Props = Readonly<{
 }>;
 
 const BASE_CLASS =
-  'flex items-center justify-center p-2 rounded-xl border transition-colors disabled:opacity-50 disabled:cursor-not-allowed';
+  'flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-md border disabled:cursor-not-allowed disabled:opacity-50';
 // フォロー中: 塗りつぶし。未フォロー（枠線のみ）と色だけでなく形でも見分けられるようにする
-const FOLLOWING_CLASS =
-  'border-sage-dark bg-sage-dark text-white hover:bg-sage dark:border-sage dark:bg-sage dark:text-gray-900 dark:hover:bg-sage-dark dark:hover:text-white';
-const NOT_FOLLOWING_CLASS =
-  'border-warm-gray-dark dark:border-gray-600 text-charcoal-light dark:text-gray-400 hover:border-sage-dark hover:text-sage-dark dark:hover:border-sage dark:hover:text-sage hover:bg-sand-light dark:hover:bg-gray-700';
+const FOLLOWING_CLASS = 'border-ink bg-ink text-canvas';
+const NOT_FOLLOWING_CLASS = 'border-line text-ink hover:bg-surface';
 
 const PersonPaths = () => (
   <>

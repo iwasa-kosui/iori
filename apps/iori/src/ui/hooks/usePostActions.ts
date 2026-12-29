@@ -96,7 +96,7 @@ export const usePostActions = ({
           });
         } catch (error) {
           console.error('Failed to like:', error);
-          alert(failureMessage('like', error));
+          alert(failureMessage('いいね', error));
         } finally {
           setLikingPostId(null);
         }
@@ -118,7 +118,7 @@ export const usePostActions = ({
           });
         } catch (error) {
           console.error('Failed to undo like:', error);
-          alert(failureMessage('undo like', error));
+          alert(failureMessage('いいねの取り消し', error));
         } finally {
           setUndoingLikePostId(null);
         }
@@ -139,7 +139,7 @@ export const usePostActions = ({
           });
         } catch (error) {
           console.error('Failed to bookmark:', error);
-          alert(failureMessage('bookmark', error));
+          alert(failureMessage('ブックマーク', error));
         }
       }),
     [updateTimelineItem, updateThreadPost],
@@ -158,7 +158,7 @@ export const usePostActions = ({
           });
         } catch (error) {
           console.error('Failed to remove bookmark:', error);
-          alert(failureMessage('remove bookmark', error));
+          alert(failureMessage('ブックマークの削除', error));
         }
       }),
     [updateTimelineItem, updateThreadPost],
@@ -177,7 +177,7 @@ export const usePostActions = ({
         updateThreadPost?.(postId, applyRepost);
       } catch (error) {
         console.error('Failed to repost:', error);
-        alert(failureMessage('repost', error));
+        alert(failureMessage('リポスト', error));
       } finally {
         setRepostingPostId(null);
       }
@@ -187,7 +187,7 @@ export const usePostActions = ({
 
   const undoRepost = useCallback(
     async (postId: string) => {
-      if (!confirm('Are you sure you want to undo this repost?')) {
+      if (!confirm('リポストを取り消しますか？')) {
         return;
       }
       setUndoingRepostPostId(postId);
@@ -199,7 +199,7 @@ export const usePostActions = ({
         updateThreadPost?.(postId, applyUndo);
       } catch (error) {
         console.error('Failed to undo repost:', error);
-        alert(failureMessage('undo repost', error));
+        alert(failureMessage('リポストの取り消し', error));
       } finally {
         setUndoingRepostPostId(null);
       }
@@ -216,7 +216,7 @@ export const usePostActions = ({
         onPostDeleted?.(postId);
       } catch (error) {
         console.error('Failed to delete:', error);
-        alert(failureMessage('delete', error));
+        alert(failureMessage('削除', error));
       } finally {
         setDeletingPostId(null);
       }
@@ -232,7 +232,7 @@ export const usePostActions = ({
         removeAccountPosts(accountId);
       } catch (error) {
         console.error('Failed to mute:', error);
-        alert(failureMessage('mute', error));
+        alert(failureMessage('ミュート', error));
       }
     },
     [removeAccountPosts],
@@ -250,7 +250,7 @@ export const usePostActions = ({
         removeAccountPosts(accountId);
       } catch (error) {
         console.error('Failed to block:', error);
-        alert(failureMessage('block', error));
+        alert(failureMessage('ブロック', error));
       }
     },
     [removeAccountPosts],
@@ -272,7 +272,7 @@ export const usePostActions = ({
       });
     } catch (error) {
       console.error('Failed to react:', error);
-      alert(failureMessage('add reaction', error));
+      alert(failureMessage('リアクション', error));
     } finally {
       setEmojiReactingPostId(null);
     }
@@ -295,7 +295,7 @@ export const usePostActions = ({
       });
     } catch (error) {
       console.error('Failed to undo react:', error);
-      alert(failureMessage('remove reaction', error));
+      alert(failureMessage('リアクションの取り消し', error));
     } finally {
       setEmojiReactingPostId(null);
     }

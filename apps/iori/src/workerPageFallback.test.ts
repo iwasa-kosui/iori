@@ -106,7 +106,7 @@ describe('createWorkerPageFallback', () => {
     const html = await (await fallback(new Request('https://worker.test/about')))?.text() ?? '';
 
     expect(html).toContain('<html lang="ja">');
-    expect(html).toContain('<title>About | My Site</title>');
+    expect(html).toContain('<title>このサイトについて | My Site</title>');
     expect(html).toContain('<meta name="description" content="A site for tests">');
     expect(html).toContain('<meta name="apple-mobile-web-app-title" content="My Site">');
     expect(html).toContain('data-site-name="My Site"');

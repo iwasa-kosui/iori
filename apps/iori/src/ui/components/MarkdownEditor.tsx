@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'hono/jsx';
 import { useMentionSuggestions } from '../hooks/useMentionSuggestions.ts';
 import { shouldResetPreview } from './markdownEditorPreview.ts';
 import { mentionOptionId, MentionSuggestionList } from './MentionSuggestionList.tsx';
+import { inputClass, postContentClass } from './styles.ts';
 
 type TabMode = 'markdown' | 'preview';
 
@@ -14,16 +15,22 @@ type Props = Readonly<{
   minHeight?: string;
   disabled?: boolean;
   name?: string;
+  /** 外側の枠の中に置くときは、自分の枠線を持たない */
+  bare?: boolean;
+  /** 入力した行数に合わせて高さを伸ばす */
+  autoGrow?: boolean;
 }>;
 
 export const MarkdownEditor = ({
   value,
   onChange,
   onKeyDown,
-  placeholder = 'いまどうしてる？',
+  placeholder = '本文を入力',
   minHeight = '150px',
   disabled = false,
   name,
+  bare = false,
+  autoGrow = false,
 }: Props) => {
   const [activeTab, setActiveTab] = useState<TabMode>('markdown');
   const [previewHtml, setPreviewHtml] = useState('');
@@ -31,6 +38,19 @@ export const MarkdownEditor = ({
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const mention = useMentionSuggestions({ value, onChange });
   const mentionListId = `mention-list-${useId()}`;
+
+  useEffect(() => {
+    const textarea = mention.textareaRef.current;
+    if (!autoGrow || textarea === null) return;
+    textarea.style.height = 'auto';
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  }, [autoGrow, value, activeTab]);
+
+  const boxClass = bare
+    ? 'block w-full resize-none border-0 bg-transparent px-3 pb-2 pr-24 pt-2.5 text-ink placeholder-faint focus-visible:outline-none'
+    : `${inputClass} resize-none pb-11`;
+  // 自動で伸ばすときに style を渡すと、再描画のたびに調整した高さが消える
+  const boxStyle = autoGrow ? undefined : { minHeight };
 
   useEffect(() => {
     if (!shouldResetPreview(value)) return;
@@ -119,36 +139,39 @@ export const MarkdownEditor = ({
               aria-controls={mentionListId}
               aria-activedescendant={mention.isOpen ? mentionOptionId(mentionListId, mention.activeIndex) : undefined}
               disabled={disabled}
-              class='w-full h-full px-4 py-3 rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset resize-none transition-all pb-9'
-              style={{ minHeight }}
+              rows={2}
+              class={`${boxClass} ${autoGrow ? 'min-h-[60px] overflow-hidden' : 'h-full'}`}
+              style={boxStyle}
             />
           )
           : (
             <div
-              class='h-full px-4 py-3 pb-9 rounded-clay bg-warm-gray dark:bg-gray-700 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset overflow-y-auto'
-              style={{ minHeight }}
+              class={bare
+                ? 'min-h-[60px] flex-1 overflow-y-auto px-3 pb-2 pr-24 pt-2.5'
+                : 'h-full overflow-y-auto rounded-md border border-line px-3 py-2 pb-11'}
+              style={boxStyle}
             >
               {isLoadingPreview
                 ? (
-                  <p class='text-charcoal-light dark:text-gray-500'>
+                  <p class='text-faint'>
                     プレビューを読み込んでいます...
                   </p>
                 )
                 : previewError
                 ? (
-                  <p class='text-red-600 dark:text-red-400'>
+                  <p class='text-danger'>
                     {previewError}
                   </p>
                 )
                 : previewHtml
                 ? (
                   <div
-                    class='text-charcoal dark:text-gray-200 prose dark:prose-invert prose-sm max-w-none [&_a]:text-terracotta dark:[&_a]:text-terracotta-light hover:[&_a]:underline [&_ul]:list-disc [&_ol]:list-decimal [&_li]:ml-5 [&_p]:mb-4 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:p-4 [&_code]:text-sm [&_pre_code]:bg-transparent [&_h2]:text-xl [&_h2]:font-bold [&_h2]:mb-2 [&_h3]:text-lg [&_h3]:font-bold [&_h3]:mb-2'
+                    class={postContentClass}
                     dangerouslySetInnerHTML={{ __html: previewHtml }}
                   />
                 )
                 : (
-                  <p class='text-charcoal-light dark:text-gray-500'>
+                  <p class='text-faint'>
                     プレビューする内容がありません
                   </p>
                 )}
@@ -168,10 +191,8 @@ export const MarkdownEditor = ({
           type='button'
           aria-pressed={activeTab === 'preview'}
           onClick={() => handleTabChange(activeTab === 'preview' ? 'markdown' : 'preview')}
-          class={`absolute bottom-2 right-2 px-2 py-0.5 text-xs rounded-full transition-colors ${
-            activeTab === 'preview'
-              ? 'bg-terracotta/10 text-terracotta dark:text-terracotta-light'
-              : 'text-charcoal-light dark:text-gray-400 hover:text-terracotta dark:hover:text-terracotta-light'
+          class={`absolute right-1 min-h-9 px-2 text-xs text-faint touch:min-h-11 hover:text-ink ${
+            bare ? 'top-1' : 'bottom-1'
           }`}
         >
           {activeTab === 'preview' ? '編集に戻る' : 'プレビュー'}

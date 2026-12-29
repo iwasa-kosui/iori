@@ -1,3 +1,5 @@
+import { actionButtonClass } from './styles.ts';
+
 type Props = Readonly<{
   bookmarked: boolean;
   onBookmark: (() => void) | undefined;
@@ -19,11 +21,7 @@ export const BookmarkButton = ({ bookmarked, onBookmark, onUndoBookmark }: Props
         event.stopPropagation();
         action();
       }}
-      class={`flex items-center gap-1 transition-colors ${
-        bookmarked
-          ? 'text-terracotta dark:text-terracotta-light'
-          : 'text-charcoal-light hover:text-terracotta dark:text-gray-400 dark:hover:text-terracotta-light'
-      }`}
+      class={actionButtonClass(bookmarked ? 'active' : 'idle')}
       title={label}
       aria-label={label}
       aria-pressed={bookmarked}

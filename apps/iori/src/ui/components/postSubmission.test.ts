@@ -206,7 +206,7 @@ describe('submitPost', () => {
 
     expect(result).toEqual({
       kind: 'failed',
-      message: 'Failed to save the image description. Please try again.',
+      message: '画像の説明の保存に失敗しました。もう一度お試しください。',
     });
     expect(create).not.toHaveBeenCalled();
     expect(onPosted).not.toHaveBeenCalled();
@@ -224,7 +224,7 @@ describe('submitPost', () => {
       onPosted,
     });
 
-    expect(result).toEqual({ kind: 'failed', message: 'Failed to post. Please try again.' });
+    expect(result).toEqual({ kind: 'failed', message: '投稿に失敗しました。もう一度お試しください。' });
     expect(onPosted).not.toHaveBeenCalled();
   });
 
@@ -364,7 +364,7 @@ describe('submitPost to Bluesky only', () => {
       onPosted,
     });
 
-    expect(result).toEqual({ kind: 'failed', message: 'Failed to post: Bluesky に送れる本文は 300 文字までです' });
+    expect(result).toEqual({ kind: 'failed', message: '投稿に失敗しました: Bluesky に送れる本文は 300 文字までです' });
     expect(create).not.toHaveBeenCalled();
     expect(onPosted).not.toHaveBeenCalled();
   });

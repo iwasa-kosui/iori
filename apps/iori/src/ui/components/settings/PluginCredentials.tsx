@@ -7,13 +7,7 @@ import {
   isUnauthorizedError,
   type PluginSecretsProblem,
 } from '../../api/mastodonClient.ts';
-
-const inputClass =
-  'w-full px-4 py-2 rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset';
-const primaryButtonClass =
-  'px-4 py-1.5 bg-terracotta hover:bg-terracotta-dark disabled:opacity-50 text-white text-sm font-medium rounded-clay transition-all shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98]';
-const secondaryButtonClass =
-  'px-4 py-1.5 text-sm text-terracotta hover:text-terracotta-dark dark:text-terracotta-light underline disabled:opacity-50';
+import { dangerTextButtonClass, inputClass, primaryButtonClass } from '../styles.ts';
 
 const MAX_SECRET_LENGTH = 4096;
 
@@ -42,13 +36,9 @@ export const PluginActorSecretsView = (
   if (secrets === undefined && problem === undefined && errorText === undefined) return null;
   return (
     <div class='space-y-3'>
-      <p class='text-sm font-medium text-charcoal dark:text-gray-200'>秘密値</p>
-      {problem !== undefined && (
-        <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>{secretsProblemText(problem)}</p>
-      )}
-      {errorText !== undefined && (
-        <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>{errorText}</p>
-      )}
+      <p class='text-sm font-medium text-ink'>秘密値</p>
+      {problem !== undefined && <p role='alert' class='text-sm text-danger'>{secretsProblemText(problem)}</p>}
+      {errorText !== undefined && <p role='alert' class='text-sm text-danger'>{errorText}</p>}
       <ul class='space-y-3'>
         {(secrets ?? []).map((secret) => {
           const id = `${idPrefix}-${secret.name}`;
@@ -56,9 +46,9 @@ export const PluginActorSecretsView = (
           const isBusy = busyName === secret.name;
           return (
             <li key={secret.name} class='space-y-1'>
-              <label for={id} class='flex items-center gap-2 text-sm text-charcoal dark:text-gray-200'>
+              <label for={id} class='flex items-center gap-2 text-sm text-ink'>
                 <span>{secret.name}</span>
-                <span class='text-xs text-charcoal-light dark:text-gray-400'>{statusText(secret.isSet)}</span>
+                <span class='text-xs text-muted'>{statusText(secret.isSet)}</span>
               </label>
               <input
                 id={id}
@@ -75,19 +65,21 @@ export const PluginActorSecretsView = (
                     type='button'
                     disabled={busyName !== undefined}
                     onClick={() => onRemove(secret.name)}
-                    class={secondaryButtonClass}
+                    class={dangerTextButtonClass}
                   >
                     削除
                   </button>
                 )}
-                <button
-                  type='button'
-                  disabled={busyName !== undefined || draft === ''}
-                  onClick={() => onSave(secret.name)}
-                  class={primaryButtonClass}
-                >
-                  {isBusy ? '保存中' : '保存'}
-                </button>
+                {draft !== '' && (
+                  <button
+                    type='button'
+                    disabled={busyName !== undefined}
+                    onClick={() => onSave(secret.name)}
+                    class={primaryButtonClass}
+                  >
+                    {isBusy ? '保存中...' : '保存'}
+                  </button>
+                )}
               </div>
             </li>
           );
@@ -159,7 +151,7 @@ export const PluginActorSecretsEditor = ({ idPrefix, load, save, remove }: Actor
   };
 
   if (loadFailed) {
-    return <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>秘密値を読み込めませんでした</p>;
+    return <p role='alert' class='text-sm text-danger'>秘密値を読み込めませんでした</p>;
   }
   return (
     <PluginActorSecretsView
@@ -184,18 +176,18 @@ export const PluginInstanceSecretsView = ({ secrets }: InstanceViewProps) => {
   if (secrets === undefined) return null;
   return (
     <div class='space-y-2'>
-      <p class='text-sm font-medium text-charcoal dark:text-gray-200'>秘密値</p>
+      <p class='text-sm font-medium text-ink'>秘密値</p>
       <ul class='space-y-2'>
         {secrets.map((secret) => (
           <li key={secret.name} class='space-y-0.5'>
-            <div class='flex items-center gap-2 text-sm text-charcoal dark:text-gray-200'>
+            <div class='flex items-center gap-2 text-sm text-ink'>
               <span>{secret.name}</span>
-              <span class='text-xs text-charcoal-light dark:text-gray-400'>{statusText(secret.isSet)}</span>
+              <span class='text-xs text-muted'>{statusText(secret.isSet)}</span>
             </div>
-            <code class='block text-xs text-charcoal-light dark:text-gray-400'>{secret.envName}</code>
+            <code class='block text-xs text-muted'>{secret.envName}</code>
             {!secret.isSet && (
-              <span class='block text-xs text-charcoal-light dark:text-gray-400'>
-                運用者が Worker の secret にこの名前で値を入れます
+              <span class='block text-xs text-muted'>
+                運用者が Worker の secret にこの名前で値を設定します
               </span>
             )}
           </li>
@@ -224,7 +216,7 @@ export const PluginInstanceSecretsPanel = ({ load }: InstancePanelProps) => {
   }, []);
 
   if (loadFailed) {
-    return <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>秘密値を読み込めませんでした</p>;
+    return <p role='alert' class='text-sm text-danger'>秘密値を読み込めませんでした</p>;
   }
   return <PluginInstanceSecretsView secrets={secrets} />;
 };

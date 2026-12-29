@@ -1,3 +1,5 @@
+import { type InvalidUploadImageError, UploadImage } from '../../domain/image/uploadImage.ts';
+
 export type ProfileUpdate = Readonly<{
   displayName?: string;
   note?: string;
@@ -30,3 +32,20 @@ export const toProfileUpdate = (form: FormData, initial: ProfileInitialValues): 
 };
 
 export const isEmptyProfileUpdate = (update: ProfileUpdate): boolean => Object.keys(update).length === 0;
+
+const IMAGE_PROBLEMS: Readonly<Record<InvalidUploadImageError['detail']['reason'], string>> = {
+  empty: 'のファイルが空です',
+  tooLarge: 'は 5MB 以下の画像を選択してください',
+  unsupportedFormat: 'は JPEG、PNG、GIF、WebP のいずれかを選択してください',
+  corrupted: 'のファイルを読み込めませんでした',
+};
+
+export const profileImageProblem = async (update: ProfileUpdate): Promise<string | undefined> => {
+  const images = [['プロフィール画像', update.avatar], ['バナー', update.header]] as const;
+  for (const [label, file] of images) {
+    if (file === undefined) continue;
+    const result = UploadImage.validate(new Uint8Array(await file.arrayBuffer()));
+    if (!result.ok) return `${label}${IMAGE_PROBLEMS[result.err.detail.reason]}`;
+  }
+  return undefined;
+};

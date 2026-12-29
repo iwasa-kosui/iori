@@ -18,6 +18,8 @@ import { BlueskyChatComposer } from '../components/BlueskyChatComposer.tsx';
 import { FediverseChatConvoRow } from '../components/FediverseChatConvoRow.tsx';
 import { FediverseChatMessageItem } from '../components/FediverseChatMessageItem.tsx';
 import { FediverseNewConversation } from '../components/FediverseNewConversation.tsx';
+import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import { secondaryButtonClass, textButtonClass } from '../components/styles.ts';
 import {
   FEDIVERSE_ENCRYPTION_NOTICE,
   fediverseConversationTitle,
@@ -34,9 +36,7 @@ import {
 const POLL_INTERVAL_MS = 15 * 1000;
 const NEAR_BOTTOM_PX = 200;
 
-const mutedClass = 'text-charcoal-light dark:text-gray-400';
-const secondaryButtonClass =
-  'px-4 py-2 rounded-xl text-sm text-charcoal dark:text-gray-200 bg-sand-light dark:bg-gray-700 hover:opacity-80 transition-opacity disabled:opacity-50';
+const mutedClass = 'text-muted';
 
 const isNearBottom = (): boolean =>
   document.documentElement.scrollHeight - window.scrollY - window.innerHeight < NEAR_BOTTOM_PX;
@@ -87,20 +87,20 @@ export const FediverseConversationSection = () => {
 
   return (
     <section class='space-y-3' data-testid='fediverse-section'>
-      <h2 class='text-lg font-bold text-charcoal dark:text-white'>Fediverse</h2>
+      <h2 class='border-b border-line pb-2 text-base font-bold text-ink'>Fediverse</h2>
       <FediverseNewConversation />
-      {error !== null && <p role='alert' class='text-sm text-red-600 dark:text-red-400'>{error}</p>}
+      {error !== null && <Notice tone='error'>{error}</Notice>}
       {conversations === null
-        ? error === null && <p class={mutedClass}>Loading...</p>
+        ? error === null && <Loading />
         : (
           <>
             {conversations.map((conversation) => (
               <FediverseChatConvoRow key={conversation.key} conversation={conversation} now={now} />
             ))}
-            {conversations.length === 0 && <p class={mutedClass}>まだ会話がありません。</p>}
+            {conversations.length === 0 && <EmptyText>まだ会話がありません</EmptyText>}
             {cursor !== undefined && (
               <button type='button' onClick={loadMore} disabled={isLoadingMore} class={secondaryButtonClass}>
-                {isLoadingMore ? '読み込み中' : 'さらに読み込む'}
+                {isLoadingMore ? '読み込み中...' : 'さらに読み込む'}
               </button>
             )}
           </>
@@ -243,27 +243,25 @@ export const FediverseConversationPage = ({ conversationKey }: Readonly<{ conver
     }
   };
 
-  const backLink = (
-    <a href='/messages' class='text-sm text-terracotta hover:underline dark:text-terracotta-light'>← メッセージ</a>
-  );
+  const backLink = <a href='/messages' class={textButtonClass}>← メッセージ</a>;
 
   if (loadError !== null) {
     return (
       <>
         <div class='mb-4'>{backLink}</div>
-        <p role='alert' class='text-red-600 dark:text-red-400'>{loadError}</p>
+        <Notice tone='error'>{loadError}</Notice>
       </>
     );
   }
-  if (conversation === null || viewerAccountId === null || !isLoaded) return <p class={mutedClass}>Loading...</p>;
+  if (conversation === null || viewerAccountId === null || !isLoaded) return <Loading />;
 
   const now = Date.now();
 
   return (
     <>
-      <header class='mb-4 space-y-2'>
+      <header class='mb-4 border-b border-line pb-3'>
         {backLink}
-        <h1 class='text-xl font-bold text-charcoal dark:text-white truncate'>
+        <h1 class='text-xl font-bold text-ink truncate'>
           {conversation.peers.length === 0
             ? fediverseConversationTitle(conversation.peers)
             : conversation.peers.map((peer) => (
@@ -276,12 +274,12 @@ export const FediverseConversationPage = ({ conversationKey }: Readonly<{ conver
       {olderCursor !== undefined && (
         <div class='mb-4 text-center'>
           <button type='button' onClick={loadOlder} disabled={isLoadingOlder} class={secondaryButtonClass}>
-            {isLoadingOlder ? '読み込み中' : '以前のメッセージを読み込む'}
+            {isLoadingOlder ? '読み込み中...' : '以前のメッセージを読み込む'}
           </button>
         </div>
       )}
       {messages.length === 0
-        ? <p class={mutedClass}>まだメッセージはありません。</p>
+        ? <EmptyText>まだメッセージはありません</EmptyText>
         : (
           <ul class='space-y-3'>
             {messages.map((message) => (

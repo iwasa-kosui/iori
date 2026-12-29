@@ -15,7 +15,7 @@ type ControlProps = Readonly<{
 export const ReplyVisibilityControl = ({ value, onChange, parentVisibility, disabled, name, id }: ControlProps) =>
   parentVisibility === 'direct'
     ? (
-      <span class='inline-flex items-center rounded-full border border-warm-gray-dark dark:border-gray-600 px-2.5 py-1 text-xs text-charcoal-light dark:text-gray-300'>
+      <span class='inline-flex min-h-11 items-center text-xs text-muted'>
         ダイレクト
       </span>
     )

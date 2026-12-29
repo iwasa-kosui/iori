@@ -6,8 +6,8 @@ type Props = PropsWithChildren<{
 }>;
 
 export const SettingsSection = ({ id, title, children }: Props) => (
-  <section id={id} class='mb-8 scroll-mt-8'>
-    <h2 class='text-lg font-semibold text-charcoal dark:text-white mb-4'>{title}</h2>
+  <section id={id} class='scroll-mt-16 border-b border-line py-6 md:scroll-mt-6'>
+    <h2 class='mb-2 text-lg font-bold text-ink'>{title}</h2>
     {children}
   </section>
 );

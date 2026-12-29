@@ -8,7 +8,7 @@ export const MessageButton = ({ disabled, onClick }: Props) => (
     type='button'
     onClick={onClick}
     disabled={disabled}
-    class='flex items-center justify-center p-2 rounded-xl text-charcoal-light dark:text-gray-400 hover:text-terracotta dark:hover:text-terracotta-light hover:bg-sand-light dark:hover:bg-gray-700 transition-colors disabled:opacity-50'
+    class='flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-md text-muted hover:text-ink disabled:opacity-50'
     title='メッセージ'
     aria-label='メッセージ'
   >

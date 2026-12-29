@@ -19,8 +19,8 @@ export const renderErrorPage = (siteName: string, locale: InstanceLocale): strin
     <style>${layoutStyle}</style>
     <script>${tailwindConfigScript}</script>
   </head>
-  <body class="bg-clay-bg dark:bg-gray-900 min-h-screen text-charcoal dark:text-gray-100">
-    <main class="max-w-2xl mx-auto px-6 py-8 relative">
+  <body class="min-h-screen bg-canvas text-ink md:bg-page">
+    <main class="relative mx-auto max-w-2xl px-4 py-8 md:mt-3 md:rounded-panel md:border md:border-line md:bg-canvas md:px-8">
       <h1>${t('errorPage.title')}</h1>
       <p>${t('errorPage.retryHint')}</p>
       <p>

@@ -96,7 +96,7 @@ export const useReplyDialog = ({
         return true;
       } catch (error) {
         console.error('Failed to send reply:', error);
-        alert(failureMessage('send reply', error));
+        alert(failureMessage('返信', error));
         return false;
       } finally {
         setIsSendingReply(false);

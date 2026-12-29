@@ -56,14 +56,14 @@ describe('blueskyProfileImageProblem', () => {
 
   it('JPEG と PNG 以外は、種類の理由で断る', () => {
     expect(blueskyProfileImageProblem({ type: 'image/webp', size: 10 }, 'アバター'))
-      .toBe('アバターは JPEG か PNG の画像を選んでください');
+      .toBe('アバターは JPEG か PNG の画像を選択してください');
     expect(blueskyProfileImageProblem({ type: 'image/gif', size: 10 }, 'バナー'))
-      .toBe('バナーは JPEG か PNG の画像を選んでください');
+      .toBe('バナーは JPEG か PNG の画像を選択してください');
   });
 
   it('1,000,000 バイトを超えたら、大きさの理由で断る', () => {
     expect(blueskyProfileImageProblem({ type: 'image/jpeg', size: 1_000_001 }, 'バナー'))
-      .toBe('バナーは 1MB 以下の画像にしてください');
+      .toBe('バナーは 1MB 以下の画像を選択してください');
   });
 });
 

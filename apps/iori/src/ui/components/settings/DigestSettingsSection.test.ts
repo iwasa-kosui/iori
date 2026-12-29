@@ -8,6 +8,8 @@ const baseProps: Parameters<typeof DigestSettingsView>[0] = {
   localDeliveryMinute: 30,
   subscription: { enabled: true, deliveryHour: 6, timeZone: null },
   isLoaded: true,
+  isChanged: true,
+  isTopicFormOpen: false,
   loadFailed: false,
   isSaving: false,
   savedMessage: undefined,
@@ -26,6 +28,7 @@ const baseProps: Parameters<typeof DigestSettingsView>[0] = {
   onToggleTopic: () => {},
   onNewTopicChange: () => {},
   onAddTopic: () => {},
+  onTopicFormToggle: () => {},
 };
 
 type Node = Readonly<{ tag: unknown; props: Record<string, unknown>; children: unknown }>;
@@ -69,6 +72,12 @@ describe('DigestSettingsView', () => {
     const view = DigestSettingsView(baseProps);
 
     expect(subscriptionIds.map((id) => nodeById(view, id).props.disabled)).toEqual([false, false, false, false]);
+  });
+
+  it('変更がないときは、保存ボタンを表示しない', () => {
+    const view = DigestSettingsView({ ...baseProps, isChanged: false });
+
+    expect(collectNodes(view).some((node) => node.props.id === 'settings-digest-save')).toBe(false);
   });
 
   it('タイムゾーンの先頭の選択肢に、インスタンスのタイムゾーンを表示する', () => {

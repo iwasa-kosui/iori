@@ -14,7 +14,9 @@ import {
 import { readMeCache, readPageCache, writeMeCache, writePageCache } from '../api/pageCache.ts';
 import { clearAllCache } from '../api/responseCache.ts';
 import { BlueskyStatusNotice } from '../components/BlueskyStatusNotice.tsx';
+import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { NotificationItem } from '../components/NotificationItem.tsx';
+import { pageTitleClass, textButtonClass } from '../components/styles.ts';
 import { appendUniqueById } from '../hooks/appendUnique.ts';
 import { canStartPageLoadMore } from '../hooks/loadMoreGuard.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
@@ -73,7 +75,9 @@ const NotificationsPage = () => {
           return;
         }
         if (cached !== null) return;
-        setError(fetchError instanceof TypeError ? 'Network error. Please try again.' : 'Failed to load notifications');
+        setError(
+          fetchError instanceof TypeError ? '通信に失敗しました。もう一度お試しください' : '通知を読み込めませんでした',
+        );
       } finally {
         setIsLoading(false);
         setIsFirstPageSettled(true);
@@ -105,17 +109,8 @@ const NotificationsPage = () => {
   if (isLoading) {
     return (
       <section class='mb-8'>
-        <h1 class='text-2xl font-bold text-charcoal dark:text-white mb-6'>Notifications</h1>
-        <div class='flex items-center justify-center py-8'>
-          <svg class='animate-spin h-8 w-8 text-terracotta' viewBox='0 0 24 24'>
-            <circle class='opacity-25' cx='12' cy='12' r='10' stroke='currentColor' stroke-width='4' fill='none' />
-            <path
-              class='opacity-75'
-              fill='currentColor'
-              d='M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z'
-            />
-          </svg>
-        </div>
+        <h1 class={pageTitleClass}>通知</h1>
+        <Loading />
       </section>
     );
   }
@@ -123,8 +118,8 @@ const NotificationsPage = () => {
   if (error) {
     return (
       <section class='mb-8'>
-        <h1 class='text-2xl font-bold text-charcoal dark:text-white mb-6'>Notifications</h1>
-        <p class='text-charcoal-light dark:text-gray-400'>{error}</p>
+        <h1 class={pageTitleClass}>通知</h1>
+        <Notice tone='error'>{error}</Notice>
       </section>
     );
   }
@@ -133,9 +128,12 @@ const NotificationsPage = () => {
 
   return (
     <section class='mb-8'>
-      <h1 class='text-2xl font-bold text-charcoal dark:text-white mb-6'>Notifications</h1>
+      <div class='flex items-center justify-between gap-3 border-b border-line'>
+        <h1 class='py-2 text-xl font-bold text-ink'>通知</h1>
+        <a href='/settings#notifications' class={textButtonClass}>通知の設定</a>
+      </div>
 
-      <div class='mb-6 empty:hidden'>
+      <div class='mt-4 empty:hidden'>
         <BlueskyStatusNotice
           status={blueskyStatus.status}
           page='notifications'
@@ -143,50 +141,17 @@ const NotificationsPage = () => {
         />
       </div>
 
-      <a
-        href='/settings#notifications'
-        class='mb-6 inline-block text-sm text-terracotta hover:text-terracotta-dark dark:text-terracotta-light transition-colors'
-      >
-        設定
-      </a>
-
-      <div class='space-y-6 py-2'>
-        {data.notifications.length > 0
-          ? (
-            data.notifications.map((notification) => (
-              <NotificationItem
-                key={notification.id}
-                notification={notification}
-                recipientUsername={data.username}
-              />
-            ))
-          )
-          : (
-            <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-8 text-center'>
-              <div class='w-16 h-16 mx-auto mb-4 rounded-clay bg-sand-light dark:bg-gray-700 flex items-center justify-center shadow-clay-sm'>
-                <svg
-                  class='w-8 h-8 text-charcoal-light dark:text-gray-500'
-                  fill='none'
-                  stroke='currentColor'
-                  viewBox='0 0 24 24'
-                >
-                  <path
-                    stroke-linecap='round'
-                    stroke-linejoin='round'
-                    stroke-width='2'
-                    d='M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9'
-                  />
-                </svg>
-              </div>
-              <p class='text-charcoal-light dark:text-gray-400'>
-                No notifications yet
-              </p>
-              <p class='text-sm text-warm-gray-dark dark:text-gray-500 mt-1'>
-                When someone likes your posts, you'll see it here.
-              </p>
-            </div>
-          )}
-      </div>
+      {data.notifications.length > 0
+        ? (
+          data.notifications.map((notification) => (
+            <NotificationItem
+              key={notification.id}
+              notification={notification}
+              recipientUsername={data.username}
+            />
+          ))
+        )
+        : <EmptyText>通知はまだありません</EmptyText>}
     </section>
   );
 };

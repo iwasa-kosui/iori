@@ -2,6 +2,7 @@ import { useState } from 'hono/jsx';
 
 import type { Poll } from '../../adaptor/mastodon/entities.ts';
 import { failureMessage } from '../api/mastodonClient.ts';
+import { secondaryButtonClass } from './styles.ts';
 
 type Props = Readonly<{
   poll: Poll;
@@ -32,7 +33,7 @@ export const castVote = async (
     return undefined;
   } catch (error) {
     console.error('Failed to vote:', error);
-    return failureMessage('vote', error);
+    return failureMessage('投票', error);
   }
 };
 
@@ -42,7 +43,7 @@ export const PollView = ({ poll, onVote }: Props) => {
   const [error, setError] = useState<string | undefined>(undefined);
   const deadline = pollDeadlineLabel(poll);
   const summary = (
-    <p class='text-xs text-charcoal-light dark:text-gray-400'>
+    <p class='text-xs text-muted'>
       {poll.votes_count} 票{deadline === null ? '' : ` ・ ${deadline}`}
     </p>
   );
@@ -81,7 +82,7 @@ export const PollView = ({ poll, onVote }: Props) => {
           {poll.options.map((option, index) => (
             <label
               key={`${option.title}#${index}`}
-              class='flex cursor-pointer items-center gap-2 rounded-xl bg-sand/40 px-3 py-2 text-sm text-charcoal dark:bg-gray-700/40 dark:text-gray-200'
+              class='flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-2 text-sm text-ink'
             >
               <input
                 type={poll.multiple ? 'checkbox' : 'radio'}
@@ -89,7 +90,7 @@ export const PollView = ({ poll, onVote }: Props) => {
                 value={index}
                 checked={selected.includes(index)}
                 onChange={() => toggle(index)}
-                class='accent-terracotta'
+                class='accent-ink'
               />
               <span class='min-w-0 break-words'>{option.title}</span>
             </label>
@@ -98,11 +99,11 @@ export const PollView = ({ poll, onVote }: Props) => {
         <button
           type='submit'
           disabled={selected.length === 0 || isVoting}
-          class='rounded-xl bg-terracotta px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50'
+          class={secondaryButtonClass}
         >
           投票する
         </button>
-        {error !== undefined && <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>{error}</p>}
+        {error !== undefined && <p role='alert' class='text-sm text-danger'>{error}</p>}
         {summary}
       </form>
     );
@@ -118,15 +119,15 @@ export const PollView = ({ poll, onVote }: Props) => {
           return (
             <li
               key={`${option.title}#${index}`}
-              class='relative overflow-hidden rounded-xl bg-sand/40 px-3 py-2 dark:bg-gray-700/40'
+              class='relative overflow-hidden rounded-md border border-line px-3 py-2'
             >
               <div
                 aria-hidden='true'
                 data-poll-bar
-                class='absolute inset-y-0 left-0 bg-terracotta/30 dark:bg-terracotta-light/30'
+                class='absolute inset-y-0 left-0 bg-surface'
                 style={{ width: `${percent}%` }}
               />
-              <div class='relative flex items-baseline justify-between gap-3 text-sm text-charcoal dark:text-gray-200'>
+              <div class='relative flex items-baseline justify-between gap-3 text-sm text-ink'>
                 <span class='min-w-0 break-words'>
                   {isOwnVote && (
                     <span data-poll-own-vote aria-label='自分が選んだ選択肢' class='mr-1 font-bold'>✓</span>

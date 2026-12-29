@@ -21,7 +21,17 @@ import { isUnauthorizedError } from '../api/mastodonClient.ts';
 import { BlueskyActorRow } from '../components/BlueskyActorRow.tsx';
 import { BlueskyPostList } from '../components/BlueskyPostList.tsx';
 import { BlueskyStatusNotice } from '../components/BlueskyStatusNotice.tsx';
+import { Notice } from '../components/Notice.tsx';
 import { PagedList } from '../components/PagedList.tsx';
+import {
+  inputClass,
+  pageTitleClass,
+  secondaryButtonClass,
+  segmentListClass,
+  segmentTabClass,
+  tabClass,
+  tabListClass,
+} from '../components/styles.ts';
 import { isStaleGeneration, startGeneration } from '../hooks/generation.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import {
@@ -41,12 +51,7 @@ type FeedsState =
   | Readonly<{ kind: 'error'; message: string }>
   | Readonly<{ kind: 'ready'; feeds: readonly BlueskySavedFeedView[] }>;
 
-const mutedTextClass = 'text-charcoal-light dark:text-gray-400 mb-4';
-const retryButtonClass =
-  'rounded-clay bg-terracotta text-white px-4 py-2 shadow-clay-sm disabled:opacity-50 disabled:cursor-not-allowed';
-const inputClass =
-  'w-full rounded-clay bg-cream dark:bg-gray-800 shadow-clay-sm dark:shadow-clay-dark px-4 py-2 text-charcoal dark:text-gray-100';
-const emptyBoxClass = 'bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-8 text-center';
+const mutedTextClass = 'py-8 text-center text-sm text-muted';
 
 const emptyPostsMessageOf = (feed: BlueskySavedFeedView): string =>
   feed.kind === 'list' ? 'このリストにはまだ投稿がありません' : 'このフィードにはまだ投稿がありません';
@@ -64,14 +69,8 @@ const feedPostsFailureMessage = (error: unknown, kind: 'first' | 'more'): string
 const listPostsFailureMessage = (error: unknown, kind: 'first' | 'more'): string =>
   blueskyFeedPostsFailureMessage(error, kind, 'list');
 
-const FeedBadge = ({ selected, children }: Readonly<{ selected: boolean; children: string }>) => (
-  <span
-    class={`rounded-full px-2 py-0.5 text-xs whitespace-nowrap ${
-      selected ? 'bg-white/20 text-white' : 'bg-sand-light dark:bg-gray-700 text-charcoal-light dark:text-gray-300'
-    }`}
-  >
-    {children}
-  </span>
+const FeedBadge = ({ children }: Readonly<{ children: string }>) => (
+  <span class='whitespace-nowrap text-xs font-normal text-muted'>{children}</span>
 );
 
 export const FeedButton = (
@@ -88,21 +87,19 @@ export const FeedButton = (
       type='button'
       aria-current={selected ? 'true' : undefined}
       title={feed.description}
-      class={`flex flex-shrink-0 items-center gap-2 rounded-clay px-3 py-2 shadow-clay-sm ${
-        selected ? 'bg-terracotta text-white' : 'bg-cream dark:bg-gray-800 text-charcoal dark:text-gray-100'
-      }`}
+      class={`flex flex-shrink-0 items-center gap-2 ${tabClass(selected)}`}
       onClick={() => onSelect(feed)}
     >
       {feed.avatar !== undefined
         ? <img src={feed.avatar} alt='' class='w-6 h-6 rounded-full object-cover' />
         : (
-          <span class='w-6 h-6 rounded-full bg-sand-light dark:bg-gray-700 text-charcoal dark:text-gray-200 flex items-center justify-center text-xs font-bold'>
+          <span class='w-6 h-6 rounded-full bg-surface text-ink flex items-center justify-center text-xs font-bold'>
             {label.charAt(0).toUpperCase()}
           </span>
         )}
       <span class='whitespace-nowrap'>{label}</span>
-      {feed.kind === 'list' && <FeedBadge selected={selected}>リスト</FeedBadge>}
-      {unsaved && <FeedBadge selected={selected}>保存していない</FeedBadge>}
+      {feed.kind === 'list' && <FeedBadge>リスト</FeedBadge>}
+      {unsaved && <FeedBadge>未保存</FeedBadge>}
     </button>
   );
 };
@@ -110,16 +107,14 @@ export const FeedButton = (
 export const FeedViewSwitch = (
   { view, onSelect }: Readonly<{ view: BlueskyFeedView; onSelect: (view: BlueskyFeedView) => void }>,
 ) => (
-  <div role='tablist' class='flex gap-2 mb-4'>
+  <div role='tablist' class={`${segmentListClass} mb-2`}>
     {VIEW_TABS.map((tab) => (
       <button
         key={tab.view}
         type='button'
         role='tab'
         aria-selected={tab.view === view}
-        class={`rounded-clay px-4 py-2 shadow-clay-sm ${
-          tab.view === view ? 'bg-terracotta text-white' : 'bg-cream dark:bg-gray-800 text-charcoal dark:text-gray-100'
-        }`}
+        class={segmentTabClass(tab.view === view)}
         onClick={() => onSelect(tab.view)}
       >
         {tab.label}
@@ -148,11 +143,11 @@ export const FeedUrlFormView = (
         value={value}
         onInput={(event: Event) => onInput((event.target as HTMLInputElement).value)}
       />
-      <button type='submit' class={`${retryButtonClass} whitespace-nowrap shrink-0`} disabled={submitting}>
+      <button type='submit' class={secondaryButtonClass} disabled={submitting}>
         開く
       </button>
     </div>
-    {error !== undefined && <p role='alert' class='mt-2 text-sm text-red-600 dark:text-red-400'>{error}</p>}
+    {error !== undefined && <Notice tone='error' class='mt-2'>{error}</Notice>}
   </form>
 );
 
@@ -315,9 +310,9 @@ const FeedsContent = () => {
     return (
       <>
         {urlForm}
-        <div class='space-y-3'>
+        <div class='space-y-3 text-center'>
           <p class={mutedTextClass}>{state.message}</p>
-          <button type='button' class={retryButtonClass} onClick={loadFeeds}>もう一度読み込む</button>
+          <button type='button' class={secondaryButtonClass} onClick={loadFeeds}>もう一度読み込む</button>
         </div>
       </>
     );
@@ -326,18 +321,14 @@ const FeedsContent = () => {
     return (
       <>
         {urlForm}
-        <div class={emptyBoxClass}>
-          <p class='text-charcoal-light dark:text-gray-400'>
-            保存したフィードとリストがありません。Bluesky のアプリで保存すると、ここに表示されます。
-          </p>
-        </div>
+        <p class={mutedTextClass}>Bluesky のアプリで保存したフィードとリストが、ここに表示されます</p>
       </>
     );
   }
   return (
     <>
       {urlForm}
-      <div class='flex gap-2 overflow-x-auto pb-2 mb-4'>
+      <div class={tabListClass}>
         {shownFeeds.map((feed) => (
           <FeedButton
             key={feed.uri}
@@ -351,9 +342,13 @@ const FeedsContent = () => {
       {selected === undefined
         ? unsavedError?.uri === unsavedUri
           ? (
-            <div class='space-y-3'>
+            <div class='space-y-3 text-center'>
               <p class={mutedTextClass}>{unsavedError?.message}</p>
-              <button type='button' class={retryButtonClass} onClick={() => setUnsavedAttempt((count) => count + 1)}>
+              <button
+                type='button'
+                class={secondaryButtonClass}
+                onClick={() => setUnsavedAttempt((count) => count + 1)}
+              >
                 もう一度読み込む
               </button>
             </div>
@@ -394,18 +389,14 @@ const FeedsPage = () => {
 
   return (
     <section class='mb-8'>
-      <h1 class='text-2xl font-bold text-charcoal dark:text-white mb-6'>フィード</h1>
+      <h1 class={pageTitleClass}>フィード</h1>
       <div class='mb-4'>
         <BlueskyStatusNotice status={status} page='home' clientLoadFailed={loadFailed} />
       </div>
       {isPending
         ? null
         : status?.enabled === false
-        ? (
-          <div class={emptyBoxClass}>
-            <p class='text-charcoal-light dark:text-gray-400'>Bluesky の連携が無効です</p>
-          </div>
-        )
+        ? <p class={mutedTextClass}>Bluesky の連携が無効です</p>
         : <FeedsContent />}
     </section>
   );

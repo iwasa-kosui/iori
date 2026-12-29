@@ -16,6 +16,17 @@ import {
   timeZoneOptions,
 } from '../../api/digestSettings.ts';
 import { fetchInstanceSettingsOrThrow, readTranslator, supportedTimeZones } from '../../api/instanceSettings.ts';
+import { Notice } from '../Notice.tsx';
+import {
+  hintClass,
+  inputClass,
+  labelClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  textButtonClass,
+} from '../styles.ts';
+import { hasChanges } from './hasChanges.ts';
+import { rowListClass, sectionActionClass, SettingRow } from './SettingRow.tsx';
 import { SettingsSection } from './SettingsSection.tsx';
 
 type Props = Readonly<{
@@ -23,6 +34,8 @@ type Props = Readonly<{
   localDeliveryMinute: number;
   subscription: DigestSubscriptionBody;
   isLoaded: boolean;
+  isChanged: boolean;
+  isTopicFormOpen: boolean;
   loadFailed: boolean;
   isSaving: boolean;
   savedMessage: string | undefined;
@@ -41,17 +54,11 @@ type Props = Readonly<{
   onToggleTopic: (topicKey: string, enabled: boolean) => void;
   onNewTopicChange: (topic: NewDigestTopic) => void;
   onAddTopic: () => void;
+  onTopicFormToggle: (open: boolean) => void;
 }>;
 
 const emptySubscription: DigestSubscriptionBody = { enabled: false, deliveryHour: 6, timeZone: null };
 const emptyNewTopic: NewDigestTopic = { name: '', description: '' };
-
-const inputClass =
-  'w-full px-4 py-2 rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset';
-const labelClass = 'block text-sm font-medium text-charcoal dark:text-gray-200 mb-1';
-const cardClass = 'bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-5 space-y-4 mb-4';
-const buttonClass =
-  'px-5 py-2 bg-terracotta hover:bg-terracotta-dark disabled:opacity-50 text-white text-sm font-medium rounded-clay transition-all shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98]';
 
 const instanceTimeZoneLabel = (t: Translator, instanceTimeZone: string | undefined): string =>
   instanceTimeZone === undefined
@@ -64,6 +71,8 @@ export const DigestSettingsView = (
     localDeliveryMinute,
     subscription,
     isLoaded,
+    isChanged,
+    isTopicFormOpen,
     loadFailed,
     isSaving,
     savedMessage,
@@ -82,6 +91,7 @@ export const DigestSettingsView = (
     onToggleTopic,
     onNewTopicChange,
     onAddTopic,
+    onTopicFormToggle,
   }: Props,
 ) => {
   const formDisabled = !isLoaded || isSaving;
@@ -89,28 +99,19 @@ export const DigestSettingsView = (
   const canAddTopic = newTopic.name.trim() !== '' && newTopic.description.trim() !== '';
   return (
     <SettingsSection id='digest' title={t('digestSettings.title')}>
-      <div class={cardClass}>
-        <p class='text-sm text-charcoal-light dark:text-gray-400'>
-          {t('digestSettings.description')}
-        </p>
-        {loadFailed && (
-          <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>
-            {t('common.settingsLoadFailed')}
-          </p>
-        )}
-        <label class='flex items-center gap-2 text-sm text-charcoal dark:text-gray-200'>
+      <div class={rowListClass}>
+        <SettingRow label={t('digestSettings.enabled')} htmlFor='settings-digest-enabled'>
           <input
             id='settings-digest-enabled'
             type='checkbox'
+            role='switch'
             checked={subscription.enabled}
             disabled={formDisabled}
             onChange={(e: Event) =>
               onChange({ ...subscription, enabled: (e.currentTarget as HTMLInputElement).checked })}
           />
-          {t('digestSettings.enabled')}
-        </label>
-        <div>
-          <label for='settings-digest-hour' class={labelClass}>{t('digestSettings.deliveryHour')}</label>
+        </SettingRow>
+        <SettingRow label={t('digestSettings.deliveryHour')} htmlFor='settings-digest-hour' wide>
           <select
             id='settings-digest-hour'
             disabled={formDisabled}
@@ -124,12 +125,8 @@ export const DigestSettingsView = (
               </option>
             ))}
           </select>
-          <p class='text-xs text-charcoal-light dark:text-gray-400 mt-1'>
-            {t('digestSettings.deliveryHourHint')}
-          </p>
-        </div>
-        <div>
-          <label for='settings-digest-time-zone' class={labelClass}>{t('digestSettings.timeZone')}</label>
+        </SettingRow>
+        <SettingRow label={t('digestSettings.timeZone')} htmlFor='settings-digest-time-zone' wide>
           <select
             id='settings-digest-time-zone'
             disabled={formDisabled}
@@ -148,91 +145,105 @@ export const DigestSettingsView = (
               </option>
             ))}
           </select>
-        </div>
-        {errorText !== undefined && (
-          <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>{errorText}</p>
-        )}
-        {savedMessage !== undefined && <p role='status' class='text-sage-dark dark:text-sage text-sm'>{savedMessage}
-        </p>}
-        <div class='flex justify-end'>
-          <button id='settings-digest-save' type='button' disabled={formDisabled} onClick={onSave} class={buttonClass}>
+        </SettingRow>
+      </div>
+      {loadFailed && <Notice tone='error'>{t('common.settingsLoadFailed')}</Notice>}
+      {errorText !== undefined && <Notice tone='error'>{errorText}</Notice>}
+      {savedMessage !== undefined && <Notice tone='success'>{savedMessage}</Notice>}
+      {isChanged && (
+        <div class={sectionActionClass}>
+          <button
+            id='settings-digest-save'
+            type='button'
+            disabled={formDisabled}
+            onClick={onSave}
+            class={primaryButtonClass}
+          >
             {isSaving ? t('common.saving') : t('common.save')}
           </button>
         </div>
-      </div>
-      <div class={cardClass}>
-        <h3 class='text-sm font-semibold text-charcoal dark:text-white'>{t('digestSettings.topicsTitle')}</h3>
-        <p class='text-sm text-charcoal-light dark:text-gray-400'>
-          {t('digestSettings.topicsDescription')}
-        </p>
-        {topicsLoadFailed && (
-          <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>
-            {t('digestSettings.topicsLoadFailed')}
-          </p>
+      )}
+      <div class='mt-6 space-y-3'>
+        <h3 class='text-sm font-bold text-ink'>{t('digestSettings.topicsTitle')}</h3>
+        {topicsLoadFailed && <Notice tone='error'>{t('digestSettings.topicsLoadFailed')}</Notice>}
+        {topicsLoaded && topics.length === 0 && <p class='text-sm text-muted'>{t('digestSettings.topicsEmpty')}</p>}
+        {topics.length > 0 && (
+          <ul class={`${rowListClass} border-b border-line`}>
+            {topics.map((topic) => (
+              <li key={topic.topicKey}>
+                <label class='flex cursor-pointer items-center justify-between gap-6 py-3'>
+                  <span class='min-w-0'>
+                    <span class='block text-sm font-medium text-ink'>{topic.name}</span>
+                    <span class={`${hintClass} block`}>{topic.description}</span>
+                  </span>
+                  <input
+                    type='checkbox'
+                    role='switch'
+                    checked={topic.enabled}
+                    disabled={busyTopicKey !== undefined}
+                    onChange={(e: Event) =>
+                      onToggleTopic(topic.topicKey, (e.currentTarget as HTMLInputElement).checked)}
+                  />
+                </label>
+              </li>
+            ))}
+          </ul>
         )}
-        {topicsLoaded && topics.length === 0 && (
-          <p class='text-sm text-charcoal-light dark:text-gray-400'>{t('digestSettings.topicsEmpty')}</p>
-        )}
-        <ul class='space-y-3'>
-          {topics.map((topic) => (
-            <li key={topic.topicKey}>
-              <label class='flex items-center gap-2 text-sm font-medium text-charcoal dark:text-gray-200'>
+        {topicErrorText !== undefined && <Notice tone='error'>{topicErrorText}</Notice>}
+        {isTopicFormOpen
+          ? (
+            <div class='space-y-4'>
+              <div>
+                <label for='settings-digest-topic-name' class={labelClass}>{t('digestSettings.topicName')}</label>
                 <input
-                  type='checkbox'
-                  checked={topic.enabled}
-                  disabled={busyTopicKey !== undefined}
-                  onChange={(e: Event) => onToggleTopic(topic.topicKey, (e.currentTarget as HTMLInputElement).checked)}
+                  id='settings-digest-topic-name'
+                  type='text'
+                  value={newTopic.name}
+                  disabled={topicFormDisabled}
+                  onInput={(e: Event) => onNewTopicChange({ ...newTopic, name: (e.target as HTMLInputElement).value })}
+                  class={inputClass}
                 />
-                {topic.name}
-              </label>
-              <p class='text-xs text-charcoal-light dark:text-gray-400 mt-1 ml-6'>{topic.description}</p>
-            </li>
-          ))}
-        </ul>
-        {topicErrorText !== undefined && (
-          <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>{topicErrorText}</p>
-        )}
-        <div class='space-y-3 pt-2'>
-          <div>
-            <label for='settings-digest-topic-name' class={labelClass}>{t('digestSettings.topicName')}</label>
-            <input
-              id='settings-digest-topic-name'
-              type='text'
-              value={newTopic.name}
-              disabled={topicFormDisabled}
-              onInput={(e: Event) => onNewTopicChange({ ...newTopic, name: (e.target as HTMLInputElement).value })}
-              class={inputClass}
-            />
-          </div>
-          <div>
-            <label for='settings-digest-topic-description' class={labelClass}>
-              {t('digestSettings.topicDescription')}
-            </label>
-            <textarea
-              id='settings-digest-topic-description'
-              value={newTopic.description}
-              rows={3}
-              disabled={topicFormDisabled}
-              onInput={(e: Event) =>
-                onNewTopicChange({ ...newTopic, description: (e.target as HTMLTextAreaElement).value })}
-              class={`${inputClass} resize-y`}
-            />
-            <p class='text-xs text-charcoal-light dark:text-gray-400 mt-1'>
-              {t('digestSettings.topicDescriptionHint')}
-            </p>
-          </div>
-          <div class='flex justify-end'>
+              </div>
+              <div>
+                <label for='settings-digest-topic-description' class={labelClass}>
+                  {t('digestSettings.topicDescription')}
+                </label>
+                <textarea
+                  id='settings-digest-topic-description'
+                  value={newTopic.description}
+                  rows={3}
+                  disabled={topicFormDisabled}
+                  onInput={(e: Event) =>
+                    onNewTopicChange({ ...newTopic, description: (e.target as HTMLTextAreaElement).value })}
+                  class={`${inputClass} resize-y`}
+                />
+              </div>
+              <div class='flex justify-end gap-3'>
+                <button type='button' class={textButtonClass} onClick={() => onTopicFormToggle(false)}>
+                  キャンセル
+                </button>
+                <button
+                  id='settings-digest-topic-add'
+                  type='button'
+                  disabled={topicFormDisabled || !canAddTopic}
+                  onClick={onAddTopic}
+                  class={primaryButtonClass}
+                >
+                  {isAddingTopic ? t('digestSettings.addingTopic') : t('digestSettings.addTopic')}
+                </button>
+              </div>
+            </div>
+          )
+          : (
             <button
-              id='settings-digest-topic-add'
               type='button'
-              disabled={topicFormDisabled || !canAddTopic}
-              onClick={onAddTopic}
-              class={buttonClass}
+              disabled={!topicsLoaded}
+              class={secondaryButtonClass}
+              onClick={() => onTopicFormToggle(true)}
             >
-              {isAddingTopic ? t('digestSettings.addingTopic') : t('digestSettings.addTopic')}
+              {t('digestSettings.addTopic')}
             </button>
-          </div>
-        </div>
+          )}
       </div>
     </SettingsSection>
   );
@@ -254,11 +265,14 @@ export const DigestSettingsSection = () => {
   const [topicErrorText, setTopicErrorText] = useState<string | undefined>(undefined);
   const [newTopic, setNewTopic] = useState<NewDigestTopic>(emptyNewTopic);
   const [isAddingTopic, setIsAddingTopic] = useState(false);
+  const [savedSubscription, setSavedSubscription] = useState<DigestSubscriptionBody>(emptySubscription);
+  const [isTopicFormOpen, setIsTopicFormOpen] = useState(false);
 
   useEffect(() => {
     fetchDigestSubscriptionOrThrow().then(
       (loaded) => {
         setSubscription(loaded);
+        setSavedSubscription(loaded);
         setIsLoaded(true);
       },
       () => setLoadFailed(true),
@@ -291,6 +305,7 @@ export const DigestSettingsSection = () => {
     setIsSaving(false);
     if (outcome.ok) {
       setSubscription(outcome.value);
+      setSavedSubscription(outcome.value);
       setSavedMessage(t('common.saved'));
     } else {
       setErrorText(outcome.message);
@@ -328,6 +343,7 @@ export const DigestSettingsSection = () => {
     if (outcome.ok) {
       setTopics((current) => [...current, outcome.value]);
       setNewTopic(emptyNewTopic);
+      setIsTopicFormOpen(false);
     } else {
       setTopicErrorText(outcome.message);
     }
@@ -340,6 +356,9 @@ export const DigestSettingsSection = () => {
       localDeliveryMinute={deliveryMinute(effectiveTimeZone)}
       subscription={subscription}
       isLoaded={isLoaded}
+      isChanged={isLoaded && hasChanges(savedSubscription, subscription)}
+      isTopicFormOpen={isTopicFormOpen}
+      onTopicFormToggle={setIsTopicFormOpen}
       loadFailed={loadFailed}
       isSaving={isSaving}
       savedMessage={savedMessage}

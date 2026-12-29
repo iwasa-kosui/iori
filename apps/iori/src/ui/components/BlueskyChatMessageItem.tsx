@@ -6,18 +6,18 @@ import { BlueskyText } from './BlueskyTimelineItemView.tsx';
 
 type Props = Readonly<{ message: IoriBlueskyChatMessageBody; own: boolean; now: number }>;
 
-const mutedClass = 'text-charcoal-light dark:text-gray-400';
+const mutedClass = 'text-muted';
 
 const SharedPostCard = ({ post }: Readonly<{ post: BlueskyChatSharedPost }>) => (
   <a
     href={ioriBlueskyPostPath(post.uri) ?? blueskyProfilePathOf(post.authorHandle)}
     data-testid='bluesky-chat-shared-post'
-    class='block mt-2 rounded-xl border border-warm-gray dark:border-gray-600 bg-cream/60 dark:bg-gray-900/40 p-3 hover:bg-sand-light/50 dark:hover:bg-gray-700/50 transition-colors'
+    class='block mt-2 rounded-md border border-line bg-canvas p-3 hover:bg-surface transition-colors'
   >
     <span class={`block text-xs ${mutedClass} mb-1 truncate`}>
       {post.authorDisplayName === null ? '' : `${post.authorDisplayName} `}@{post.authorHandle}
     </span>
-    <span class='block text-sm whitespace-pre-wrap break-words text-charcoal dark:text-gray-100'>{post.text}</span>
+    <span class='block text-sm whitespace-pre-wrap break-words text-ink'>{post.text}</span>
   </a>
 );
 
@@ -32,7 +32,7 @@ const Body = ({ message }: Readonly<{ message: IoriBlueskyChatMessageBody }>) =>
       {reactions.length > 0 && (
         <div class='mt-2 flex flex-wrap gap-1' data-testid='bluesky-chat-reactions'>
           {reactions.map((reaction) => (
-            <span class='rounded-full bg-cream dark:bg-gray-900/40 px-2 py-0.5 text-xs text-charcoal dark:text-gray-100'>
+            <span class='rounded-md border border-line bg-canvas px-2 py-0.5 text-xs text-ink'>
               {reaction.value}
               {reaction.count > 1 ? ` ${reaction.count}` : ''}
             </span>
@@ -49,9 +49,7 @@ export const BlueskyChatMessageItem = ({ message, own, now }: Props) => {
     <li class={`flex ${own ? 'justify-end' : 'justify-start'}`} data-testid='bluesky-chat-message'>
       <div class={`max-w-[85%] min-w-0 ${own ? 'items-end' : 'items-start'} flex flex-col`}>
         <div
-          class={`rounded-clay px-4 py-2 shadow-clay-sm dark:shadow-clay-dark ${
-            own ? 'bg-sage/20 dark:bg-sage/25' : 'bg-cream dark:bg-gray-800'
-          }`}
+          class={`rounded-md px-4 py-2 ${own ? 'bg-surface' : 'border border-line'}`}
         >
           <Body message={message} />
         </div>

@@ -1,6 +1,7 @@
 import type { Child } from 'hono/jsx';
 
 import type { UploadedMedia } from './postSubmission.ts';
+import { inputClass } from './styles.ts';
 
 type AttachButtonProps = Readonly<{
   isUploading: boolean;
@@ -10,7 +11,7 @@ type AttachButtonProps = Readonly<{
 
 export const MediaAttachButton = ({ isUploading, disabled = false, onChange }: AttachButtonProps) => (
   <label
-    class={`cursor-pointer text-charcoal-light dark:text-gray-400 hover:text-terracotta dark:hover:text-terracotta-light transition-colors${
+    class={`flex h-8 w-8 touch:h-11 touch:w-11 cursor-pointer items-center justify-center rounded-md text-muted hover:text-ink focus-within:outline focus-within:outline-2 focus-within:outline-ink${
       disabled ? ' opacity-50 pointer-events-none' : ''
     }`}
   >
@@ -30,7 +31,8 @@ export const MediaAttachButton = ({ isUploading, disabled = false, onChange }: A
       type='file'
       accept='image/jpeg,image/png,image/gif,image/webp'
       multiple
-      class='hidden'
+      class='sr-only'
+      aria-label='画像を添付'
       onChange={onChange}
       disabled={isUploading || disabled}
     />
@@ -53,12 +55,13 @@ export const MediaPreviewList = (
       {uploaded.map(({ id: mediaId, url, description }, index) => (
         <div key={mediaId} class='flex items-start gap-2'>
           <div class='relative group flex-shrink-0'>
-            <img src={url} alt='Preview' class='w-16 h-16 object-cover rounded-xl shadow-clay-sm' />
+            <img src={url} alt='' class='h-16 w-16 rounded-lg border border-line object-cover' />
             <button
               type='button'
               onClick={() => onRemove(index)}
               disabled={disabled}
-              class='absolute -top-1 -right-1 w-5 h-5 bg-terracotta text-white rounded-full flex items-center justify-center text-xs md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100 transition-opacity shadow-clay-sm'
+              aria-label={`画像${index + 1}を削除`}
+              class='absolute -top-1 -right-1 w-5 h-5 bg-ink text-canvas rounded-full flex items-center justify-center text-xs md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100 transition-opacity'
             >
               &times;
             </button>
@@ -71,7 +74,7 @@ export const MediaPreviewList = (
             maxlength={1500}
             rows={2}
             disabled={disabled}
-            class='flex-1 min-w-0 px-3 py-2 text-sm rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset resize-none'
+            class={`${inputClass} flex-1 resize-none text-sm`}
           />
         </div>
       ))}

@@ -15,11 +15,13 @@ import {
   resolvableRecipientHandle,
 } from '../hooks/fediverseRecipient.ts';
 import { FediverseAccountRow } from './FediverseAccountRow.tsx';
+import { Loading, Notice } from './Notice.tsx';
+import { inputClass } from './styles.ts';
 
 const SEARCH_DELAY_MS = 500;
-const SEARCH_FAILED_MESSAGE = '宛先を検索できませんでした。時間をおいてもう一度試してください。';
+const SEARCH_FAILED_MESSAGE = '宛先を検索できませんでした。時間をおいてもう一度お試しください。';
 
-const mutedClass = 'text-charcoal-light dark:text-gray-400';
+const mutedClass = 'text-muted';
 
 type SearchResult = Readonly<{ found: readonly Account[]; resolved: Account | undefined }>;
 
@@ -110,8 +112,8 @@ export const FediverseNewConversation = () => {
 
   return (
     <div class='space-y-3'>
-      <h3 class='text-base font-bold text-charcoal dark:text-white'>新しい会話を始める</h3>
-      {error !== null && <p role='alert' class='text-sm text-red-600 dark:text-red-400'>{error}</p>}
+      <h3 class='text-sm font-bold text-ink'>新しい会話</h3>
+      {error !== null && <Notice tone='error'>{error}</Notice>}
       <input
         type='text'
         value={input}
@@ -123,9 +125,9 @@ export const FediverseNewConversation = () => {
           setInput(value);
           search(value);
         }}
-        class='w-full px-4 py-3 rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset transition-all'
+        class={inputClass}
       />
-      {isSearching && <p class={mutedClass}>Loading...</p>}
+      {isSearching && <Loading />}
       {!isSearching && result !== null && candidates.length === 0 && (
         <p class={mutedClass}>{FEDIVERSE_ACTOR_NOT_FOUND_MESSAGE}</p>
       )}

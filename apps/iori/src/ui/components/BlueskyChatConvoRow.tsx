@@ -13,21 +13,19 @@ export const BlueskyChatConvoRow = ({ convo, now }: Props) => {
     <a
       href={chatConvoPath(convo.id)}
       data-testid='bluesky-chat-convo'
-      class='flex items-center gap-3 bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-4 hover:bg-sand-light dark:hover:bg-gray-700 transition-colors'
+      class='flex items-center gap-3 border-b border-line py-3 hover:bg-surface'
     >
-      <span class='w-10 h-10 blob-avatar bg-terracotta dark:bg-gray-600 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0 shadow-clay-sm overflow-hidden'>
+      <span class='w-10 h-10 rounded-full bg-surface flex items-center justify-center text-ink font-semibold text-sm flex-shrink-0 overflow-hidden'>
         {avatar === undefined
           ? title.charAt(0).toUpperCase()
-          : <img src={avatar} alt='' class='w-10 h-10 blob-avatar object-cover' loading='lazy' />}
+          : <img src={avatar} alt='' class='w-10 h-10 rounded-full object-cover' loading='lazy' />}
       </span>
       <span class='min-w-0 flex-1'>
         <span class='flex items-baseline gap-x-2'>
-          <span class='font-semibold text-charcoal dark:text-white truncate'>{title}</span>
-          {peer !== undefined && (
-            <span class='text-sm text-charcoal-light dark:text-gray-400 truncate'>@{peer.handle}</span>
-          )}
+          <span class='font-semibold text-ink truncate'>{title}</span>
+          {peer !== undefined && <span class='text-sm text-muted truncate'>@{peer.handle}</span>}
           {convo.muted && (
-            <span class='text-xs rounded-full bg-sand-light dark:bg-gray-700 px-2 py-0.5 text-charcoal-light dark:text-gray-300 flex-shrink-0'>
+            <span class='text-xs text-muted flex-shrink-0'>
               ミュート中
             </span>
           )}
@@ -35,8 +33,8 @@ export const BlueskyChatConvoRow = ({ convo, now }: Props) => {
         <span
           class={`block mt-1 text-sm truncate ${
             convo.unreadCount > 0
-              ? 'font-semibold text-charcoal dark:text-white'
-              : 'text-charcoal-light dark:text-gray-400'
+              ? 'font-semibold text-ink'
+              : 'text-muted'
           }`}
         >
           {lastMessageSummary(convo.lastMessage)}
@@ -46,7 +44,7 @@ export const BlueskyChatConvoRow = ({ convo, now }: Props) => {
         {sentAt !== null && (
           <time
             dateTime={new Date(sentAt).toISOString()}
-            class='text-xs text-charcoal-light dark:text-gray-400'
+            class='text-xs text-muted'
           >
             {formatChatTime(sentAt, now)}
           </time>
@@ -54,7 +52,7 @@ export const BlueskyChatConvoRow = ({ convo, now }: Props) => {
         {convo.unreadCount > 0 && (
           <span
             aria-label='未読のメッセージ'
-            class='min-w-[1.25rem] h-5 px-1.5 rounded-full bg-terracotta text-white text-xs font-bold leading-5 text-center'
+            class='min-w-[1.25rem] h-5 px-1.5 rounded-full bg-accent text-canvas text-xs font-bold leading-5 text-center'
           >
             {convo.unreadCount}
           </span>

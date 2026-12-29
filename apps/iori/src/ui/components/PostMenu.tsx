@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'hono/jsx';
 
+import { actionButtonClass } from './styles.ts';
+
 export type PostMenuItem =
   | Readonly<{ key: string; label: string; kind: 'link'; href: string }>
   | Readonly<{
@@ -20,8 +22,8 @@ type Props = Readonly<{
 const NOTICE_DURATION_MS = 2000;
 
 const itemClass = (danger: boolean): string =>
-  `flex w-full items-center whitespace-nowrap rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-sand-light dark:hover:bg-gray-700 ${
-    danger ? 'text-terracotta-dark dark:text-terracotta' : 'text-charcoal dark:text-gray-200'
+  `flex min-h-11 w-full items-center whitespace-nowrap rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-surface ${
+    danger ? 'text-danger' : 'text-ink'
   }`;
 
 export const PostMenu = ({ items, label = 'その他の操作', defaultOpen = false }: Props) => {
@@ -94,13 +96,13 @@ export const PostMenu = ({ items, label = 'その他の操作', defaultOpen = fa
   return (
     <div
       ref={containerRef}
-      class='relative flex items-center'
+      class='relative flex min-w-0 flex-[0_1_2.75rem] items-center'
       onClick={(e: Event) => e.stopPropagation()}
       onKeyDown={handleKeyDown}
     >
       <p
         role='status'
-        class={`text-xs text-charcoal-light dark:text-gray-400${notice === null ? '' : ' mr-2'}`}
+        class='absolute right-full mr-1 whitespace-nowrap text-xs text-muted'
       >
         {notice ?? ''}
       </p>
@@ -111,7 +113,7 @@ export const PostMenu = ({ items, label = 'その他の操作', defaultOpen = fa
         aria-expanded={isOpen ? 'true' : 'false'}
         aria-controls={menuId}
         onClick={() => setIsOpen(!isOpen)}
-        class='flex items-center gap-1 transition-colors text-charcoal-light hover:text-terracotta dark:text-gray-400 dark:hover:text-terracotta-light'
+        class={actionButtonClass('idle')}
       >
         <svg
           xmlns='http://www.w3.org/2000/svg'
@@ -131,7 +133,7 @@ export const PostMenu = ({ items, label = 'その他の操作', defaultOpen = fa
       {isOpen && (
         <div
           id={menuId}
-          class='absolute right-0 bottom-full mb-2 w-max max-w-[calc(100vw-2rem)] bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark border border-warm-gray-dark dark:border-gray-700 p-2 z-50'
+          class='fade-in absolute right-0 bottom-full z-50 mb-2 w-max max-w-[calc(100vw-2rem)] rounded-md border border-line bg-canvas p-1 shadow-overlay'
         >
           {items.map((item) =>
             item.kind === 'link'

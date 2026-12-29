@@ -11,6 +11,8 @@ import {
   saveActorPluginSettings,
   setActorPluginEnabled,
 } from '../../api/mastodonClient.ts';
+import { Notice } from '../Notice.tsx';
+import { textButtonClass } from '../styles.ts';
 import { describePluginCapabilities } from './pluginCapabilities.ts';
 import { PluginActorSecretsEditor } from './PluginCredentials.tsx';
 import { PluginSettingsEditor } from './PluginSettingsForm.tsx';
@@ -34,35 +36,29 @@ export const PluginsSettingsView = (
   if (plugins !== undefined && plugins.length === 0) return null;
   return (
     <SettingsSection id='plugins' title='プラグイン'>
-      <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-5 space-y-3'>
-        <p class='text-sm text-charcoal-light dark:text-gray-400'>自分のアカウントで使うプラグインを選びます。</p>
-        {loadFailed && (
-          <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>
-            プラグインを読み込めませんでした
-          </p>
-        )}
-        {errorText !== undefined && (
-          <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>{errorText}</p>
-        )}
-        <ul class='space-y-2'>
+      <div class='space-y-3'>
+        {loadFailed && <Notice tone='error'>プラグインを読み込めませんでした</Notice>}
+        {errorText !== undefined && <Notice tone='error'>{errorText}</Notice>}
+        <ul class='divide-y divide-line border-b border-line'>
           {(plugins ?? []).map((plugin) => (
-            <li key={plugin.id} class='space-y-0.5'>
-              <label class='flex items-center gap-2 text-sm text-charcoal dark:text-white cursor-pointer'>
+            <li key={plugin.id} class='space-y-1 py-3'>
+              <label class='flex min-h-9 cursor-pointer items-center justify-between gap-6 text-sm font-medium text-ink touch:min-h-11'>
+                <span class='min-w-0 break-all'>{plugin.id}</span>
                 <input
                   type='checkbox'
+                  role='switch'
                   checked={plugin.enabled}
                   disabled={togglingIds.includes(plugin.id)}
                   onChange={() => onToggle(plugin)}
                 />
-                {plugin.id}
               </label>
               {describePluginCapabilities(plugin.capabilities) !== undefined && (
-                <span class='block text-xs text-charcoal-light dark:text-gray-400'>
+                <span class='block text-xs text-faint'>
                   {describePluginCapabilities(plugin.capabilities)}
                 </span>
               )}
               {plugin.hasActorSettings && !plugin.actorSettingsValid && (
-                <span class='block text-xs text-terracotta dark:text-terracotta-light'>
+                <span class='block text-xs text-danger'>
                   設定が検証に通らないため、このアカウントではプラグインが止まっています
                 </span>
               )}
@@ -71,7 +67,7 @@ export const PluginsSettingsView = (
                   type='button'
                   aria-expanded={openSettingsIds.includes(plugin.id)}
                   onClick={() => onToggleSettings(plugin)}
-                  class='text-xs text-terracotta hover:text-terracotta-dark dark:text-terracotta-light underline'
+                  class={textButtonClass}
                 >
                   設定
                 </button>

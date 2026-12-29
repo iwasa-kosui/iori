@@ -10,6 +10,15 @@ import {
   type PasskeyCredential,
   registerPasskey,
 } from '../api/passkeyClient.ts';
+import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import {
+  dangerTextButtonClass,
+  hintClass,
+  inputClass,
+  labelClass,
+  primaryButtonClass,
+  textButtonClass,
+} from '../components/styles.ts';
 import {
   formatPasskeyLastUsedAt,
   formatPasskeyTimestamp,
@@ -17,22 +26,6 @@ import {
   PASSKEY_LOAD_FAILED_MESSAGE,
   passkeyRegistrationFailureMessage,
 } from './passkeyUi.ts';
-
-const INPUT_CLASS =
-  'w-full px-4 py-3 rounded-xl bg-cream dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset focus:outline-none focus:border-terracotta focus:shadow-focus-ring dark:focus:shadow-focus-ring-dark transition-all';
-
-const PRIMARY_BUTTON_CLASS =
-  'px-4 py-3 bg-terracotta hover:bg-terracotta-dark text-white font-medium rounded-clay shadow-clay-btn hover:shadow-clay-btn-hover transition-all active:scale-[0.98] active:translate-y-px disabled:opacity-60';
-
-const SECONDARY_BUTTON_CLASS =
-  'px-3 py-2 text-sm bg-cream dark:bg-gray-700 text-charcoal dark:text-white font-medium rounded-clay border border-warm-gray-dark dark:border-gray-600 shadow-clay-sm transition-all active:scale-[0.98] disabled:opacity-60';
-
-const DANGER_BUTTON_CLASS =
-  'px-3 py-2 text-sm bg-terracotta hover:bg-terracotta-dark text-white font-medium rounded-clay shadow-clay-btn transition-all active:scale-[0.98] disabled:opacity-60';
-
-const ErrorNotice = ({ message }: Readonly<{ message: string }>) => (
-  <p role='alert' class='text-sm text-terracotta-dark dark:text-terracotta-light'>{message}</p>
-);
 
 const redirectToSignIn = () => {
   window.location.href = '/sign-in';
@@ -107,86 +100,68 @@ const SettingsPasskeysPage = () => {
 
   return (
     <section class='mb-8'>
-      <h1 class='text-2xl font-bold text-charcoal dark:text-white mb-6'>パスキー</h1>
-      <p class='text-sm text-charcoal-light dark:text-gray-400 mb-6'>
-        パスキーを失ったときは、パスワードでログインしてここから削除し、新しいパスキーを登録してください。
-      </p>
+      <h1 class='border-b border-line pb-3 text-xl font-bold text-ink'>パスキー</h1>
 
-      <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-6 mb-6'>
-        {loadError !== '' && <ErrorNotice message={loadError} />}
-        {loadError === '' && credentials === null && <p class='text-charcoal-light dark:text-gray-400'>読み込み中…</p>}
-        {credentials !== null && credentials.length === 0 && (
-          <p class='text-charcoal-light dark:text-gray-400'>登録済みのパスキーはありません</p>
-        )}
-        {credentials !== null && credentials.length > 0 && (
-          <ul class='divide-y divide-warm-gray-dark dark:divide-gray-600'>
-            {credentials.map((credential) => (
-              <li
-                key={credential.credentialId}
-                class='py-4 first:pt-0 last:pb-0 flex items-start justify-between gap-4'
-              >
-                <div class='min-w-0'>
-                  <p class='font-medium text-charcoal dark:text-white break-words'>{credential.name}</p>
-                  <p class='text-sm text-charcoal-light dark:text-gray-400'>
-                    作成日時: {formatPasskeyTimestamp(credential.createdAt)}
-                  </p>
-                  <p class='text-sm text-charcoal-light dark:text-gray-400'>
-                    最終使用日時: {formatPasskeyLastUsedAt(credential.lastUsedAt)}
-                  </p>
-                </div>
-                <div class='flex flex-shrink-0 gap-2'>
-                  {pendingDeleteId === credential.credentialId
-                    ? (
-                      <>
-                        <button
-                          type='button'
-                          class={DANGER_BUTTON_CLASS}
-                          disabled={deletingId === credential.credentialId}
-                          onClick={() => handleDelete(credential.credentialId)}
-                        >
-                          本当に削除する
-                        </button>
-                        <button
-                          type='button'
-                          class={SECONDARY_BUTTON_CLASS}
-                          disabled={deletingId === credential.credentialId}
-                          onClick={() => setPendingDeleteId(null)}
-                        >
-                          キャンセル
-                        </button>
-                      </>
-                    )
-                    : (
+      {loadError !== '' && <Notice tone='error' class='py-4'>{loadError}</Notice>}
+      {loadError === '' && credentials === null && <Loading />}
+      {credentials !== null && credentials.length === 0 && <EmptyText>登録済みのパスキーはありません</EmptyText>}
+      {credentials !== null && credentials.length > 0 && (
+        <ul>
+          {credentials.map((credential) => (
+            <li
+              key={credential.credentialId}
+              class='flex flex-wrap items-center justify-between gap-x-4 border-b border-line py-3'
+            >
+              <div class='min-w-0'>
+                <p class='break-words font-medium text-ink'>{credential.name}</p>
+                <p class={hintClass}>作成日時: {formatPasskeyTimestamp(credential.createdAt)}</p>
+                <p class={hintClass}>最終使用日時: {formatPasskeyLastUsedAt(credential.lastUsedAt)}</p>
+              </div>
+              <div class='ml-auto flex flex-shrink-0 gap-4'>
+                {pendingDeleteId === credential.credentialId
+                  ? (
+                    <>
                       <button
                         type='button'
-                        class={SECONDARY_BUTTON_CLASS}
-                        onClick={() => {
-                          setDeleteError('');
-                          setPendingDeleteId(credential.credentialId);
-                        }}
+                        class={textButtonClass}
+                        disabled={deletingId === credential.credentialId}
+                        onClick={() => setPendingDeleteId(null)}
                       >
-                        削除
+                        キャンセル
                       </button>
-                    )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        {deleteError !== '' && (
-          <div class='mt-4'>
-            <ErrorNotice message={deleteError} />
-          </div>
-        )}
-      </div>
+                      <button
+                        type='button'
+                        class={dangerTextButtonClass}
+                        disabled={deletingId === credential.credentialId}
+                        onClick={() => handleDelete(credential.credentialId)}
+                      >
+                        本当に削除する
+                      </button>
+                    </>
+                  )
+                  : (
+                    <button
+                      type='button'
+                      class={dangerTextButtonClass}
+                      onClick={() => {
+                        setDeleteError('');
+                        setPendingDeleteId(credential.credentialId);
+                      }}
+                    >
+                      削除
+                    </button>
+                  )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {deleteError !== '' && <Notice tone='error' class='py-3'>{deleteError}</Notice>}
 
-      <form
-        class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-6 space-y-4'
-        onSubmit={handleRegister}
-      >
-        <h2 class='text-lg font-bold text-charcoal dark:text-white'>パスキーを追加</h2>
-        <div class='space-y-2'>
-          <label class='text-sm font-medium text-charcoal dark:text-gray-300' for='passkey-password'>パスワード</label>
+      <form class='space-y-4 py-6' onSubmit={handleRegister}>
+        <h2 class='text-base font-bold text-ink'>パスキーを追加</h2>
+        <div>
+          <label class={labelClass} for='passkey-password'>パスワード</label>
           <input
             id='passkey-password'
             type='password'
@@ -196,11 +171,11 @@ const SettingsPasskeysPage = () => {
             maxlength={255}
             value={password}
             onInput={(event: Event) => setPassword((event.target as HTMLInputElement).value)}
-            class={INPUT_CLASS}
+            class={inputClass}
           />
         </div>
-        <div class='space-y-2'>
-          <label class='text-sm font-medium text-charcoal dark:text-gray-300' for='passkey-name'>名前（任意）</label>
+        <div>
+          <label class={labelClass} for='passkey-name'>名前（任意）</label>
           <input
             id='passkey-name'
             type='text'
@@ -208,11 +183,11 @@ const SettingsPasskeysPage = () => {
             autocomplete='off'
             value={name}
             onInput={(event: Event) => setName((event.target as HTMLInputElement).value)}
-            class={INPUT_CLASS}
+            class={inputClass}
           />
         </div>
-        {registerError !== '' && <ErrorNotice message={registerError} />}
-        <button type='submit' class={PRIMARY_BUTTON_CLASS} disabled={isRegistering}>
+        {registerError !== '' && <Notice tone='error'>{registerError}</Notice>}
+        <button type='submit' class={primaryButtonClass} disabled={isRegistering}>
           パスキーを追加
         </button>
       </form>

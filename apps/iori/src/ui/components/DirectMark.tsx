@@ -9,7 +9,7 @@ export const DirectMark = () => (
   <span
     data-testid='direct-mark'
     title={DIRECT_MARK_TITLE}
-    class='inline-flex items-center gap-1 flex-shrink-0 rounded-full bg-sand-light dark:bg-gray-700 px-2 py-0.5 text-xs text-charcoal-light dark:text-gray-300'
+    class='inline-flex flex-shrink-0 items-center gap-1 text-xs text-muted'
   >
     <svg
       xmlns='http://www.w3.org/2000/svg'

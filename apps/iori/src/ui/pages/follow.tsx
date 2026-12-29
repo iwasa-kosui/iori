@@ -2,6 +2,8 @@ import { useState } from 'hono/jsx';
 import { render } from 'hono/jsx/dom';
 
 import { follow, isMastodonApiError, isNotFoundError, lookupAccount, searchAccount } from '../api/mastodonClient.ts';
+import { Notice } from '../components/Notice.tsx';
+import { inputClass, labelClass, primaryButtonClass } from '../components/styles.ts';
 import { parseFollowTarget } from './followTarget.ts';
 
 const FollowPage = () => {
@@ -22,7 +24,7 @@ const FollowPage = () => {
     try {
       const target = parseFollowTarget(handle, window.location.host);
       if (target.type === 'unsupported') {
-        setError('Enter a handle (e.g., @user@example.com) or an https URL');
+        setError('ハンドル（@user@example.com の形式）か https の URL を入力してください');
         return;
       }
       const account = target.type === 'local'
@@ -32,14 +34,14 @@ const FollowPage = () => {
         })
         : await searchAccount(target.query);
       if (account === undefined) {
-        setError('Account not found');
+        setError('アカウントが見つかりません');
         return;
       }
       await follow(account.id);
       setSuccess(true);
     } catch (error) {
       setError(
-        isMastodonApiError(error) ? error.message : 'Network error. Please try again.',
+        isMastodonApiError(error) ? error.message : '通信に失敗しました。もう一度お試しください',
       );
     } finally {
       setIsSubmitting(false);
@@ -48,55 +50,35 @@ const FollowPage = () => {
 
   if (success) {
     return (
-      <section class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-6'>
-        <h1 class='text-2xl font-bold text-charcoal dark:text-white mb-6'>Follow</h1>
-        <div class='mb-4 p-4 bg-sage/10 dark:bg-sage-dark/20 rounded-clay'>
-          <p class='text-sage-dark dark:text-sage text-sm flex items-center gap-2'>
-            <svg class='w-5 h-5' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-              <path stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M5 13l4 4L19 7' />
-            </svg>
-            Successfully sent a follow request
-          </p>
-        </div>
-        <a
-          href='/'
-          class='block w-full px-4 py-3 bg-terracotta hover:bg-terracotta-dark text-white font-medium rounded-clay shadow-clay-btn hover:shadow-clay-btn-hover transition-all text-center active:scale-[0.98] active:translate-y-px'
-        >
-          Back to Home
-        </a>
+      <section class='mx-auto w-full max-w-sm py-8'>
+        <h1 class='mb-6 text-2xl font-bold text-ink'>フォロー</h1>
+        <Notice tone='success' class='mb-4'>フォローをリクエストしました</Notice>
+        <a href='/' class={`${primaryButtonClass} w-full`}>ホームに戻る</a>
       </section>
     );
   }
 
   return (
-    <section class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-6'>
-      <h1 class='text-2xl font-bold text-charcoal dark:text-white mb-6'>Follow</h1>
+    <section class='mx-auto w-full max-w-sm py-8'>
+      <h1 class='mb-6 text-2xl font-bold text-ink'>フォロー</h1>
 
-      {error && (
-        <div class='mb-4 p-4 bg-terracotta/10 dark:bg-terracotta-dark/20 rounded-clay'>
-          <p class='text-terracotta-dark dark:text-terracotta-light text-sm'>
-            {error}
-          </p>
-        </div>
-      )}
+      {error && <Notice tone='error' class='mb-4'>{error}</Notice>}
 
       <form onSubmit={handleSubmit} class='space-y-4'>
         <div>
+          <label for='follow-handle' class={labelClass}>ハンドル</label>
           <input
+            id='follow-handle'
             type='text'
             value={handle}
             onInput={(e) => setHandle((e.target as HTMLInputElement).value)}
-            placeholder='Handle to follow (e.g., @user@example.com)'
+            placeholder='@user@example.com'
             required
-            class='w-full px-4 py-3 rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset transition-all'
+            class={inputClass}
           />
         </div>
-        <button
-          type='submit'
-          disabled={isSubmitting}
-          class='w-full px-4 py-3 bg-terracotta hover:bg-terracotta-dark text-white font-medium rounded-clay shadow-clay-btn hover:shadow-clay-btn-hover transition-all active:scale-[0.98] active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed'
-        >
-          {isSubmitting ? 'Following...' : 'Follow'}
+        <button type='submit' disabled={isSubmitting} class={`${primaryButtonClass} w-full`}>
+          {isSubmitting ? '送信中...' : 'フォロー'}
         </button>
       </form>
     </section>

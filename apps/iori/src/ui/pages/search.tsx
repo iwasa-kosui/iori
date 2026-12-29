@@ -22,8 +22,20 @@ import {
 } from '../api/summary.ts';
 import { BlueskyActorSearchResults, BlueskyPostSearchResults } from '../components/BlueskySearchResults.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
+import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { statusActionProps } from '../components/statusActionProps.ts';
+import {
+  hintClass,
+  inputClass,
+  labelClass,
+  pageTitleClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  segmentListClass,
+  segmentTabClass,
+  textButtonClass,
+} from '../components/styles.ts';
 import { SummaryText } from '../components/SummaryText.tsx';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
@@ -37,11 +49,7 @@ import {
 } from './searchSource.ts';
 import { updateSearchedStatuses, updateSummaryCitations } from './searchStatusUpdate.ts';
 
-const inputClass =
-  'w-full rounded-clay bg-cream dark:bg-gray-800 shadow-clay-sm dark:shadow-clay-dark px-4 py-2 text-charcoal dark:text-gray-100';
-const buttonClass =
-  'rounded-clay bg-terracotta text-white px-4 py-2 shadow-clay-sm disabled:opacity-50 disabled:cursor-not-allowed';
-const noticeClass = 'text-sm text-warm-gray-dark dark:text-gray-500';
+const noticeClass = 'text-sm text-muted';
 
 const redirectToSignIn = () => {
   window.location.href = '/sign-in';
@@ -145,7 +153,7 @@ const SearchPage = () => {
       setSearched(null);
       setSearchedQuery('');
       setSearchError(
-        error instanceof TypeError ? '通信に失敗しました。もう一度試してください。' : '検索に失敗しました。',
+        error instanceof TypeError ? '通信に失敗しました。もう一度お試しください。' : '検索に失敗しました。',
       );
     } finally {
       isSearchingRef.current = false;
@@ -220,32 +228,29 @@ const SearchPage = () => {
 
   return (
     <section class='mb-8'>
-      <h1 class='text-2xl font-bold text-charcoal dark:text-white mb-6'>検索</h1>
+      <h1 class={pageTitleClass}>検索</h1>
 
-      <form class='flex gap-2 mb-4' onSubmit={handleSubmit}>
+      <form class='mb-2 flex gap-2' onSubmit={handleSubmit}>
         <input
           type='search'
           class={inputClass}
           placeholder='検索語'
+          aria-label='検索語'
           maxLength={300}
           value={query}
           onInput={(event: Event) => setQuery((event.target as HTMLInputElement).value)}
         />
-        <button type='submit' class={`${buttonClass} whitespace-nowrap shrink-0`} disabled={isSearching}>検索</button>
+        <button type='submit' class={primaryButtonClass} disabled={isSearching}>検索</button>
       </form>
 
-      <div role='tablist' class='flex flex-wrap gap-2 mb-6'>
+      <div role='tablist' class={`${segmentListClass} mb-3 self-start`}>
         {SEARCH_SOURCE_TABS.map((tab) => (
           <button
             key={tab.source}
             type='button'
             role='tab'
             aria-selected={tab.source === source}
-            class={`rounded-clay px-4 py-2 shadow-clay-sm ${
-              tab.source === source
-                ? 'bg-terracotta text-white'
-                : 'bg-cream dark:bg-gray-800 text-charcoal dark:text-gray-100'
-            }`}
+            class={segmentTabClass(tab.source === source)}
             onClick={() => handleSelectSource(tab.source)}
           >
             {tab.label}
@@ -259,10 +264,10 @@ const SearchPage = () => {
       {source === 'iori' && (
         <>
           <FediverseReplyModal dialog={reply} />
-          <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-4 mb-6 space-y-3'>
-            <h2 class='font-bold text-charcoal dark:text-white'>要約</h2>
-            <div class='grid grid-cols-1 sm:grid-cols-2 gap-3'>
-              <label class='text-sm text-charcoal-light dark:text-gray-400'>
+          <section class='space-y-3 border-b border-line py-4'>
+            <h2 class='text-base font-bold text-ink'>要約</h2>
+            <div class='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+              <label class={labelClass}>
                 {summaryPeriodLabel('開始', timeZone)}
                 <input
                   type='datetime-local'
@@ -271,7 +276,7 @@ const SearchPage = () => {
                   onInput={(event: Event) => setSince((event.target as HTMLInputElement).value)}
                 />
               </label>
-              <label class='text-sm text-charcoal-light dark:text-gray-400'>
+              <label class={labelClass}>
                 {summaryPeriodLabel('終了', timeZone)}
                 <input
                   type='datetime-local'
@@ -281,25 +286,25 @@ const SearchPage = () => {
                 />
               </label>
             </div>
-            <p class='text-charcoal dark:text-gray-100'>{summaryTargetLabel(searchedQuery)}</p>
-            {searchedQuery !== '' && (
-              <button type='button' class={buttonClass} disabled={isSearching} onClick={handleClearSearch}>
-                検索結果を消して期間の要約に戻る
+            {searchedQuery === ''
+              ? <p class={hintClass}>期間は7日以内です</p>
+              : <p class='text-sm text-ink'>{summaryTargetLabel(searchedQuery)}</p>}
+            <div class='flex flex-wrap items-center gap-x-4'>
+              <button type='button' class={secondaryButtonClass} disabled={isSummarizing} onClick={handleSummarize}>
+                {isSummarizing ? '要約しています' : '要約する'}
               </button>
-            )}
-            <p class={noticeClass}>
-              検索したあとに押すと、その検索の結果を要約します。期間の要約に戻すには、検索結果を消してください。期間は 7
-              日以内です。
-            </p>
-            <button type='button' class={buttonClass} disabled={isSummarizing} onClick={handleSummarize}>
-              {isSummarizing ? '要約しています' : '要約する'}
-            </button>
-            {summaryError !== '' && <p class='text-sm text-red-600 dark:text-red-400'>{summaryError}</p>}
+              {searchedQuery !== '' && (
+                <button type='button' class={textButtonClass} disabled={isSearching} onClick={handleClearSearch}>
+                  検索結果を消去
+                </button>
+              )}
+            </div>
+            {summaryError !== '' && <Notice tone='error'>{summaryError}</Notice>}
             {summary !== null && (
               <div class='space-y-3'>
-                <p class='text-charcoal dark:text-gray-100'>{summaryResultLabel(summary.target)}</p>
+                <p class='text-ink'>{summaryResultLabel(summary.target)}</p>
                 {summary.result.summary === null
-                  ? <p class='text-charcoal-light dark:text-gray-400'>要約できる投稿がありません</p>
+                  ? <p class='text-muted'>要約できる投稿がありません</p>
                   : <SummaryText summary={summary.result.summary} citations={summary.result.citations} />}
                 <p class={noticeClass}>今日の残り回数: {summary.result.remaining_today} 回</p>
                 {summary.result.truncated && <p class={noticeClass}>投稿が多いため一部だけを要約しました</p>}
@@ -310,7 +315,7 @@ const SearchPage = () => {
                   </p>
                 )}
                 {summary.result.citations.length > 0 && (
-                  <ol class='space-y-4'>
+                  <ol>
                     {summary.result.citations.map((citation) => (
                       <li key={citation.n}>
                         <p class={noticeClass}>[{citation.n}]</p>
@@ -326,23 +331,23 @@ const SearchPage = () => {
                 )}
               </div>
             )}
-          </div>
+          </section>
 
-          {searchError !== '' && <p class='text-charcoal-light dark:text-gray-400 mb-4'>{searchError}</p>}
-          {isSearching && <p class='text-charcoal-light dark:text-gray-400 mb-4'>検索しています</p>}
+          {searchError !== '' && <Notice tone='error' class='py-4'>{searchError}</Notice>}
+          {isSearching && <Loading />}
           {isLoadingRemote && (
-            <p role='status' class='text-charcoal-light dark:text-gray-400 mb-4'>
+            <p role='status' class='py-4 text-sm text-muted'>
               相手のサーバーから投稿を読み込んでいます
             </p>
           )}
           {!isLoadingRemote && isRemoteImportFailure(remoteImportResult) && (
-            <p role='status' class='text-charcoal-light dark:text-gray-400 mb-4'>
+            <p role='status' class='py-4 text-sm text-muted'>
               相手のサーバーから投稿を取り込めませんでした
             </p>
           )}
           {remoteStatuses.length > 0 && (
-            <div class='space-y-6 py-2 mb-6'>
-              <h2 class='font-bold text-charcoal dark:text-white'>相手のサーバーの投稿</h2>
+            <div>
+              <h2 class='pt-4 font-bold text-ink'>相手のサーバーの投稿</h2>
               {remoteStatuses.map((status) => (
                 <PostView
                   key={status.id}
@@ -355,8 +360,8 @@ const SearchPage = () => {
             </div>
           )}
           {searched !== null && !isSearching && (
-            <div class='space-y-6 py-2'>
-              <div class={noticeClass}>
+            <div>
+              <div class={`${noticeClass} border-b border-line py-3`}>
                 <p>使った語: {[...searched.terms.original, ...searched.terms.expanded].join(' / ')}</p>
                 {searched.expansion === 'failed' && <p>検索語の展開に失敗したため、入力した語だけで検索しました</p>}
               </div>
@@ -372,11 +377,7 @@ const SearchPage = () => {
                 ))
                 : remoteStatuses.length > 0
                 ? null
-                : (
-                  <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-8 text-center'>
-                    <p class='text-charcoal-light dark:text-gray-400'>該当する投稿はありません</p>
-                  </div>
-                )}
+                : <EmptyText>該当する投稿はありません</EmptyText>}
             </div>
           )}
         </>

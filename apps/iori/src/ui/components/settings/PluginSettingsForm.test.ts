@@ -29,6 +29,7 @@ const baseProps: Parameters<typeof PluginSettingsFormView>[0] = {
   isSaving: false,
   savedMessage: undefined,
   errorText: undefined,
+  isChanged: true,
   onChange: () => {},
   onSave: () => {},
 };

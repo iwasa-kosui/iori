@@ -36,11 +36,11 @@ export const CompactSelect = <T extends string>({
   disabled = false,
 }: Props<T>) => (
   <span
-    class={`relative inline-flex items-center rounded-full border border-warm-gray-dark dark:border-gray-600 text-xs text-charcoal-light dark:text-gray-300 transition-colors ${
-      disabled ? 'opacity-50' : 'hover:border-terracotta/60 hover:text-charcoal dark:hover:text-white'
+    class={`relative inline-flex items-center rounded-md bg-surface text-xs text-muted ${
+      disabled ? 'opacity-50' : 'hover:text-ink'
     }`}
   >
-    <span aria-hidden='true' class='pointer-events-none absolute left-2 flex items-center'>{icon}</span>
+    <span aria-hidden='true' class='pointer-events-none absolute left-1.5 flex items-center'>{icon}</span>
     <select
       id={id}
       name={name}
@@ -53,7 +53,7 @@ export const CompactSelect = <T extends string>({
         const next = options.find((option) => option.value === (e.target as HTMLSelectElement).value);
         if (next !== undefined) onChange(next.value);
       }}
-      class={`appearance-none [field-sizing:content] bg-transparent rounded-full py-1 pl-7 pr-6 focus:outline-none focus:ring-2 focus:ring-terracotta/30 ${
+      class={`min-h-8 touch:min-h-11 appearance-none rounded-md bg-transparent pl-6 pr-5 [field-sizing:content] ${
         disabled ? 'cursor-not-allowed' : 'cursor-pointer'
       }`}
     >
@@ -65,7 +65,7 @@ export const CompactSelect = <T extends string>({
     </select>
     <svg
       aria-hidden='true'
-      class='pointer-events-none absolute right-2 h-3 w-3'
+      class='pointer-events-none absolute right-1.5 h-3 w-3'
       fill='none'
       viewBox='0 0 24 24'
       stroke='currentColor'

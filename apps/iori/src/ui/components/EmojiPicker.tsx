@@ -57,16 +57,16 @@ export const EmojiPicker = ({ isOpen, onClose, onSelect, isLoading }: Props) => 
   return (
     <div
       ref={containerRef}
-      class='absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-max bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark border border-warm-gray-dark dark:border-gray-700 p-2 z-50'
+      class='fade-in absolute bottom-full left-0 z-50 mb-2 w-max rounded-md border border-line bg-canvas p-2 shadow-overlay'
     >
       {isLoading
         ? (
           <div class='flex items-center justify-center w-48 h-20'>
-            <div class='animate-spin rounded-full h-6 w-6 border-b-2 border-terracotta' />
+            <div class='animate-spin rounded-full h-6 w-6 border-b-2 border-ink' />
           </div>
         )
         : (
-          <div class='grid grid-cols-8 gap-1'>
+          <div class='grid grid-cols-7 gap-1'>
             {EMOJI_LIST.map((emoji, index) => {
               const imagePath = customEmojiPath(emoji);
               return (
@@ -74,12 +74,12 @@ export const EmojiPicker = ({ isOpen, onClose, onSelect, isLoading }: Props) => 
                   key={emoji}
                   type='button'
                   onClick={() => onSelect(emoji)}
-                  class='w-9 h-9 flex items-center justify-center text-xl hover:bg-sand-light dark:hover:bg-gray-700 rounded-xl transition-colors relative group'
+                  class='w-9 h-9 flex items-center justify-center text-xl hover:bg-surface rounded-md transition-colors relative group'
                   title={`${emoji} (${index + 1})`}
                 >
                   {imagePath === undefined ? emoji : <img src={imagePath} alt={emoji} class='w-6 h-6 object-contain' />}
                   {index < 9 && (
-                    <span class='absolute bottom-0 right-0.5 text-[10px] text-charcoal-light dark:text-gray-500 opacity-0 group-hover:opacity-100'>
+                    <span class='absolute bottom-0 right-0.5 text-[10px] text-muted opacity-0 group-hover:opacity-100'>
                       {index + 1}
                     </span>
                   )}

@@ -18,6 +18,8 @@ import { MESSAGES_READ_EVENT } from '../api/messageBadge.ts';
 import { BlueskyChatComposer } from '../components/BlueskyChatComposer.tsx';
 import { BlueskyChatConvoRow } from '../components/BlueskyChatConvoRow.tsx';
 import { BlueskyChatMessageItem } from '../components/BlueskyChatMessageItem.tsx';
+import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import { pageTitleClass, primaryButtonClass, secondaryButtonClass, textButtonClass } from '../components/styles.ts';
 import { appendUniqueById } from '../hooks/appendUnique.ts';
 import {
   chatErrorMessageOf,
@@ -35,10 +37,7 @@ import { FediverseConversationPage, FediverseConversationSection } from './fediv
 const POLL_INTERVAL_MS = 10 * 1000;
 const NEAR_BOTTOM_PX = 200;
 
-const mutedClass = 'text-charcoal-light dark:text-gray-400';
-const secondaryButtonClass =
-  'px-4 py-2 rounded-xl text-sm text-charcoal dark:text-gray-200 bg-sand-light dark:bg-gray-700 hover:opacity-80 transition-opacity disabled:opacity-50';
-
+const mutedClass = 'text-muted';
 const isNearBottom = (): boolean =>
   document.documentElement.scrollHeight - window.scrollY - window.innerHeight < NEAR_BOTTOM_PX;
 
@@ -49,8 +48,8 @@ const notifyRead = (): void => {
 const ConvoSection = (
   { title, convos, now }: Readonly<{ title: string; convos: readonly IoriBlueskyChatConvoBody[]; now: number }>,
 ) => (
-  <div class='space-y-3'>
-    <h3 class='text-base font-bold text-charcoal dark:text-white'>{title}</h3>
+  <div>
+    <h3 class='pt-2 text-sm font-bold text-ink'>{title}</h3>
     {convos.map((convo) => <BlueskyChatConvoRow key={convo.id} convo={convo} now={now} />)}
   </div>
 );
@@ -97,19 +96,19 @@ const BlueskyConvoSection = () => {
   const { requests, accepted } = splitConvos(convos ?? []);
 
   return (
-    <section class='space-y-3' data-testid='bluesky-section'>
-      <h2 class='text-lg font-bold text-charcoal dark:text-white'>Bluesky</h2>
-      {error !== null && <p role='alert' class='text-sm text-red-600 dark:text-red-400'>{error}</p>}
+    <section data-testid='bluesky-section'>
+      <h2 class='border-b border-line pb-2 text-base font-bold text-ink'>Bluesky</h2>
+      {error !== null && <Notice tone='error' class='py-3'>{error}</Notice>}
       {convos === null
-        ? error === null && <p class={mutedClass}>Loading...</p>
+        ? error === null && <Loading />
         : (
-          <div class='space-y-6'>
+          <div>
             {requests.length > 0 && <ConvoSection title='リクエスト' convos={requests} now={now} />}
             {accepted.length > 0 && <ConvoSection title='会話' convos={accepted} now={now} />}
-            {requests.length === 0 && accepted.length === 0 && <p class={mutedClass}>まだ会話がありません。</p>}
+            {requests.length === 0 && accepted.length === 0 && <EmptyText>まだ会話がありません</EmptyText>}
             {cursor !== undefined && (
               <button type='button' onClick={loadMore} disabled={isLoadingMore} class={secondaryButtonClass}>
-                {isLoadingMore ? '読み込み中' : 'さらに読み込む'}
+                {isLoadingMore ? '読み込み中...' : 'さらに読み込む'}
               </button>
             )}
           </div>
@@ -120,8 +119,8 @@ const BlueskyConvoSection = () => {
 
 const ConvoListPage = () => (
   <>
-    <h1 class='text-2xl font-bold text-charcoal dark:text-white mb-6'>メッセージ</h1>
-    <div class='space-y-10'>
+    <h1 class={pageTitleClass}>メッセージ</h1>
+    <div class='space-y-8'>
       <FediverseConversationSection />
       <BlueskyConvoSection />
     </div>
@@ -265,28 +264,26 @@ const ConvoPage = ({ convoId }: Readonly<{ convoId: string }>) => {
     }
   };
 
-  const backLink = (
-    <a href='/messages' class='text-sm text-terracotta hover:underline dark:text-terracotta-light'>← メッセージ</a>
-  );
+  const backLink = <a href='/messages' class={textButtonClass}>← メッセージ</a>;
 
   if (loadError !== null) {
     return (
       <>
         <div class='mb-4'>{backLink}</div>
-        <p role='alert' class='text-red-600 dark:text-red-400'>{loadError}</p>
+        <Notice tone='error'>{loadError}</Notice>
       </>
     );
   }
-  if (convo === null || !isLoaded) return <p class={mutedClass}>Loading...</p>;
+  if (convo === null || !isLoaded) return <Loading />;
 
   const peer = convo.peers[0];
   const now = Date.now();
 
   return (
     <>
-      <header class='mb-4 space-y-2'>
+      <header class='mb-4 border-b border-line pb-3'>
         {backLink}
-        <h1 class='truncate text-xl font-bold text-charcoal dark:text-white'>
+        <h1 class='truncate text-xl font-bold text-ink'>
           {peer === undefined
             ? convoTitle(convo.peers)
             : (
@@ -298,13 +295,13 @@ const ConvoPage = ({ convoId }: Readonly<{ convoId: string }>) => {
         </h1>
       </header>
       {convo.status === 'request' && (
-        <div class='mb-4 flex items-center justify-between gap-3 rounded-clay bg-sand-light dark:bg-gray-800 p-4'>
-          <p class='text-sm text-charcoal dark:text-gray-100'>メッセージのリクエストです</p>
+        <div class='mb-4 flex items-center justify-between gap-3 border-b border-line pb-3'>
+          <p class='text-sm text-ink'>メッセージのリクエストです</p>
           <button
             type='button'
             onClick={accept}
             disabled={isAccepting}
-            class='px-4 py-2 rounded-xl bg-terracotta text-white text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-50'
+            class={primaryButtonClass}
           >
             承諾する
           </button>
@@ -313,12 +310,12 @@ const ConvoPage = ({ convoId }: Readonly<{ convoId: string }>) => {
       {olderCursor !== undefined && (
         <div class='mb-4 text-center'>
           <button type='button' onClick={loadOlder} disabled={isLoadingOlder} class={secondaryButtonClass}>
-            {isLoadingOlder ? '読み込み中' : '以前のメッセージを読み込む'}
+            {isLoadingOlder ? '読み込み中...' : '以前のメッセージを読み込む'}
           </button>
         </div>
       )}
       {messages.length === 0
-        ? <p class={mutedClass}>まだメッセージはありません。</p>
+        ? <EmptyText>まだメッセージはありません</EmptyText>
         : (
           <ul class='space-y-3'>
             {messages.map((message, index) => (

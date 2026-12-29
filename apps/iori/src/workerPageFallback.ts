@@ -80,9 +80,15 @@ export const createWorkerPageFallback = async (
   const t = createTranslator(settings.locale);
   const title = page.title === undefined ? settings.siteName : `${t(page.title)} | ${settings.siteName}`;
   const description = settings.siteDescription === '' ? settings.siteName : settings.siteDescription;
+  const pathname = new URL(request.url).pathname;
   const [sidebar, bottomNav] = isLoggedIn
-    ? await Promise.all([renderSidebar(isLoggedIn, settings.locale), renderBottomNav(isLoggedIn, settings.locale)])
+    ? await Promise.all([
+      renderSidebar(isLoggedIn, settings.locale, pathname, settings.siteName),
+      renderBottomNav(isLoggedIn, settings.locale, pathname),
+    ])
     : ['', ''];
+  // ログインと登録は画面側が小さい面を1枚持つので、本文の面は作らない
+  const isAuthForm = page.entry === 'signIn' || page.entry === 'signUp';
   const html = `<!doctype html>
 <html lang="${settings.locale}">
   <head>
@@ -95,7 +101,8 @@ export const createWorkerPageFallback = async (
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="${escapeHtml(settings.siteName)}">
     <link rel="apple-touch-icon" href="/icon-192.png">
-    <meta name="theme-color" content="#1a1918">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)">
     <title>${escapeHtml(title)}</title>
     <meta name="description" content="${escapeHtml(description)}">${
     page.private === true ? '\n    <meta name="robots" content="noindex">' : ''
@@ -108,21 +115,22 @@ export const createWorkerPageFallback = async (
     <script type="module" src="/static/navPrefetch.js"></script>
     <script type="module" src="/static/notificationBadge.js"></script>
   </head>
-  <body class="bg-clay-bg dark:bg-gray-900 min-h-screen text-charcoal dark:text-gray-100 ${
-    isLoggedIn ? 'pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0 md:px-16' : ''
+  <body class="min-h-screen bg-canvas text-ink md:bg-page ${
+    isLoggedIn ? 'pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0 md:pl-[60px] lg:pl-[216px]' : ''
   }">
-    <div class="bg-decoration" aria-hidden="true">
-      <div class="bg-blob bg-blob-1"></div>
-      <div class="bg-blob bg-blob-2"></div>
-      <div class="bg-blob bg-blob-3"></div>
-    </div>
     ${sidebar}
-    <main class="max-w-2xl mx-auto px-6 py-8 relative">
-      <div id="root" class="h-full flex flex-col" data-is-logged-in="${String(isLoggedIn)}" data-user-id="${
-    escapeHtml(identity?.userId ?? '')
-  }" data-site-name="${escapeHtml(settings.siteName)}" data-locale="${settings.locale}" data-time-zone="${
-    escapeHtml(settings.timeZone)
-  }"></div>
+    <main class="relative ${
+    isAuthForm
+      ? 'md:flex md:min-h-screen md:items-center'
+      : `md:my-3 md:mr-3 md:min-h-[calc(100vh-1.5rem)] md:rounded-panel md:border md:border-line md:bg-canvas ${
+        isLoggedIn ? '' : 'md:ml-3'
+      }`
+  }">
+      <div id="root" class="mx-auto flex h-full w-full flex-col px-4 py-4 md:px-8 md:py-6 ${
+    page.entry === 'settings' ? 'max-w-4xl' : 'max-w-2xl'
+  }" data-is-logged-in="${String(isLoggedIn)}" data-user-id="${escapeHtml(identity?.userId ?? '')}" data-site-name="${
+    escapeHtml(settings.siteName)
+  }" data-locale="${settings.locale}" data-time-zone="${escapeHtml(settings.timeZone)}"></div>
     </main>
     ${bottomNav}
   </body>

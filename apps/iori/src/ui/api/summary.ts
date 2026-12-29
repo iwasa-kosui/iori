@@ -88,7 +88,7 @@ export const buildSummaryRequest = ({ query, since, until, timeZone }: SummaryRe
   const sinceIso = since === '' ? undefined : toIso(since, timeZone);
   const untilIso = until === '' ? undefined : toIso(until, timeZone);
   if ((since !== '' && sinceIso === undefined) || (until !== '' && untilIso === undefined)) {
-    return { ok: false, message: '期間の日時を確かめてください。' };
+    return { ok: false, message: '期間の日時を確認してください。' };
   }
   if (q !== '') {
     return {
@@ -133,7 +133,7 @@ export const summaryErrorMessage = (
 ): string => {
   switch (status) {
     case 422:
-      return '入力を確かめてください（検索語は 200 文字まで、期間は 7 日以内、終了は現在より前）';
+      return '入力を確認してください（検索語は 200 文字まで、期間は 7 日以内、終了は現在より前）';
     case 429: {
       const limit = `今日の要約の回数（${SUMMARY_DAILY_LIMIT} 回）を使い切りました。`;
       if (retryAfterSeconds === undefined) return limit;

@@ -19,24 +19,22 @@ import {
   editStateAfterSave,
   editStateOfLoaded,
   graphemeCounterLabel,
+  hasBlueskyImageChange,
   isWithinGraphemeLimit,
   selectedImageFile,
 } from '../blueskyProfileEdit.ts';
 import { downscaleImageForUpload } from '../imageDownscale.ts';
+import { ImageField } from '../ImageField.tsx';
+import { Notice } from '../Notice.tsx';
+import { inputClass, primaryButtonClass, secondaryButtonClass } from '../styles.ts';
+import { hasChanges } from './hasChanges.ts';
+import { rowListClass, sectionActionClass, SettingRow } from './SettingRow.tsx';
 import { SettingsSection } from './SettingsSection.tsx';
 
-const FIELD_CLASS =
-  'w-full px-4 py-3 rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset mb-1 transition-all';
-const LABEL_CLASS = 'block text-charcoal-light dark:text-gray-400 text-sm mb-1';
-const COUNTER_CLASS = 'text-xs mb-3';
-const CHECKBOX_LABEL_CLASS = 'flex items-center gap-2 text-sm text-charcoal-light dark:text-gray-400 mb-3';
-const RETRY_BUTTON_CLASS =
-  'rounded-clay bg-terracotta text-white px-4 py-2 shadow-clay-sm disabled:opacity-50 disabled:cursor-not-allowed';
 const ID_PREFIX = 'bluesky-profile';
 const IMAGE_ACCEPT = 'image/jpeg,image/png';
 
-const counterClass = (text: string, max: number): string =>
-  `${COUNTER_CLASS} ${isWithinGraphemeLimit(text, max) ? 'text-charcoal-light dark:text-gray-400' : 'text-terracotta'}`;
+const counterClass = (text: string, max: number): string => isWithinGraphemeLimit(text, max) ? '' : 'text-danger';
 
 type Props = Readonly<{
   profile: OwnBlueskyProfile | undefined;
@@ -48,6 +46,8 @@ type Props = Readonly<{
   isConflict: boolean;
   savedMessage: string | undefined;
   formKey: number;
+  isChanged: boolean;
+  onFormChange: (form: HTMLFormElement) => void;
   onReload: () => void;
   onDisplayNameInput: (value: string) => void;
   onDescriptionInput: (value: string) => void;
@@ -65,6 +65,8 @@ export const BlueskyProfileSettingsForm = (
     isConflict,
     savedMessage,
     formKey,
+    isChanged,
+    onFormChange,
     onReload,
     onDisplayNameInput,
     onDescriptionInput,
@@ -77,11 +79,11 @@ export const BlueskyProfileSettingsForm = (
       {profile === undefined
         ? (
           <div class='space-y-3'>
-            <p class='text-charcoal-light dark:text-gray-400'>
+            <p class='text-sm text-muted'>
               {loadFailed ? t('blueskyProfileSettings.loadFailed') : t('common.loading')}
             </p>
             {loadFailed && (
-              <button type='button' class={RETRY_BUTTON_CLASS} onClick={onReload}>
+              <button type='button' class={secondaryButtonClass} onClick={onReload}>
                 {t('blueskyProfileSettings.retry')}
               </button>
             )}
@@ -91,100 +93,100 @@ export const BlueskyProfileSettingsForm = (
           <form
             key={formKey}
             onSubmit={onSubmit}
-            class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-5'
+            onChange={(e: Event) => onFormChange(e.currentTarget as HTMLFormElement)}
           >
-            <label class={LABEL_CLASS} for={`${ID_PREFIX}-display-name`}>
-              {t('blueskyProfileSettings.displayName')}
-            </label>
-            <input
-              id={`${ID_PREFIX}-display-name`}
-              type='text'
-              name='display_name'
-              value={displayName}
-              onInput={(e: Event) => onDisplayNameInput((e.currentTarget as HTMLInputElement).value)}
-              class={FIELD_CLASS}
-            />
-            <p class={counterClass(displayName, BLUESKY_DISPLAY_NAME_MAX_GRAPHEMES)}>
-              {graphemeCounterLabel(displayName, BLUESKY_DISPLAY_NAME_MAX_GRAPHEMES)}
-            </p>
-            <label class={LABEL_CLASS} for={`${ID_PREFIX}-description`}>
-              {t('blueskyProfileSettings.description')}
-            </label>
-            <textarea
-              id={`${ID_PREFIX}-description`}
-              name='description'
-              value={description}
-              rows={4}
-              onInput={(e: Event) => onDescriptionInput((e.currentTarget as HTMLTextAreaElement).value)}
-              class={FIELD_CLASS}
-            />
-            <p class={counterClass(description, BLUESKY_DESCRIPTION_MAX_GRAPHEMES)}>
-              {graphemeCounterLabel(description, BLUESKY_DESCRIPTION_MAX_GRAPHEMES)}
-            </p>
-            <label class={LABEL_CLASS} for={`${ID_PREFIX}-avatar`}>{t('blueskyProfileSettings.avatar')}</label>
-            {profile.avatar !== null && (
-              <img
-                src={profile.avatar}
-                alt={t('blueskyProfileSettings.currentAvatarAlt')}
-                class='w-16 h-16 rounded-full object-cover mb-2'
-              />
-            )}
-            <input
-              id={`${ID_PREFIX}-avatar`}
-              type='file'
-              name='avatar'
-              accept={IMAGE_ACCEPT}
-              class={`${FIELD_CLASS} mb-3`}
-            />
-            {profile.avatar !== null && (
-              <label class={CHECKBOX_LABEL_CLASS}>
-                <input type='checkbox' name='remove_avatar' />
-                {t('blueskyProfileSettings.removeAvatar')}
-              </label>
-            )}
-            <label class={LABEL_CLASS} for={`${ID_PREFIX}-banner`}>{t('blueskyProfileSettings.banner')}</label>
-            {profile.banner !== null && (
-              <img
-                src={profile.banner}
-                alt={t('blueskyProfileSettings.currentBannerAlt')}
-                class='w-full h-24 rounded-clay object-cover mb-2'
-              />
-            )}
-            <input
-              id={`${ID_PREFIX}-banner`}
-              type='file'
-              name='banner'
-              accept={IMAGE_ACCEPT}
-              class={`${FIELD_CLASS} mb-3`}
-            />
-            {profile.banner !== null && (
-              <label class={CHECKBOX_LABEL_CLASS}>
-                <input type='checkbox' name='remove_banner' />
-                {t('blueskyProfileSettings.removeBanner')}
-              </label>
-            )}
-            {errorText !== undefined && <p class='text-terracotta text-sm mb-3'>{errorText}</p>}
+            <div class={rowListClass}>
+              <SettingRow
+                label={t('blueskyProfileSettings.displayName')}
+                htmlFor={`${ID_PREFIX}-display-name`}
+                hint={
+                  <span class={counterClass(displayName, BLUESKY_DISPLAY_NAME_MAX_GRAPHEMES)}>
+                    {graphemeCounterLabel(displayName, BLUESKY_DISPLAY_NAME_MAX_GRAPHEMES)}
+                  </span>
+                }
+                wide
+              >
+                <input
+                  id={`${ID_PREFIX}-display-name`}
+                  type='text'
+                  name='display_name'
+                  value={displayName}
+                  onInput={(e: Event) => onDisplayNameInput((e.currentTarget as HTMLInputElement).value)}
+                  class={inputClass}
+                />
+              </SettingRow>
+              <SettingRow
+                label={t('blueskyProfileSettings.description')}
+                htmlFor={`${ID_PREFIX}-description`}
+                hint={
+                  <span class={counterClass(description, BLUESKY_DESCRIPTION_MAX_GRAPHEMES)}>
+                    {graphemeCounterLabel(description, BLUESKY_DESCRIPTION_MAX_GRAPHEMES)}
+                  </span>
+                }
+                stacked
+              >
+                <textarea
+                  id={`${ID_PREFIX}-description`}
+                  name='description'
+                  value={description}
+                  rows={3}
+                  onInput={(e: Event) => onDescriptionInput((e.currentTarget as HTMLTextAreaElement).value)}
+                  class={inputClass}
+                />
+              </SettingRow>
+              <SettingRow label={t('blueskyProfileSettings.avatar')}>
+                <ImageField
+                  id={`${ID_PREFIX}-avatar`}
+                  name='avatar'
+                  label={t('blueskyProfileSettings.avatar')}
+                  accept={IMAGE_ACCEPT}
+                  shape='avatar'
+                  currentUrl={profile.avatar ?? undefined}
+                  currentAlt={t('blueskyProfileSettings.currentAvatarAlt')}
+                />
+              </SettingRow>
+              {profile.avatar !== null && (
+                <SettingRow label={t('blueskyProfileSettings.removeAvatar')} htmlFor={`${ID_PREFIX}-remove-avatar`}>
+                  <input id={`${ID_PREFIX}-remove-avatar`} type='checkbox' name='remove_avatar' />
+                </SettingRow>
+              )}
+              <SettingRow label={t('blueskyProfileSettings.banner')}>
+                <ImageField
+                  id={`${ID_PREFIX}-banner`}
+                  name='banner'
+                  label={t('blueskyProfileSettings.banner')}
+                  accept={IMAGE_ACCEPT}
+                  shape='banner'
+                  currentUrl={profile.banner ?? undefined}
+                  currentAlt={t('blueskyProfileSettings.currentBannerAlt')}
+                />
+              </SettingRow>
+              {profile.banner !== null && (
+                <SettingRow label={t('blueskyProfileSettings.removeBanner')} htmlFor={`${ID_PREFIX}-remove-banner`}>
+                  <input id={`${ID_PREFIX}-remove-banner`} type='checkbox' name='remove_banner' />
+                </SettingRow>
+              )}
+            </div>
+            {errorText !== undefined && <Notice tone='error'>{errorText}</Notice>}
             {isConflict && (
-              <div class='mb-3'>
-                <button type='button' class={RETRY_BUTTON_CLASS} onClick={onReload}>
-                  {t('blueskyProfileSettings.reloadAfterConflict')}
+              <button type='button' class={secondaryButtonClass} onClick={onReload}>
+                {t('blueskyProfileSettings.reloadAfterConflict')}
+              </button>
+            )}
+            {savedMessage !== undefined && <Notice tone='success'>{savedMessage}</Notice>}
+            {isChanged && (
+              <div class={sectionActionClass}>
+                <button
+                  type='submit'
+                  disabled={isSubmitting
+                    || !isWithinGraphemeLimit(displayName, BLUESKY_DISPLAY_NAME_MAX_GRAPHEMES)
+                    || !isWithinGraphemeLimit(description, BLUESKY_DESCRIPTION_MAX_GRAPHEMES)}
+                  class={primaryButtonClass}
+                >
+                  {isSubmitting ? t('common.saving') : t('common.save')}
                 </button>
               </div>
             )}
-            {savedMessage !== undefined && (
-              <p role='status' class='text-sage-dark dark:text-sage text-sm mb-3'>{savedMessage}</p>
-            )}
-            <div class='flex justify-end'>
-              <button
-                type='submit'
-                disabled={isSubmitting
-                  || !isWithinGraphemeLimit(displayName, BLUESKY_DISPLAY_NAME_MAX_GRAPHEMES)
-                  || !isWithinGraphemeLimit(description, BLUESKY_DESCRIPTION_MAX_GRAPHEMES)}
-                class='px-5 py-2 bg-terracotta hover:bg-terracotta-dark disabled:opacity-50 text-white text-sm font-medium rounded-clay transition-all shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98]'
-              >
-                {isSubmitting ? t('common.saving') : t('common.save')}
-              </button>
-            </div>
           </form>
         )}
     </SettingsSection>
@@ -205,6 +207,7 @@ const BlueskyProfileSettingsEditor = ({ revision }: EditorProps) => {
   const [isConflict, setIsConflict] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | undefined>(undefined);
   const [formKey, setFormKey] = useState(0);
+  const [hasImageChange, setHasImageChange] = useState(false);
 
   const profile = edit?.profile;
   const displayName = edit?.form.displayName ?? '';
@@ -218,6 +221,7 @@ const BlueskyProfileSettingsEditor = ({ revision }: EditorProps) => {
     setLoadFailed(false);
     setIsConflict(false);
     setErrorText(undefined);
+    setHasImageChange(false);
     setFormKey((key) => key + 1);
   }, []);
 
@@ -269,6 +273,7 @@ const BlueskyProfileSettingsEditor = ({ revision }: EditorProps) => {
         removeBanner: form.get('remove_banner') !== null,
         swapCid: profile.cid,
       }));
+      setHasImageChange(false);
       setFormKey((key) => key + 1);
       setSavedMessage(t('blueskyProfileSettings.saved'));
       const refetched = await fetchOwnBlueskyProfile().catch((error) => {
@@ -295,6 +300,10 @@ const BlueskyProfileSettingsEditor = ({ revision }: EditorProps) => {
       isConflict={isConflict}
       savedMessage={savedMessage}
       formKey={formKey}
+      isChanged={profile !== undefined
+        && (hasImageChange
+          || hasChanges([profile.displayName, profile.description], [displayName, description]))}
+      onFormChange={(form) => setHasImageChange(hasBlueskyImageChange(new FormData(form)))}
       onReload={reload}
       onDisplayNameInput={(value) => setFormValue({ displayName: value })}
       onDescriptionInput={(value) => setFormValue({ description: value })}

@@ -12,12 +12,11 @@ import { blueskyItemActionProps, type BlueskyPostActions } from './blueskyPostAc
 import { BlueskyQuoteModal, BlueskyReplyModal } from './BlueskyReplyModal.tsx';
 import { BlueskyReportPostModal } from './BlueskyReportPostModal.tsx';
 import { BlueskyTimelineItemView } from './BlueskyTimelineItemView.tsx';
+import { secondaryButtonClass } from './styles.ts';
 
 type Submitted = Readonly<{ q: string; seq: number }>;
 
-const mutedTextClass = 'text-charcoal-light dark:text-gray-400 mb-4';
-const retryButtonClass =
-  'rounded-clay bg-terracotta text-white px-4 py-2 shadow-clay-sm disabled:opacity-50 disabled:cursor-not-allowed';
+const mutedTextClass = 'py-8 text-center text-sm text-muted';
 
 const fetchPostsPage = async (
   q: string,
@@ -48,21 +47,17 @@ const BlueskySearchList = <T,>({ view: { state, retryLoadMore }, submitted, rend
   }
   if (state.kind !== 'ready') return <p class={mutedTextClass}>検索しています</p>;
   if (state.items.length === 0) {
-    return (
-      <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-8 text-center'>
-        <p class='text-charcoal-light dark:text-gray-400'>該当する結果はありません</p>
-      </div>
-    );
+    return <p class={mutedTextClass}>該当する結果はありません</p>;
   }
   return (
     <>
-      <div class='space-y-6 py-2'>{state.items.map(renderItem)}</div>
+      <div>{state.items.map(renderItem)}</div>
       {state.loadMoreFailure !== undefined && (
-        <div class='py-4 space-y-3'>
-          <p class='text-charcoal-light dark:text-gray-400'>
+        <div class='space-y-3 py-4 text-center'>
+          <p class='text-muted'>
             {blueskySearchErrorMessage(state.loadMoreFailure.status, state.loadMoreFailure.code)}
           </p>
-          <button type='button' class={retryButtonClass} disabled={state.isLoadingMore} onClick={retryLoadMore}>
+          <button type='button' class={secondaryButtonClass} disabled={state.isLoadingMore} onClick={retryLoadMore}>
             もう一度読み込む
           </button>
         </div>

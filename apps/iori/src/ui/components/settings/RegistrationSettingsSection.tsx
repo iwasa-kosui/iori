@@ -12,7 +12,18 @@ import {
   revokeInvite,
   saveRegistrationMode,
 } from '../../api/mastodonClient.ts';
+import { Notice } from '../Notice.tsx';
+import { SegmentedRadio } from '../Segmented.tsx';
+import {
+  dangerTextButtonClass,
+  hintClass,
+  inputClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  textButtonClass,
+} from '../styles.ts';
 import { type AccountCreationFailure, classifyAccountCreationFailure } from './accountCreationFailure.ts';
+import { hasChanges } from './hasChanges.ts';
 import {
   canRevokeInvite,
   classifyInviteFailure,
@@ -21,26 +32,13 @@ import {
   inviteStatusLabel,
   shouldNoteInviteUnavailable,
 } from './registrationInvites.ts';
+import { rowListClass, sectionActionClass, SettingRow } from './SettingRow.tsx';
 import { SettingsSection } from './SettingsSection.tsx';
 
-const registrationModes: readonly Readonly<
-  { value: RegistrationMode; label: PlainMessageKey; description: PlainMessageKey }
->[] = [
-  {
-    value: 'invite',
-    label: 'registrationSettings.modeInvite',
-    description: 'registrationSettings.modeInviteDescription',
-  },
-  {
-    value: 'admin_created',
-    label: 'registrationSettings.modeAdminCreated',
-    description: 'registrationSettings.modeAdminCreatedDescription',
-  },
-  {
-    value: 'open',
-    label: 'registrationSettings.modeOpen',
-    description: 'registrationSettings.modeOpenDescription',
-  },
+const registrationModes: readonly Readonly<{ value: RegistrationMode; label: PlainMessageKey }>[] = [
+  { value: 'invite', label: 'registrationSettings.modeInvite' },
+  { value: 'admin_created', label: 'registrationSettings.modeAdminCreated' },
+  { value: 'open', label: 'registrationSettings.modeOpen' },
 ];
 
 const accountCreationFailureKeys: Readonly<Record<AccountCreationFailure, PlainMessageKey>> = {
@@ -56,11 +54,6 @@ const inviteFailureKeys: Readonly<Record<InviteFailure, PlainMessageKey>> = {
   failed: 'registrationSettings.inviteFailed',
 };
 
-const inputClass =
-  'w-full px-4 py-2 rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset';
-const buttonClass =
-  'px-5 py-2 bg-terracotta hover:bg-terracotta-dark disabled:opacity-50 text-white text-sm font-medium rounded-clay transition-all shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98]';
-
 const valueOf = (event: Event): string => (event.target as HTMLInputElement).value;
 
 type ModeProps = Readonly<{
@@ -70,6 +63,7 @@ type ModeProps = Readonly<{
   isSaving: boolean;
   savedMessage: string | undefined;
   errorText: string | undefined;
+  isChanged: boolean;
   onChange: (mode: RegistrationMode) => void;
   onSave: () => void;
 }>;
@@ -77,49 +71,40 @@ type ModeProps = Readonly<{
 type ModeSectionProps = Readonly<{ onModeSettled: (mode: RegistrationMode) => void }>;
 
 export const RegistrationModeSettingsView = (
-  { t, mode, loadFailed, isSaving, savedMessage, errorText, onChange, onSave }: ModeProps,
+  { t, mode, loadFailed, isSaving, savedMessage, errorText, isChanged, onChange, onSave }: ModeProps,
 ) => (
   <SettingsSection id='registration' title={t('registrationSettings.title')}>
-    <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-5 space-y-3'>
-      {loadFailed && (
-        <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>
-          {t('common.settingsLoadFailed')}
-        </p>
-      )}
-      <div role='radiogroup' aria-label={t('registrationSettings.modeLabel')} class='space-y-3'>
-        {registrationModes.map((option) => (
-          <label key={option.value} class='flex items-start gap-2 cursor-pointer'>
-            <input
-              type='radio'
-              name='registrationMode'
-              value={option.value}
-              checked={mode === option.value}
-              onChange={() => onChange(option.value)}
-              class='mt-1'
-            />
-            <span>
-              <span class='block text-sm text-charcoal dark:text-white'>{t(option.label)}</span>
-              <span class='block text-xs text-charcoal-light dark:text-gray-400'>{t(option.description)}</span>
-            </span>
-          </label>
-        ))}
-      </div>
-      {errorText !== undefined && (
-        <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>{errorText}</p>
-      )}
-      {savedMessage !== undefined && <p role='status' class='text-sage-dark dark:text-sage text-sm'>{savedMessage}</p>}
-      <div class='flex justify-end'>
-        <button type='button' disabled={isSaving} onClick={onSave} class={buttonClass}>
+    <div class={rowListClass}>
+      <SettingRow
+        label={t('registrationSettings.modeLabel')}
+        hint={mode === 'admin_created' && t('registrationSettings.modeAdminCreatedDescription')}
+      >
+        <SegmentedRadio
+          name='registrationMode'
+          label={t('registrationSettings.modeLabel')}
+          value={mode}
+          options={registrationModes.map((option) => ({ value: option.value, label: t(option.label) }))}
+          onChange={onChange}
+        />
+      </SettingRow>
+    </div>
+    {loadFailed && <Notice tone='error'>{t('common.settingsLoadFailed')}</Notice>}
+    {errorText !== undefined && <Notice tone='error'>{errorText}</Notice>}
+    {savedMessage !== undefined && <Notice tone='success'>{savedMessage}</Notice>}
+    {isChanged && (
+      <div class={sectionActionClass}>
+        <button type='button' disabled={isSaving} onClick={onSave} class={primaryButtonClass}>
           {isSaving ? t('common.saving') : t('common.save')}
         </button>
       </div>
-    </div>
+    )}
   </SettingsSection>
 );
 
 export const RegistrationModeSettingsSection = ({ onModeSettled }: ModeSectionProps) => {
   const t = readTranslator(document);
   const [mode, setMode] = useState<RegistrationMode>('invite');
+  const [savedMode, setSavedMode] = useState<RegistrationMode>('invite');
   const [loadFailed, setLoadFailed] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | undefined>(undefined);
@@ -128,6 +113,7 @@ export const RegistrationModeSettingsSection = ({ onModeSettled }: ModeSectionPr
   useEffect(() => {
     fetchRegistrationMode().then((loaded) => {
       setMode(loaded);
+      setSavedMode(loaded);
       onModeSettled(loaded);
     }, () => setLoadFailed(true));
   }, []);
@@ -146,6 +132,8 @@ export const RegistrationModeSettingsSection = ({ onModeSettled }: ModeSectionPr
     try {
       const saved = await saveRegistrationMode(mode);
       setMode(saved);
+      setSavedMode(saved);
+      setLoadFailed(false);
       onModeSettled(saved);
       setSavedMessage(t('common.saved'));
     } catch {
@@ -163,6 +151,7 @@ export const RegistrationModeSettingsSection = ({ onModeSettled }: ModeSectionPr
       isSaving={isSaving}
       savedMessage={savedMessage}
       errorText={errorText}
+      isChanged={loadFailed || hasChanges(savedMode, mode)}
       onChange={handleChange}
       onSave={handleSave}
     />
@@ -179,51 +168,70 @@ type CreateAccountProps = Readonly<{
   onUsernameInput: (value: string) => void;
   onPasswordInput: (value: string) => void;
   onSubmit: (e: Event) => void;
+  isOpen: boolean;
+  onToggle: (open: boolean) => void;
 }>;
 
 export const CreateAccountSettingsView = (
-  { t, username, password, isCreating, createdMessage, errorText, onUsernameInput, onPasswordInput, onSubmit }:
-    CreateAccountProps,
+  {
+    t,
+    username,
+    password,
+    isCreating,
+    createdMessage,
+    errorText,
+    onUsernameInput,
+    onPasswordInput,
+    onSubmit,
+    isOpen,
+    onToggle,
+  }: CreateAccountProps,
 ) => (
   <SettingsSection id='create-account' title={t('registrationSettings.createAccountTitle')}>
-    <form
-      onSubmit={onSubmit}
-      class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-5 space-y-3'
-    >
-      <label class='block space-y-1'>
-        <span class='text-sm text-charcoal-light dark:text-gray-400'>{t('registrationSettings.username')}</span>
-        <input
-          type='text'
-          autocomplete='off'
-          value={username}
-          onInput={(e: Event) => onUsernameInput(valueOf(e))}
-          required
-          class={inputClass}
-        />
-      </label>
-      <label class='block space-y-1'>
-        <span class='text-sm text-charcoal-light dark:text-gray-400'>{t('registrationSettings.password')}</span>
-        <input
-          type='password'
-          autocomplete='new-password'
-          value={password}
-          onInput={(e: Event) => onPasswordInput(valueOf(e))}
-          required
-          class={inputClass}
-        />
-      </label>
-      {errorText !== undefined && (
-        <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>{errorText}</p>
-      )}
-      {createdMessage !== undefined && (
-        <p role='status' class='text-sage-dark dark:text-sage text-sm'>{createdMessage}</p>
-      )}
-      <div class='flex justify-end'>
-        <button type='submit' disabled={isCreating} class={buttonClass}>
-          {isCreating ? t('registrationSettings.creating') : t('registrationSettings.create')}
-        </button>
-      </div>
-    </form>
+    <div class='space-y-3'>
+      {createdMessage !== undefined && <Notice tone='success'>{createdMessage}</Notice>}
+      {isOpen
+        ? (
+          <form onSubmit={onSubmit}>
+            <div class={rowListClass}>
+              <SettingRow label={t('registrationSettings.username')} htmlFor='settings-create-username' wide>
+                <input
+                  id='settings-create-username'
+                  type='text'
+                  autocomplete='off'
+                  value={username}
+                  onInput={(e: Event) => onUsernameInput(valueOf(e))}
+                  required
+                  class={inputClass}
+                />
+              </SettingRow>
+              <SettingRow label={t('registrationSettings.password')} htmlFor='settings-create-password' wide>
+                <input
+                  id='settings-create-password'
+                  type='password'
+                  autocomplete='new-password'
+                  value={password}
+                  onInput={(e: Event) => onPasswordInput(valueOf(e))}
+                  required
+                  class={inputClass}
+                />
+              </SettingRow>
+            </div>
+            {errorText !== undefined && <Notice tone='error'>{errorText}</Notice>}
+            <div class={sectionActionClass}>
+              <button type='button' class={textButtonClass} onClick={() => onToggle(false)}>キャンセル</button>
+              <button type='submit' disabled={isCreating} class={primaryButtonClass}>
+                {isCreating ? t('registrationSettings.creating') : t('registrationSettings.create')}
+              </button>
+            </div>
+          </form>
+        )
+        : (
+          <button type='button' class={secondaryButtonClass} onClick={() => onToggle(true)}>
+            {t('registrationSettings.openCreateForm')}
+          </button>
+        )}
+    </div>
   </SettingsSection>
 );
 
@@ -232,6 +240,7 @@ export const CreateAccountSettingsSection = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isCreating, setIsCreating] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
   const [createdMessage, setCreatedMessage] = useState<string | undefined>(undefined);
   const [errorText, setErrorText] = useState<string | undefined>(undefined);
 
@@ -246,6 +255,7 @@ export const CreateAccountSettingsSection = () => {
       setCreatedMessage(t('registrationSettings.created', { username: created.username }));
       setUsername('');
       setPassword('');
+      setIsOpen(false);
     } catch (error) {
       setErrorText(t(accountCreationFailureKeys[classifyAccountCreationFailure(error)]));
     } finally {
@@ -264,6 +274,8 @@ export const CreateAccountSettingsSection = () => {
       onUsernameInput={setUsername}
       onPasswordInput={setPassword}
       onSubmit={handleSubmit}
+      isOpen={isOpen}
+      onToggle={setIsOpen}
     />
   );
 };
@@ -300,22 +312,40 @@ export const InvitesSettingsView = (
   }: InvitesProps,
 ) => (
   <SettingsSection id='invites' title={t('registrationSettings.invitesTitle')}>
-    <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-5 space-y-3'>
+    <div class='space-y-3'>
       {shouldNoteInviteUnavailable(registrationMode) && (
-        <p class='text-sm text-charcoal-light dark:text-gray-400'>
-          {t('registrationSettings.invitesUnavailable')}
-        </p>
+        <p class='text-sm text-muted'>{t('registrationSettings.invitesUnavailable')}</p>
       )}
-      {loadFailed && (
-        <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>
-          {t('registrationSettings.invitesLoadFailed')}
-        </p>
+      {loadFailed && <Notice tone='error'>{t('registrationSettings.invitesLoadFailed')}</Notice>}
+      {invites.length > 0 && (
+        <ul class='divide-y divide-line border-b border-line'>
+          {invites.map((invite) => (
+            <li key={invite.id} class='flex items-center justify-between gap-3 py-3'>
+              <span class='min-w-0'>
+                <span class='block text-sm text-ink'>
+                  {inviteStatusLabel(t, invite.status, invite.usedByUsername)}
+                </span>
+                <span class={`${hintClass} block`}>
+                  {t('registrationSettings.issuedAt', { date: formatInviteDate(invite.createdAt) })}
+                </span>
+                <span class={`${hintClass} block`}>
+                  {t('registrationSettings.expiresAt', { date: formatInviteDate(invite.expiresAt) })}
+                </span>
+              </span>
+              {canRevokeInvite(invite.status) && (
+                <button
+                  type='button'
+                  disabled={revokingId === invite.id}
+                  onClick={() => onRevoke(invite.id)}
+                  class={dangerTextButtonClass}
+                >
+                  {t('registrationSettings.revoke')}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
-      <div class='flex justify-end'>
-        <button type='button' disabled={isIssuing} onClick={onIssue} class={buttonClass}>
-          {isIssuing ? t('registrationSettings.issuing') : t('registrationSettings.issue')}
-        </button>
-      </div>
       {issuedUrl !== undefined && (
         <div class='space-y-2'>
           <div class='flex gap-2'>
@@ -326,53 +356,18 @@ export const InvitesSettingsView = (
               aria-label={t('registrationSettings.inviteLinkLabel')}
               class={inputClass}
             />
-            <button type='button' onClick={onCopy} class={`${buttonClass} shrink-0 whitespace-nowrap`}>
+            <button type='button' onClick={onCopy} class={secondaryButtonClass}>
               {t('registrationSettings.copy')}
             </button>
           </div>
-          <p class='text-xs text-charcoal-light dark:text-gray-400'>
-            {t('registrationSettings.issuedNote')}
-          </p>
-          {copyMessage !== undefined && (
-            <p role='status' class='text-sage-dark dark:text-sage text-sm'>{copyMessage}</p>
-          )}
+          <p class={hintClass}>{t('registrationSettings.issuedNote')}</p>
+          {copyMessage !== undefined && <Notice tone='success'>{copyMessage}</Notice>}
         </div>
       )}
-      {errorText !== undefined && (
-        <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>{errorText}</p>
-      )}
-      {invites.length > 0 && (
-        <ul class='space-y-2'>
-          {invites.map((invite) => (
-            <li
-              key={invite.id}
-              class='flex items-center justify-between gap-3 bg-warm-gray dark:bg-gray-700 rounded-clay p-3'
-            >
-              <span class='space-y-0.5'>
-                <span class='block text-sm text-charcoal dark:text-white'>
-                  {inviteStatusLabel(t, invite.status, invite.usedByUsername)}
-                </span>
-                <span class='block text-xs text-charcoal-light dark:text-gray-400'>
-                  {t('registrationSettings.issuedAt', { date: formatInviteDate(invite.createdAt) })}
-                </span>
-                <span class='block text-xs text-charcoal-light dark:text-gray-400'>
-                  {t('registrationSettings.expiresAt', { date: formatInviteDate(invite.expiresAt) })}
-                </span>
-              </span>
-              {canRevokeInvite(invite.status) && (
-                <button
-                  type='button'
-                  disabled={revokingId === invite.id}
-                  onClick={() => onRevoke(invite.id)}
-                  class={buttonClass}
-                >
-                  {t('registrationSettings.revoke')}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      {errorText !== undefined && <Notice tone='error'>{errorText}</Notice>}
+      <button type='button' disabled={isIssuing} onClick={onIssue} class={secondaryButtonClass}>
+        {isIssuing ? t('registrationSettings.issuing') : t('registrationSettings.issue')}
+      </button>
     </div>
   </SettingsSection>
 );

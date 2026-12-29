@@ -27,21 +27,21 @@ export const LinkPreviewCard = ({ preview }: Props) => {
       href={previewUrl}
       target='_blank'
       rel='noopener noreferrer'
-      class='block rounded-xl border border-warm-gray dark:border-gray-700 overflow-hidden hover:bg-sand-light/50 dark:hover:bg-gray-700/50 transition-colors'
+      class='block rounded-lg border border-line overflow-hidden hover:bg-surface transition-colors'
     >
       <div class='flex'>
         {imageUrl && (
           <div class='flex-shrink-0 w-24 h-24 sm:w-32 sm:h-32'>
             <img
               src={imageUrl}
-              alt={preview.title ?? 'Link preview'}
+              alt={preview.title ?? 'リンクのプレビュー'}
               class='w-full h-full object-cover'
               loading='lazy'
             />
           </div>
         )}
         <div class='flex-1 min-w-0 p-3'>
-          <div class='flex items-center gap-1 text-xs text-charcoal-light dark:text-gray-400 mb-1'>
+          <div class='flex items-center gap-1 text-xs text-muted mb-1'>
             {faviconUrl && (
               <img
                 src={faviconUrl}
@@ -56,12 +56,12 @@ export const LinkPreviewCard = ({ preview }: Props) => {
             <span class='truncate'>{preview.site_name ?? displayUrl}</span>
           </div>
           {preview.title && (
-            <h4 class='text-sm font-medium text-charcoal dark:text-white line-clamp-2 mb-1'>
+            <h4 class='text-sm font-medium text-ink line-clamp-2 mb-1'>
               {preview.title}
             </h4>
           )}
           {preview.description && (
-            <p class='text-xs text-charcoal-light dark:text-gray-400 line-clamp-2'>
+            <p class='text-xs text-muted line-clamp-2'>
               {preview.description}
             </p>
           )}

@@ -13,6 +13,7 @@ import { profileHeaderUrl } from '../../api/profileHeader.ts';
 import { useBlueskyStatus } from '../../hooks/useBlueskyStatus.ts';
 import { blueskyProfileImageProblem, buildBlueskyProfileFormData } from '../blueskyProfileEdit.ts';
 import { downscaleImageForUpload } from '../imageDownscale.ts';
+import { Notice } from '../Notice.tsx';
 import {
   blueskySyncTextProblem,
   type ProfileSyncForm,
@@ -20,7 +21,9 @@ import {
   toBlueskyProfileSubmission,
 } from '../profileBlueskySync.ts';
 import { ProfileFormFields } from '../ProfileFormFields.tsx';
-import { isEmptyProfileUpdate, toProfileUpdate } from '../profileUpdate.ts';
+import { isEmptyProfileUpdate, profileImageProblem, toProfileUpdate } from '../profileUpdate.ts';
+import { primaryButtonClass } from '../styles.ts';
+import { rowListClass, sectionActionClass, SettingRow } from './SettingRow.tsx';
 import { SettingsSection } from './SettingsSection.tsx';
 
 type BlueskySyncProps = Readonly<{
@@ -37,18 +40,20 @@ type Props = Readonly<{
   formKey: number;
   /** Bluesky のアカウントをつないでいるときだけ渡す。Bluesky へも同じ内容を保存するかの選択 */
   blueskySync?: BlueskySyncProps | undefined;
+  isChanged: boolean;
+  onEdit: (form: HTMLFormElement) => void;
   onSubmit: (e: Event) => void;
 }>;
 
 export const ProfileSettingsForm = (
-  { me, loadFailed, isSubmitting, errorText, savedMessage, formKey, blueskySync, onSubmit }: Props,
+  { me, loadFailed, isSubmitting, errorText, savedMessage, formKey, blueskySync, isChanged, onEdit, onSubmit }: Props,
 ) => {
   const t = readTranslator(document);
   return (
     <SettingsSection id='profile' title={t('profileSettings.title')}>
       {me === undefined
         ? (
-          <p class='text-charcoal-light dark:text-gray-400'>
+          <p class='text-sm text-muted'>
             {loadFailed ? t('profileSettings.loadFailed') : t('common.loading')}
           </p>
         )
@@ -56,42 +61,39 @@ export const ProfileSettingsForm = (
           <form
             key={formKey}
             onSubmit={onSubmit}
-            class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-5'
+            onInput={(e: Event) => onEdit(e.currentTarget as HTMLFormElement)}
+            onChange={(e: Event) => onEdit(e.currentTarget as HTMLFormElement)}
           >
-            <ProfileFormFields
-              idPrefix='settings-profile'
-              displayName={me.display_name}
-              note={me.source.note}
-              headerUrl={profileHeaderUrl(me.header)}
-              errorText={errorText}
-            />
-            {blueskySync !== undefined && (
-              <div class='mb-3'>
-                <label class='flex items-center gap-2 text-sm text-charcoal dark:text-gray-200'>
+            <div class={rowListClass}>
+              <ProfileFormFields
+                idPrefix='settings-profile'
+                displayName={me.display_name}
+                note={me.source.note}
+                avatarUrl={me.avatar === '' ? undefined : me.avatar}
+                headerUrl={profileHeaderUrl(me.header)}
+              />
+              {blueskySync !== undefined && (
+                <SettingRow label={t('profileSettings.blueskySync')} htmlFor='settings-profile-bluesky'>
                   <input
+                    id='settings-profile-bluesky'
                     type='checkbox'
+                    role='switch'
                     checked={blueskySync.checked}
-                    onChange={(e: Event) => blueskySync.onChange((e.currentTarget as HTMLInputElement).checked)}
+                    onChange={(e: Event) =>
+                      blueskySync.onChange((e.currentTarget as HTMLInputElement).checked)}
                   />
-                  {t('profileSettings.blueskySync')}
-                </label>
-                <p class='text-xs text-charcoal-light dark:text-gray-400 mt-1'>
-                  {t('profileSettings.blueskySyncHint')}
-                </p>
+                </SettingRow>
+              )}
+            </div>
+            {errorText !== undefined && <Notice tone='error' class='pt-3'>{errorText}</Notice>}
+            {savedMessage !== undefined && <Notice tone='success' class='pt-3'>{savedMessage}</Notice>}
+            {(isChanged || blueskySync?.checked === true) && (
+              <div class={sectionActionClass}>
+                <button type='submit' disabled={isSubmitting} class={primaryButtonClass}>
+                  {isSubmitting ? t('common.saving') : t('common.save')}
+                </button>
               </div>
             )}
-            {savedMessage !== undefined && (
-              <p role='status' class='text-sage-dark dark:text-sage text-sm mb-3'>{savedMessage}</p>
-            )}
-            <div class='flex justify-end'>
-              <button
-                type='submit'
-                disabled={isSubmitting}
-                class='px-5 py-2 bg-terracotta hover:bg-terracotta-dark disabled:opacity-50 text-white text-sm font-medium rounded-clay transition-all shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98]'
-              >
-                {isSubmitting ? t('common.saving') : t('common.save')}
-              </button>
-            </div>
           </form>
         )}
     </SettingsSection>
@@ -130,6 +132,7 @@ export const ProfileSettingsSection = ({ onLoaded, onBlueskyProfileSaved }: Sect
   const [savedMessage, setSavedMessage] = useState<string | undefined>(undefined);
   const [formKey, setFormKey] = useState(0);
   const [syncToBluesky, setSyncToBluesky] = useState(false);
+  const [isChanged, setIsChanged] = useState(false);
 
   const blueskyConnected = blueskyStatus?.enabled === true;
 
@@ -155,12 +158,14 @@ export const ProfileSettingsSection = ({ onLoaded, onBlueskyProfileSaved }: Sect
     const form = new FormData(e.currentTarget as HTMLFormElement);
     const update = toProfileUpdate(form, { displayName: me.display_name, note: me.source.note });
     const syncForm = blueskyConnected && syncToBluesky ? readProfileSyncForm(form) : undefined;
-    if (syncForm === undefined && isEmptyProfileUpdate(update)) {
-      setSavedMessage(t('profileSettings.noChanges'));
-      return;
-    }
+    if (syncForm === undefined && isEmptyProfileUpdate(update)) return;
     setIsSubmitting(true);
     try {
+      const imageProblem = await profileImageProblem(update);
+      if (imageProblem !== undefined) {
+        setErrorText(imageProblem);
+        return;
+      }
       // Bluesky に送れない内容は、片方だけ保存されて終わらないよう、どちらにも保存する前に止める
       const textProblem = syncForm === undefined ? undefined : blueskySyncTextProblem(syncForm);
       const prepared = syncForm === undefined || textProblem !== undefined
@@ -173,6 +178,7 @@ export const ProfileSettingsSection = ({ onLoaded, onBlueskyProfileSaved }: Sect
       }
       if (!isEmptyProfileUpdate(update)) setMe(await updateProfile(update));
       if (syncForm === undefined || prepared === undefined) {
+        setIsChanged(false);
         setFormKey((key) => key + 1);
         setSavedMessage(t('profileSettings.saved'));
         return;
@@ -190,6 +196,7 @@ export const ProfileSettingsSection = ({ onLoaded, onBlueskyProfileSaved }: Sect
         );
         return;
       }
+      setIsChanged(false);
       setFormKey((key) => key + 1);
       setSavedMessage(t('profileSettings.savedWithBluesky'));
       onBlueskyProfileSaved?.();
@@ -198,6 +205,13 @@ export const ProfileSettingsSection = ({ onLoaded, onBlueskyProfileSaved }: Sect
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleEdit = (form: HTMLFormElement) => {
+    if (me === undefined) return;
+    const update = toProfileUpdate(new FormData(form), { displayName: me.display_name, note: me.source.note });
+    setIsChanged(!isEmptyProfileUpdate(update));
+    setSavedMessage(undefined);
   };
 
   return (
@@ -209,6 +223,8 @@ export const ProfileSettingsSection = ({ onLoaded, onBlueskyProfileSaved }: Sect
       savedMessage={savedMessage}
       formKey={formKey}
       blueskySync={blueskyConnected ? { checked: syncToBluesky, onChange: setSyncToBluesky } : undefined}
+      isChanged={isChanged}
+      onEdit={handleEdit}
       onSubmit={handleSubmit}
     />
   );

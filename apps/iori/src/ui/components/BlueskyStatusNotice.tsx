@@ -1,5 +1,6 @@
 import type { BlueskyStatus } from '../api/mastodonClient.ts';
 import { blueskyStatusNotices, type BlueskyStatusPage } from './blueskyStatusNotices.ts';
+import { linkClass, textButtonClass } from './styles.ts';
 
 type Props = Readonly<{
   status: BlueskyStatus | undefined;
@@ -14,18 +15,14 @@ export const BlueskyStatusNotice = ({ status, page, clientLoadFailed, now = Date
   return (
     <div class='space-y-3'>
       {notices.map((notice) => (
-        <div
-          key={notice.title}
-          role='status'
-          class='rounded-clay border border-terracotta/30 bg-cream dark:bg-gray-800 p-4 text-sm'
-        >
-          <p class='font-medium text-terracotta dark:text-terracotta-light'>{notice.title}</p>
-          <p class='mt-1 text-charcoal-light dark:text-gray-400'>{notice.detail}</p>
+        <div key={notice.title} role='status' class='text-sm'>
+          <p class='font-medium text-danger'>{notice.title}</p>
+          <p class='mt-1 text-muted'>{notice.detail}</p>
           {notice.action !== undefined && (
             <button
               type='button'
               onClick={() => window.location.reload()}
-              class='mt-2 text-terracotta hover:text-terracotta-dark dark:text-terracotta-light transition-colors'
+              class={`${textButtonClass} ${linkClass}`}
             >
               {notice.action.label}
             </button>

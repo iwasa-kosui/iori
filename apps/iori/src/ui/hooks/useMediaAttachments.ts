@@ -41,7 +41,7 @@ export const useMediaAttachments = (max: number = Number.POSITIVE_INFINITY): Use
         const media = await uploadMedia(await downscaleImageForUpload(file));
         newMedia.push({ id: media.id, url: media.url, description: '', savedDescription: '' });
       } catch (err) {
-        alert('Upload failed: ' + (err as Error).message);
+        alert('アップロードに失敗しました: ' + (err as Error).message);
       }
     }
 

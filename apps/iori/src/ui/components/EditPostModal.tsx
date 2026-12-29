@@ -3,8 +3,9 @@ import { canSendEdit, type EditLoadState, hasEditableImages } from '../hooks/edi
 import { blueskyEditNotice } from './blueskyCrosspostMark.ts';
 import { MarkdownEditor } from './MarkdownEditor.tsx';
 import { ReplyDialogShell } from './ReplyDialogShell.tsx';
+import { checkRowClass, inputClass } from './styles.ts';
 
-export const EDIT_UNCHANGEABLE_NOTICE = '画像・引用先・公開範囲・送り先は変えられません';
+export const EDIT_UNCHANGEABLE_NOTICE = '画像・引用先・公開範囲・送り先は変更できません';
 
 type Props = Readonly<{
   target: Status;
@@ -53,7 +54,7 @@ export const EditPostModal = ({
       errorText={errorText}
     >
       {loadState === 'loading'
-        ? <p role='status' class='py-6 text-sm text-charcoal-light dark:text-gray-400'>読み込み中...</p>
+        ? <p role='status' class='py-6 text-sm text-muted'>読み込み中...</p>
         : loadState === 'failed'
         ? null
         : (
@@ -66,7 +67,7 @@ export const EditPostModal = ({
               placeholder='注意書き（CW）'
               aria-label='注意書き（CW）'
               disabled={isSending}
-              class='mb-2 w-full px-4 py-2 rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset'
+              class={`${inputClass} mb-2`}
             />
             <MarkdownEditor
               value={content}
@@ -77,12 +78,12 @@ export const EditPostModal = ({
                   if (canSubmit) onSubmit();
                 }
               }}
-              placeholder='投稿を書き直す... (⌘+Enter to save)'
+              placeholder='本文（⌘+Enter で保存）'
               minHeight='150px'
               disabled={isSending}
             />
             {hasImages && (
-              <label class='mt-2 flex items-center gap-1 text-xs text-charcoal-light dark:text-gray-400 cursor-pointer'>
+              <label class={`${checkRowClass} cursor-pointer`}>
                 <input
                   type='checkbox'
                   checked={sensitive || hasCw}
@@ -92,10 +93,8 @@ export const EditPostModal = ({
                 画像をセンシティブにする
               </label>
             )}
-            <p class='mt-2 text-xs text-charcoal-light dark:text-gray-400'>{EDIT_UNCHANGEABLE_NOTICE}</p>
-            {blueskyNotice !== undefined && (
-              <p role='note' class='mt-1 text-xs text-charcoal-light dark:text-gray-400'>{blueskyNotice}</p>
-            )}
+            <p class='mt-2 text-xs text-muted'>{EDIT_UNCHANGEABLE_NOTICE}</p>
+            {blueskyNotice !== undefined && <p role='note' class='mt-1 text-xs text-muted'>{blueskyNotice}</p>}
           </>
         )}
     </ReplyDialogShell>

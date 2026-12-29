@@ -14,10 +14,12 @@ import {
 import { accountHref, displayStatus, isLocalAccount } from '../api/status.ts';
 import { EditPostModal } from '../components/EditPostModal.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
+import { Loading, Notice } from '../components/Notice.tsx';
 import { PostInteractionsView } from '../components/PostInteractionsView.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { QuoteModal } from '../components/QuoteModal.tsx';
 import { statusActionProps } from '../components/statusActionProps.ts';
+import { linkClass, secondaryButtonClass, textButtonClass } from '../components/styles.ts';
 import { useEditDialog } from '../hooks/useEditDialog.ts';
 import { useQuoteDialog } from '../hooks/useQuoteDialog.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
@@ -64,7 +66,7 @@ const LocalPostPage = () => {
   const fetchThread = async (): Promise<boolean> => {
     const postId = getPostIdFromUrl();
     if (!postId) {
-      setError('Post ID not found');
+      setError('投稿が見つかりません');
       setIsLoading(false);
       return false;
     }
@@ -198,49 +200,16 @@ const LocalPostPage = () => {
   };
 
   if (isLoading) {
-    return (
-      <div class='flex items-center justify-center py-8'>
-        <svg
-          class='animate-spin h-8 w-8 text-terracotta'
-          viewBox='0 0 24 24'
-        >
-          <circle
-            class='opacity-25'
-            cx='12'
-            cy='12'
-            r='10'
-            stroke='currentColor'
-            stroke-width='4'
-            fill='none'
-          />
-          <path
-            class='opacity-75'
-            fill='currentColor'
-            d='M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z'
-          />
-        </svg>
-      </div>
-    );
+    return <Loading />;
   }
 
-  if (error) {
-    return (
-      <div class='text-red-500 text-center py-8'>
-        Error: {error}
-      </div>
-    );
-  }
+  if (error) return <Notice tone='error' class='py-8 text-center'>{error}</Notice>;
 
   if (!threadData) {
     return (
-      <div class='text-center py-8'>
-        <p class='text-charcoal-light dark:text-gray-400 mb-4'>Post not found</p>
-        <a
-          href='/'
-          class='text-terracotta hover:text-terracotta-dark transition-colors'
-        >
-          ホームに戻る
-        </a>
+      <div class='py-8 text-center'>
+        <p class='text-sm text-muted'>投稿が見つかりません</p>
+        <a href='/' class={`${linkClass} inline-flex min-h-11 items-center text-sm`}>ホームに戻る</a>
       </div>
     );
   }
@@ -253,39 +222,24 @@ const LocalPostPage = () => {
   return (
     <div class='flex flex-col h-full'>
       {/* Header */}
-      <div class='flex items-center justify-between mb-4 flex-shrink-0'>
+      <div class='flex flex-shrink-0 items-center justify-between gap-3 border-b border-line'>
         {focusedPost && (
           <a
             href={accountHref(focusedPost.account)}
-            class='min-w-0 text-lg font-semibold text-charcoal dark:text-white hover:text-terracotta dark:hover:text-terracotta-light flex items-center gap-2 transition-colors'
+            class='flex min-h-11 min-w-0 items-center gap-2 font-bold text-ink'
           >
-            <svg
-              class='w-5 h-5 flex-shrink-0'
-              fill='none'
-              viewBox='0 0 24 24'
-              stroke='currentColor'
-            >
-              <path
-                stroke-linecap='round'
-                stroke-linejoin='round'
-                stroke-width='2'
-                d='M15 19l-7-7 7-7'
-              />
+            <svg class='h-5 w-5 flex-shrink-0' aria-hidden='true' fill='none' viewBox='0 0 24 24' stroke='currentColor'>
+              <path stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M15 19l-7-7 7-7' />
             </svg>
             <span class='truncate'>@{focusedPost.account.acct}</span>
           </a>
         )}
-        <a
-          href='/'
-          class='text-sm text-charcoal-light dark:text-gray-400 hover:text-terracotta dark:hover:text-terracotta-light transition-colors'
-        >
-          ホーム
-        </a>
+        <a href='/' class={`${textButtonClass} ml-auto`}>ホーム</a>
       </div>
 
       {/* Thread Content */}
       <div class='flex-1 min-h-0 overflow-y-auto'>
-        <div class='space-y-6 py-2'>
+        <div>
           {threadData.ancestors.length > 0 && (
             <>
               {threadData.ancestors.map((post) => (
@@ -324,7 +278,7 @@ const LocalPostPage = () => {
                   href={originalPostUrl}
                   target='_blank'
                   rel='noopener noreferrer'
-                  class='mt-2 inline-block text-sm text-charcoal-light dark:text-gray-400 hover:text-terracotta dark:hover:text-terracotta-light transition-colors'
+                  class={`${textButtonClass} pl-[3.25rem]`}
                 >
                   元の投稿を開く
                 </a>
@@ -332,13 +286,13 @@ const LocalPostPage = () => {
             </div>
           )}
           {contextFailed && (
-            <div class='flex flex-wrap items-center gap-3'>
-              <p role='alert' class='text-charcoal-light dark:text-gray-400'>返信とスレッドを読み込めませんでした。</p>
+            <div class='flex flex-wrap items-center gap-3 py-3'>
+              <Notice tone='error'>返信とスレッドを読み込めませんでした。</Notice>
               <button
                 type='button'
                 onClick={handleRetryContext}
                 disabled={isRetryingContext}
-                class='px-4 py-2 bg-sage-dark hover:bg-sage disabled:opacity-50 text-white text-sm font-medium rounded-clay transition-all shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98]'
+                class={secondaryButtonClass}
               >
                 もう一度読み込む
               </button>
@@ -364,7 +318,7 @@ const LocalPostPage = () => {
             </>
           )}
           {showsRemoteContextLoading(isLoadingRemoteContext || isLoadingInteractions, threadData.currentPost) && (
-            <p role='status' class='text-sm text-charcoal-light dark:text-gray-400'>
+            <p role='status' class='py-4 text-center text-sm text-muted'>
               相手のサーバーから返信や反応を読み込んでいます
             </p>
           )}

@@ -45,9 +45,11 @@ import { BlueskyQuoteModal, BlueskyReplyModal } from '../components/BlueskyReply
 import { BlueskyReportPostModal } from '../components/BlueskyReportPostModal.tsx';
 import { BlueskyTimelineItemView } from '../components/BlueskyTimelineItemView.tsx';
 import { FollowToggleButton } from '../components/FollowToggleButton.tsx';
+import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { PagedList } from '../components/PagedList.tsx';
-import { ProfileBanner } from '../components/ProfileBanner.tsx';
+import { ProfileHeader } from '../components/ProfileHeader.tsx';
 import { type ReportCategory, ReportModal } from '../components/ReportModal.tsx';
+import { iconButtonClass, tabClass, tabListClass } from '../components/styles.ts';
 import { appendUniqueBy } from '../hooks/appendUnique.ts';
 import { chatConvoPath, chatErrorMessageOf } from '../hooks/blueskyChat.ts';
 import type { BlueskyItemsUpdater } from '../hooks/optimisticBlueskyLike.ts';
@@ -125,10 +127,9 @@ const ModerationButton = ({ title, active, disabled, onClick, paths }: Moderatio
     type='button'
     onClick={onClick}
     disabled={disabled}
-    class={active
-      ? 'flex items-center justify-center p-2 rounded-xl text-terracotta dark:text-terracotta-light hover:bg-sand-light dark:hover:bg-gray-700 transition-colors disabled:opacity-50'
-      : 'flex items-center justify-center p-2 rounded-xl text-charcoal-light dark:text-gray-400 hover:text-terracotta dark:hover:text-terracotta-light hover:bg-sand-light dark:hover:bg-gray-700 transition-colors disabled:opacity-50'}
+    class={iconButtonClass(active)}
     title={title}
+    aria-label={title}
   >
     <svg
       xmlns='http://www.w3.org/2000/svg'
@@ -150,19 +151,17 @@ const CountButton = ({ selected, onClick, children }: PropsWithChildren<CountBut
     type='button'
     aria-pressed={selected}
     onClick={onClick}
-    class={selected
-      ? 'font-semibold text-terracotta dark:text-terracotta-light'
-      : 'hover:text-terracotta dark:hover:text-terracotta-light transition-colors'}
+    class={`min-h-11 ${selected ? 'font-bold text-ink' : 'hover:text-ink'}`}
   >
     {children}
   </button>
 );
 
 const POST_TAB_TEXTS: Readonly<Partial<Record<BlueskyProfileTab, Readonly<{ heading: string; empty: string }>>>> = {
-  posts: { heading: 'Posts', empty: 'No posts yet.' },
-  replies: { heading: 'Replies', empty: 'No replies yet.' },
-  media: { heading: 'Media', empty: 'No media posts yet.' },
-  videos: { heading: 'Videos', empty: 'No videos yet.' },
+  posts: { heading: '投稿', empty: '投稿はまだありません' },
+  replies: { heading: '返信', empty: '返信はまだありません' },
+  media: { heading: 'メディア', empty: 'メディアのある投稿はまだありません' },
+  videos: { heading: '動画', empty: '動画はまだありません' },
 };
 
 const FOLLOW_LIST_HEADINGS: Readonly<Record<BlueskyFollowListKind, string>> = {
@@ -210,147 +209,127 @@ export const BlueskyProfilePage = (
 
   return (
     <>
-      <section class='mb-8'>
-        <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-6 clay-hover-lift hover:shadow-clay-hover dark:hover:shadow-clay-dark-hover blob-bg'>
-          {profile.banner !== null && <ProfileBanner url={profile.banner} />}
-          <div class='flex items-center gap-4 mb-4 relative z-10'>
-            <div class='w-16 h-16 blob-avatar bg-terracotta dark:bg-gray-600 flex items-center justify-center text-white text-2xl font-bold flex-shrink-0 shadow-clay-sm'>
-              {profile.avatar !== null
-                ? <img src={profile.avatar} alt='User Logo' class='w-16 h-16 blob-avatar object-cover' />
-                : displayName.charAt(0).toUpperCase()}
-            </div>
-            <div class='flex-1 min-w-0'>
-              <h1 class='text-2xl font-bold text-charcoal dark:text-white truncate'>{displayName}</h1>
-              <p class='text-charcoal-light dark:text-gray-400 truncate'>@{profile.handle}</p>
-              {profile.followedBy && (
-                <p class='mt-1 flex items-center gap-2 text-xs'>
-                  <span class='rounded-full bg-sand-light dark:bg-gray-700 px-2 py-0.5 text-charcoal-light dark:text-gray-300'>
-                    フォローされています
-                  </span>
-                </p>
-              )}
-            </div>
-          </div>
-
-          {profile.description !== null && (
-            <p
-              data-testid='bluesky-profile-description'
-              class='mb-4 relative z-10 whitespace-pre-wrap break-words text-charcoal dark:text-gray-200'
-            >
-              {profile.description}
-            </p>
-          )}
-
-          <p class='mb-4 relative z-10 flex flex-wrap gap-x-4 text-sm text-charcoal-light dark:text-gray-400'>
-            <CountButton selected={tab === 'follows'} onClick={() => onSelectTab?.('follows')}>
-              フォロー {profile.followsCount}
-            </CountButton>
-            <CountButton selected={tab === 'followers'} onClick={() => onSelectTab?.('followers')}>
-              フォロワー {profile.followersCount}
-            </CountButton>
-            <span>投稿 {profile.postsCount}</span>
+      <ProfileHeader
+        bannerUrl={profile.banner ?? undefined}
+        avatarUrl={profile.avatar ?? undefined}
+        initial={displayName.charAt(0).toUpperCase()}
+        name={displayName}
+        handle={`@${profile.handle}`}
+        marks={profile.followedBy && <p class='text-xs text-muted'>フォローされています</p>}
+      >
+        {profile.description !== null && (
+          <p
+            data-testid='bluesky-profile-description'
+            class='whitespace-pre-wrap break-words text-ink'
+          >
+            {profile.description}
           </p>
+        )}
 
-          <div class='flex items-center gap-3'>
-            <FollowToggleButton
-              following={isFollowing}
-              disabled={isTogglingFollow}
-              onClick={isFollowing ? onUnfollow : onFollow}
-            />
-            {moderation !== null && (
-              <>
-                <ModerationButton
-                  title={moderation.muted ? 'ミュート解除' : 'ミュート'}
-                  active={moderation.muted}
-                  disabled={isTogglingMute}
-                  onClick={moderation.muted ? onUnmute : onMute}
-                  paths={MUTE_PATHS}
-                />
-                <ModerationButton
-                  title={moderation.blockUri !== null ? 'ブロック解除' : 'ブロック'}
-                  active={moderation.blockUri !== null}
-                  disabled={isTogglingBlock}
-                  onClick={moderation.blockUri !== null ? onUnblock : onBlock}
-                  paths={BLOCK_PATHS}
-                />
-                <ModerationButton
-                  title='通報'
-                  active={false}
-                  disabled={false}
-                  onClick={onReport}
-                  paths={REPORT_PATHS}
-                />
-              </>
-            )}
-            {!profile.isSelf && (
-              <button
-                type='button'
-                onClick={onMessage}
-                disabled={isOpeningMessage}
-                class='flex items-center justify-center p-2 rounded-xl text-charcoal-light dark:text-gray-400 hover:text-terracotta dark:hover:text-terracotta-light hover:bg-sand-light dark:hover:bg-gray-700 transition-colors disabled:opacity-50'
-                title='メッセージ'
-                aria-label='メッセージ'
+        <p class='flex flex-wrap items-center gap-x-4 text-sm text-muted'>
+          <CountButton selected={tab === 'follows'} onClick={() => onSelectTab?.('follows')}>
+            フォロー {profile.followsCount}
+          </CountButton>
+          <CountButton selected={tab === 'followers'} onClick={() => onSelectTab?.('followers')}>
+            フォロワー {profile.followersCount}
+          </CountButton>
+          <span>投稿 {profile.postsCount}</span>
+        </p>
+
+        <div class='flex flex-wrap items-center gap-1'>
+          <FollowToggleButton
+            following={isFollowing}
+            disabled={isTogglingFollow}
+            onClick={isFollowing ? onUnfollow : onFollow}
+          />
+          {moderation !== null && (
+            <>
+              <ModerationButton
+                title={moderation.muted ? 'ミュート解除' : 'ミュート'}
+                active={moderation.muted}
+                disabled={isTogglingMute}
+                onClick={moderation.muted ? onUnmute : onMute}
+                paths={MUTE_PATHS}
+              />
+              <ModerationButton
+                title={moderation.blockUri !== null ? 'ブロック解除' : 'ブロック'}
+                active={moderation.blockUri !== null}
+                disabled={isTogglingBlock}
+                onClick={moderation.blockUri !== null ? onUnblock : onBlock}
+                paths={BLOCK_PATHS}
+              />
+              <ModerationButton
+                title='通報'
+                active={false}
+                disabled={false}
+                onClick={onReport}
+                paths={REPORT_PATHS}
+              />
+            </>
+          )}
+          {!profile.isSelf && (
+            <button
+              type='button'
+              onClick={onMessage}
+              disabled={isOpeningMessage}
+              class={iconButtonClass(false)}
+              title='メッセージ'
+              aria-label='メッセージ'
+            >
+              <svg
+                xmlns='http://www.w3.org/2000/svg'
+                class='h-5 w-5'
+                fill='none'
+                viewBox='0 0 24 24'
+                stroke='currentColor'
+                stroke-width='2'
               >
-                <svg
-                  xmlns='http://www.w3.org/2000/svg'
-                  class='h-5 w-5'
-                  fill='none'
-                  viewBox='0 0 24 24'
-                  stroke='currentColor'
-                  stroke-width='2'
-                >
-                  <path
-                    stroke-linecap='round'
-                    stroke-linejoin='round'
-                    d='M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z'
-                  />
-                </svg>
-              </button>
-            )}
-            {profileUrl !== undefined && (
-              <a
-                href={profileUrl}
-                target='_blank'
-                rel='noopener noreferrer'
-                class='flex items-center justify-center p-2 rounded-xl text-charcoal-light dark:text-gray-400 hover:text-terracotta dark:hover:text-terracotta-light hover:bg-sand-light dark:hover:bg-gray-700 transition-colors'
-                title='Bluesky で開く'
+                <path
+                  stroke-linecap='round'
+                  stroke-linejoin='round'
+                  d='M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z'
+                />
+              </svg>
+            </button>
+          )}
+          {profileUrl !== undefined && (
+            <a
+              href={profileUrl}
+              target='_blank'
+              rel='noopener noreferrer'
+              class={iconButtonClass(false)}
+              title='Bluesky で開く'
+              aria-label='Bluesky で開く'
+            >
+              <svg
+                xmlns='http://www.w3.org/2000/svg'
+                class='h-5 w-5'
+                fill='none'
+                viewBox='0 0 24 24'
+                stroke='currentColor'
+                stroke-width='2'
               >
-                <svg
-                  xmlns='http://www.w3.org/2000/svg'
-                  class='h-5 w-5'
-                  fill='none'
-                  viewBox='0 0 24 24'
-                  stroke='currentColor'
-                  stroke-width='2'
-                >
-                  <path
-                    stroke-linecap='round'
-                    stroke-linejoin='round'
-                    d='M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14'
-                  />
-                </svg>
-              </a>
-            )}
-          </div>
-          {messageError !== null && (
-            <p role='alert' class='mt-3 text-sm text-red-600 dark:text-red-400'>{messageError}</p>
+                <path
+                  stroke-linecap='round'
+                  stroke-linejoin='round'
+                  d='M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14'
+                />
+              </svg>
+            </a>
           )}
         </div>
-      </section>
+        {messageError !== null && <Notice tone='error'>{messageError}</Notice>}
+      </ProfileHeader>
 
       {onSelectTab !== undefined && (
-        <div role='tablist' class='flex flex-wrap gap-2 mb-4'>
+        <div role='tablist' class={tabListClass}>
           {PROFILE_TABS.map((entry) => (
             <button
               key={entry.tab}
               type='button'
               role='tab'
               aria-selected={entry.tab === tab}
-              class={`rounded-clay px-4 py-2 shadow-clay-sm ${
-                entry.tab === tab
-                  ? 'bg-terracotta text-white'
-                  : 'bg-cream dark:bg-gray-800 text-charcoal dark:text-gray-100'
-              }`}
+              class={tabClass(entry.tab === tab)}
               onClick={() => onSelectTab(entry.tab)}
             >
               {entry.label}
@@ -361,14 +340,13 @@ export const BlueskyProfilePage = (
 
       {postTexts !== undefined
         ? (
-          <section class='space-y-6 py-2'>
-            <h2 class='text-xl font-bold text-charcoal dark:text-white mb-4'>{postTexts.heading}</h2>
+          <section aria-label={postTexts.heading}>
             {isFeedLoading
-              ? <p class='text-charcoal-light dark:text-gray-400'>Loading...</p>
+              ? <Loading />
               : feedNotice !== null
-              ? <p class='text-charcoal-light dark:text-gray-400'>{feedNotice}</p>
+              ? <EmptyText>{feedNotice}</EmptyText>
               : items.length === 0
-              ? <p class='text-charcoal-light dark:text-gray-400'>{postTexts.empty}</p>
+              ? <EmptyText>{postTexts.empty}</EmptyText>
               : items.map((item) => (
                 <BlueskyTimelineItemView
                   key={item.feedItemId}
@@ -379,10 +357,10 @@ export const BlueskyProfilePage = (
           </section>
         )
         : (
-          <section class='py-2'>
-            {isBlueskyFollowListTab(tab) && (
-              <h2 class='text-xl font-bold text-charcoal dark:text-white mb-4'>{FOLLOW_LIST_HEADINGS[tab]}</h2>
-            )}
+          <section
+            class='py-2'
+            aria-label={isBlueskyFollowListTab(tab) ? FOLLOW_LIST_HEADINGS[tab] : undefined}
+          >
             {children}
           </section>
         )}
@@ -718,11 +696,11 @@ const App = () => {
   };
 
   if (data === null) {
-    return <div class='text-charcoal-light dark:text-gray-400'>Loading...</div>;
+    return <Loading />;
   }
 
   if ('error' in data) {
-    return <div class='text-red-500'>{data.error}</div>;
+    return <Notice tone='error'>{data.error}</Notice>;
   }
 
   return (

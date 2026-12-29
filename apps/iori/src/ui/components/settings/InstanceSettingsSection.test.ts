@@ -18,6 +18,7 @@ const baseProps: Parameters<typeof InstanceSettingsView>[0] = {
   isSaving: false,
   savedMessage: undefined,
   errorText: undefined,
+  isChanged: true,
   timeZones: [],
   onChange: () => {},
   onSave: () => {},
@@ -52,5 +53,11 @@ describe('InstanceSettingsView', () => {
     const controls = collectControls(InstanceSettingsView({ ...baseProps, isLoaded: true }));
 
     expect(controls.every((control) => control.disabled === false)).toBe(true);
+  });
+
+  it('変更がないときは、保存ボタンを表示しない', () => {
+    const controls = collectControls(InstanceSettingsView({ ...baseProps, isLoaded: true, isChanged: false }));
+
+    expect(controls).toHaveLength(6);
   });
 });

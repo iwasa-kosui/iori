@@ -19,17 +19,17 @@ const nowrapCellClass = 'pr-3 py-0.5 align-top whitespace-nowrap';
 
 export const PluginEventHandlersPanel = ({ state }: Props) => {
   if (state.status === 'failed') {
-    return <p role='alert' class='text-xs text-terracotta dark:text-terracotta-light'>{texts.loadFailed}</p>;
+    return <p role='alert' class='text-xs text-danger'>{texts.loadFailed}</p>;
   }
   const { handlers, failures } = state.body;
   if (handlers.length === 0 && failures.length === 0) return null;
   return (
-    <div class='space-y-3 text-xs text-charcoal dark:text-gray-200'>
+    <div class='space-y-3 text-xs text-ink'>
       <div class='space-y-1'>
         <p class='text-sm font-medium'>{texts.operationsHeading}</p>
         <div class='overflow-x-auto'>
           <table class='w-full'>
-            <thead class='text-charcoal-light dark:text-gray-400'>
+            <thead class='text-muted'>
               <tr>
                 <th class={headerClass}>{texts.handlerColumns.handler}</th>
                 <th class={headerClass}>{texts.handlerColumns.confirmed}</th>
@@ -43,7 +43,7 @@ export const PluginEventHandlersPanel = ({ state }: Props) => {
                 <tr key={handler.name}>
                   <td class={cellClass}>
                     <span class='whitespace-nowrap'>{handler.name}</span>
-                    <span class='block text-charcoal-light dark:text-gray-400'>{handler.events.join('、')}</span>
+                    <span class='block text-muted'>{handler.events.join('、')}</span>
                   </td>
                   <td class={nowrapCellClass}>
                     {handler.confirmed === null ? texts.beforeDelivery : formatTime(handler.confirmed.occurredAt)}
@@ -66,11 +66,11 @@ export const PluginEventHandlersPanel = ({ state }: Props) => {
       <div class='space-y-1'>
         <p class='text-sm font-medium'>{texts.skipsHeading}</p>
         {failures.length === 0
-          ? <p class='text-charcoal-light dark:text-gray-400'>{texts.noSkips}</p>
+          ? <p class='text-muted'>{texts.noSkips}</p>
           : (
             <div class='overflow-x-auto'>
               <table class='w-full'>
-                <thead class='text-charcoal-light dark:text-gray-400'>
+                <thead class='text-muted'>
                   <tr>
                     <th class={headerClass}>{texts.skipColumns.recordedAt}</th>
                     <th class={headerClass}>{texts.skipColumns.handler}</th>

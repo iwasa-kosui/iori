@@ -52,8 +52,8 @@ export const useBlueskyBookmark = (
             updateItems,
           });
         } catch (error) {
-          const action = bookmarked ? 'bookmark' : 'remove bookmark';
-          console.error(`Failed to ${action}:`, error);
+          const action = bookmarked ? 'ブックマーク' : 'ブックマークの削除';
+          console.error(`Failed: ${action}`, error);
           alert(blueskyBookmarkFailureMessage(action, error));
         }
       }),

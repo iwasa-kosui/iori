@@ -85,7 +85,7 @@ export const useBlueskyPostDialog = (
         });
       } catch (error) {
         console.error(failureLog, error);
-        setErrorText(failureMessage('save the image description', error));
+        setErrorText(failureMessage('画像の説明の保存', error));
         return false;
       }
       await submit(

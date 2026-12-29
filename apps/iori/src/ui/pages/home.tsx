@@ -6,28 +6,33 @@ import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { PostDestination } from '../../domain/post/postDestination.ts';
 import { safeUrl } from '../../helper/safeUrl.ts';
 import { readSiteName } from '../api/instanceSettings.ts';
-import { fetchPublicTimeline, fetchVerifyCredentials, updateProfile } from '../api/mastodonClient.ts';
-import { profileHeaderUrl } from '../api/profileHeader.ts';
+import { fetchPublicTimeline, fetchVerifyCredentials } from '../api/mastodonClient.ts';
 import { displayStatus } from '../api/status.ts';
-import { ActorLink } from '../components/ActorLink.tsx';
 import { BlueskyQuoteModal, BlueskyReplyModal } from '../components/BlueskyReplyModal.tsx';
 import { BlueskyReportPostModal } from '../components/BlueskyReportPostModal.tsx';
 import { BlueskyStatusNotice } from '../components/BlueskyStatusNotice.tsx';
 import { BlueskyTimelineItemView } from '../components/BlueskyTimelineItemView.tsx';
+import { CloseButton } from '../components/CloseButton.tsx';
 import { EditPostModal } from '../components/EditPostModal.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { MarkdownEditor } from '../components/MarkdownEditor.tsx';
 import { Modal } from '../components/Modal.tsx';
+import { EmptyText, Loading } from '../components/Notice.tsx';
 import { DEFAULT_POST_DESTINATION } from '../components/postDestination.ts';
 import { PostDestinationSelect } from '../components/PostDestinationSelect.tsx';
 import { PostForm } from '../components/PostForm.tsx';
 import { PostView } from '../components/PostView.tsx';
-import { isEmptyProfileUpdate, toProfileUpdate } from '../components/profileUpdate.ts';
 import { QuoteModal } from '../components/QuoteModal.tsx';
 import { ReplyVisibilityControl } from '../components/ReplyVisibilityField.tsx';
 import { ReportModal } from '../components/ReportModal.tsx';
 import { statusActionProps } from '../components/statusActionProps.ts';
-import { UpdateProfileModal } from '../components/UpdateProfileModal.tsx';
+import {
+  dialogOverlayClass,
+  postAvatarClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  textButtonClass,
+} from '../components/styles.ts';
 import { TimelineProvider, useTimelineContext } from '../contexts/TimelineContext.tsx';
 import { homeItemKey } from '../hooks/homeFeed.ts';
 import { pullProgress, refreshResultLabel } from '../hooks/pullGesture.ts';
@@ -92,7 +97,7 @@ const PullProgressIcon = ({ progress, isArmed }: { progress: number; isArmed: bo
         style={{
           transformOrigin: '12px 12px',
           transform: `rotate(${90 + (isArmed ? 180 : 0)}deg)`,
-          transition: 'transform 200ms cubic-bezier(.2,.8,.2,1)',
+          transition: 'transform 150ms ease',
         }}
       />
     </svg>
@@ -114,23 +119,22 @@ const PullToRefreshIndicator = () => {
       style={{
         height: `${height}px`,
         // 指に追従している間はアニメーションさせず、離したときだけなめらかに戻す
-        transition: isDragging ? 'none' : 'height 380ms cubic-bezier(.2,.8,.2,1)',
+        transition: isDragging ? 'none' : 'height 180ms ease',
       }}
       aria-live='polite'
     >
       <div
-        class='flex h-14 items-center gap-2 text-terracotta dark:text-gray-300'
+        class='flex h-14 items-center gap-2 text-accent'
         style={{
           opacity: isDragging ? Math.max(0.15, progress) : 1,
-          transform: isDragging ? `scale(${0.8 + progress * 0.2})` : 'scale(1)',
-          transition: isDragging ? 'none' : 'opacity 200ms ease, transform 200ms ease',
+          transition: isDragging ? 'none' : 'opacity 150ms ease',
         }}
       >
         {phase === 'refreshing'
           ? <Spinner class='h-6 w-6' />
           : phase === 'done'
           ? (
-            <span class='text-sm font-medium text-charcoal-light dark:text-gray-400'>
+            <span class='text-sm font-medium text-muted'>
               {refreshResultLabel(resultCount)}
             </span>
           )
@@ -162,12 +166,11 @@ const NewPostsPill = () => {
         onClick={reading.scrollToTop}
         tabIndex={isVisible ? 0 : -1}
         aria-hidden={!isVisible}
-        class='flex items-center gap-2 rounded-full bg-terracotta py-1.5 pl-2 pr-4 text-sm font-medium text-white shadow-clay-btn'
+        class='flex min-h-11 items-center gap-2 rounded-md bg-ink pl-3 pr-4 text-sm font-medium text-canvas shadow-overlay'
         style={{
           pointerEvents: isVisible ? 'auto' : 'none',
           opacity: isVisible ? 1 : 0,
-          transform: isVisible ? 'translateY(0) scale(1)' : 'translateY(-16px) scale(0.95)',
-          transition: 'opacity 240ms ease, transform 320ms cubic-bezier(.2,.8,.2,1)',
+          transition: 'opacity 180ms ease',
         }}
       >
         <svg class='h-4 w-4' fill='none' viewBox='0 0 24 24' stroke='currentColor' aria-hidden='true'>
@@ -180,7 +183,7 @@ const NewPostsPill = () => {
                 key={account.id}
                 src={account.avatar}
                 alt=''
-                class='h-5 w-5 rounded-full border border-white/80 object-cover'
+                class='h-5 w-5 rounded-full border border-canvas object-cover'
               />
             ))}
           </span>
@@ -295,69 +298,23 @@ const ThreadModal = () => {
   };
 
   return (
-    <div
-      class='fixed inset-0 bg-charcoal/50 backdrop-blur-sm flex items-center justify-center z-50'
-      onClick={closeThread}
-    >
+    <div class={dialogOverlayClass} onClick={closeThread}>
       <div
-        class='bg-cream dark:bg-gray-800 md:rounded-clay shadow-clay dark:shadow-clay-dark p-4 md:p-6 w-full h-full md:h-auto md:max-w-2xl md:max-h-[90vh] md:mx-4 flex flex-col'
+        class='flex h-full w-full flex-col rounded-panel border border-line bg-canvas p-4 shadow-overlay md:h-auto md:max-h-[90vh] md:max-w-2xl md:p-5'
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div class='flex items-center justify-between mb-4 flex-shrink-0'>
-          <h2 class='text-lg font-semibold text-charcoal dark:text-white'>
-            スレッド
-          </h2>
-          <button
-            type='button'
-            onClick={closeThread}
-            class='text-charcoal-light hover:text-terracotta dark:text-gray-400 dark:hover:text-terracotta-light transition-colors'
-          >
-            <svg
-              class='w-5 h-5'
-              fill='none'
-              viewBox='0 0 24 24'
-              stroke='currentColor'
-            >
-              <path
-                stroke-linecap='round'
-                stroke-linejoin='round'
-                stroke-width='2'
-                d='M6 18L18 6M6 6l12 12'
-              />
-            </svg>
-          </button>
+        <div class='flex flex-shrink-0 items-center justify-between border-b border-line'>
+          <h2 class='text-lg font-bold text-ink'>スレッド</h2>
+          <CloseButton onClick={closeThread} />
         </div>
 
         {/* Thread Content */}
         <div class='flex-1 min-h-0 mb-4 overflow-y-auto'>
           {isLoadingThread
-            ? (
-              <div class='flex items-center justify-center py-8'>
-                <svg
-                  class='animate-spin h-8 w-8 text-terracotta'
-                  viewBox='0 0 24 24'
-                >
-                  <circle
-                    class='opacity-25'
-                    cx='12'
-                    cy='12'
-                    r='10'
-                    stroke='currentColor'
-                    stroke-width='4'
-                    fill='none'
-                  />
-                  <path
-                    class='opacity-75'
-                    fill='currentColor'
-                    d='M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z'
-                  />
-                </svg>
-              </div>
-            )
+            ? <Loading />
             : threadData
             ? (
-              <div class='space-y-3'>
+              <div>
                 {threadData.ancestors.length > 0 && (
                   <>
                     {threadData.ancestors.map((post) => (
@@ -471,28 +428,20 @@ const ThreadModal = () => {
                   )
                   : (
                     threadData.ancestors.length === 0
-                    && !threadData.currentPost && (
-                      <p class='text-gray-500 dark:text-gray-400 text-center py-4'>
-                        このスレッドにはまだ返信がありません
-                      </p>
-                    )
+                    && !threadData.currentPost && <EmptyText>このスレッドにはまだ返信がありません</EmptyText>
                   )}
               </div>
             )
-            : (
-              <p class='text-gray-500 dark:text-gray-400 text-center py-4'>
-                スレッドを読み込めませんでした
-              </p>
-            )}
+            : <EmptyText>スレッドを読み込めませんでした</EmptyText>}
         </div>
 
         {/* Reply Form - Fixed at bottom */}
-        <div class='flex-shrink-0 border-t border-warm-gray dark:border-gray-700 pt-3'>
+        <div class='flex-shrink-0 pt-3'>
           <MarkdownEditor
             value={replyContent}
             onChange={setReplyContent}
             onKeyDown={handleKeyDown}
-            placeholder='返信を書く（⌘+Enter で送信）'
+            placeholder='返信を入力（⌘+Enter で送信）'
             minHeight='100px'
             disabled={isSendingReply}
           />
@@ -518,11 +467,7 @@ const ThreadModal = () => {
             <button
               type='button'
               onClick={() => void submitThreadReply()}
-              class={`px-5 py-2 whitespace-nowrap text-white text-sm font-medium rounded-clay transition-all ${
-                isSendingReply || !replyContent.trim()
-                  ? 'bg-warm-gray-dark cursor-not-allowed'
-                  : 'bg-terracotta hover:bg-terracotta-dark shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98]'
-              }`}
+              class={primaryButtonClass}
               disabled={isSendingReply || !replyContent.trim()}
             >
               {isSendingReply ? '送信中...' : '返信する'}
@@ -534,191 +479,35 @@ const ThreadModal = () => {
   );
 };
 
-const UserProfile = () => {
+const Composer = () => {
   const { data } = useTimelineContext();
   const handlePosted = usePostedHandler();
 
   if (!data) return null;
 
-  const { me, followers, following, statuses } = data;
-  const url = new URL(me.uri);
-  const handle = `@${me.username}@${url.host}`;
-
+  const { me } = data;
   const logoUrl = safeUrl(me.avatar);
+  const avatar = (
+    <a href={`/users/${me.username}`} aria-label='自分のプロフィール' class={postAvatarClass}>
+      {logoUrl
+        ? <img src={logoUrl} alt='' class='h-10 w-10 object-cover' />
+        : me.username.charAt(0).toUpperCase()}
+    </a>
+  );
 
   return (
     <>
-      <a
-        href='/settings'
-        class='md:hidden mb-6 inline-block text-sm text-terracotta hover:text-terracotta-dark dark:text-terracotta-light transition-colors'
-      >
-        設定
-      </a>
-      <section class='hidden md:block mb-8'>
-        <header class='mb-4'>
-          <h1 class='text-2xl font-bold text-charcoal dark:text-white'>
-            Hi, {me.username}
-          </h1>
-        </header>
-        <section class='mb-8'>
-          <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-6 clay-hover-lift hover:shadow-clay-hover dark:hover:shadow-clay-dark-hover blob-bg'>
-            <div class='flex items-center gap-4 mb-4 relative z-10'>
-              <a href='#update-bio' class='relative group flex-shrink-0'>
-                <div class='w-16 h-16 blob-avatar bg-terracotta dark:bg-gray-600 flex items-center justify-center text-white text-2xl font-bold shadow-clay-sm'>
-                  {logoUrl
-                    ? (
-                      <img
-                        src={logoUrl}
-                        alt='User Logo'
-                        class='w-16 h-16 blob-avatar object-cover'
-                      />
-                    )
-                    : (
-                      me.username.charAt(0).toUpperCase()
-                    )}
-                </div>
-                <div class='absolute inset-0 rounded-full bg-charcoal/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity'>
-                  <svg
-                    class='w-5 h-5 text-white'
-                    fill='none'
-                    stroke='currentColor'
-                    viewBox='0 0 24 24'
-                  >
-                    <path
-                      stroke-linecap='round'
-                      stroke-linejoin='round'
-                      stroke-width='2'
-                      d='M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z'
-                    />
-                  </svg>
-                </div>
-              </a>
-              <div class='min-w-0 flex-1'>
-                <h1 class='truncate text-2xl font-bold text-charcoal dark:text-white'>
-                  {me.display_name}
-                </h1>
-                <p class='truncate text-charcoal-light dark:text-gray-400'>{handle}</p>
-              </div>
-            </div>
-            {me.source.note !== '' && (
-              <p class='text-charcoal dark:text-gray-200 text-sm whitespace-pre-wrap mb-4 relative z-10'>
-                {me.source.note}
-              </p>
-            )}
-
-            <div class='flex gap-6 text-sm'>
-              <div>
-                <span class='font-semibold text-charcoal dark:text-white'>
-                  {me.followers_count}
-                </span>
-                <a
-                  class='text-charcoal-light dark:text-gray-400 ml-1 hover:text-terracotta dark:hover:text-terracotta-light transition-colors'
-                  href='#followers'
-                >
-                  Followers
-                </a>
-              </div>
-              <div>
-                <span class='font-semibold text-charcoal dark:text-white'>
-                  {me.following_count}
-                </span>
-                <a
-                  class='text-charcoal-light dark:text-gray-400 ml-1 hover:text-terracotta dark:hover:text-terracotta-light transition-colors'
-                  href='#following'
-                >
-                  Following
-                </a>
-              </div>
-              <div>
-                <span class='font-semibold text-charcoal dark:text-white'>
-                  {statuses.length}
-                </span>
-                <span class='text-charcoal-light dark:text-gray-400 ml-1'>Posts</span>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <Modal id='followers'>
-              <h2 class='text-lg font-semibold text-charcoal dark:text-white mb-3'>
-                Followers
-              </h2>
-              {followers.length > 0
-                ? (
-                  <div class='space-y-1 max-h-48 overflow-y-auto'>
-                    {followers.map((follower) => <ActorLink key={follower.id} account={follower} />)}
-                  </div>
-                )
-                : (
-                  <p class='text-charcoal-light dark:text-gray-400 text-sm'>
-                    No followers yet
-                  </p>
-                )}
-            </Modal>
-
-            <Modal id='following'>
-              <h2 class='text-lg font-semibold text-charcoal dark:text-white mb-3'>
-                Following
-              </h2>
-              {following.length > 0
-                ? (
-                  <div class='space-y-1 max-h-48 overflow-y-auto'>
-                    {following.map((followed) => <ActorLink key={followed.id} account={followed} />)}
-                  </div>
-                )
-                : (
-                  <p class='text-charcoal-light dark:text-gray-400 text-sm'>
-                    Not following anyone yet
-                  </p>
-                )}
-            </Modal>
-          </div>
-        </section>
-
-        <PostForm id='post' onPosted={handlePosted} />
-      </section>
+      <div class='flex items-center justify-between border-b border-line pb-2 md:hidden'>
+        {avatar}
+        <a href='/settings' class={textButtonClass}>設定</a>
+      </div>
+      <div class='hidden gap-3 border-b border-line pb-4 md:flex'>
+        {avatar}
+        <div class='min-w-0 flex-1'>
+          <PostForm id='post' onPosted={handlePosted} autoGrow />
+        </div>
+      </div>
     </>
-  );
-};
-
-const UpdateBioModal = () => {
-  const { data, timeline } = useTimelineContext();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorText, setErrorText] = useState<string | undefined>(undefined);
-
-  if (!data) return null;
-
-  const handleSubmit = async (e: Event) => {
-    e.preventDefault();
-    const update = toProfileUpdate(new FormData(e.currentTarget as HTMLFormElement), {
-      displayName: data.me.display_name,
-      note: data.me.source.note,
-    });
-    if (isEmptyProfileUpdate(update)) {
-      window.location.hash = '';
-      return;
-    }
-    setIsSubmitting(true);
-    setErrorText(undefined);
-    try {
-      timeline.updateMe(await updateProfile(update));
-      window.location.hash = '';
-    } catch (error) {
-      setErrorText(error instanceof Error ? error.message : String(error));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  return (
-    <UpdateProfileModal
-      displayName={data.me.display_name}
-      note={data.me.source.note}
-      headerUrl={profileHeaderUrl(data.me.header)}
-      isSubmitting={isSubmitting}
-      errorText={errorText}
-      onSubmit={handleSubmit}
-    />
   );
 };
 
@@ -759,7 +548,7 @@ const TimelineList = () => {
       <div
         key={key}
         {...{ [ITEM_KEY_ATTRIBUTE]: key }}
-        style={isEntering ? { animation: `iori-timeline-enter 420ms cubic-bezier(.2,.8,.2,1) ${delay}ms both` } : {}}
+        style={isEntering ? { animation: `iori-timeline-enter 180ms ease ${delay}ms both` } : {}}
       >
         {child}
       </div>
@@ -769,11 +558,11 @@ const TimelineList = () => {
   const hasMore = data.nextMaxId !== undefined || data.bluesky.cursor !== undefined;
 
   return (
-    <section class='space-y-6 py-2'>
+    <section>
       <style>
         {`@keyframes iori-timeline-enter {
-          from { opacity: 0; transform: translateY(-12px) scale(0.98); }
-          to { opacity: 1; transform: none; }
+          from { opacity: 0; }
+          to { opacity: 1; }
         }
         @media (prefers-reduced-motion: reduce) {
           [${ITEM_KEY_ATTRIBUTE}] { animation: none !important; }
@@ -844,10 +633,10 @@ const TimelineList = () => {
       })}
       {hasMore && (
         <div
-          class='flex justify-center py-6 text-charcoal-light dark:text-gray-500'
+          class='flex justify-center py-6 text-muted'
           aria-hidden={!timeline.isLoadingMore}
         >
-          <span style={{ opacity: timeline.isLoadingMore ? 1 : 0, transition: 'opacity 200ms ease' }}>
+          <span style={{ opacity: timeline.isLoadingMore ? 1 : 0, transition: 'opacity 150ms ease' }}>
             <Spinner />
           </span>
         </div>
@@ -881,41 +670,18 @@ const ServerTimeline = () => {
     fetchPosts();
   }, []);
 
-  if (isLoading) {
-    return (
-      <div class='flex items-center justify-center py-8'>
-        <svg class='animate-spin h-8 w-8 text-terracotta' viewBox='0 0 24 24'>
-          <circle class='opacity-25' cx='12' cy='12' r='10' stroke='currentColor' stroke-width='4' fill='none' />
-          <path
-            class='opacity-75'
-            fill='currentColor'
-            d='M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z'
-          />
-        </svg>
-      </div>
-    );
-  }
+  if (isLoading) return <Loading />;
 
   return (
-    <section class='space-y-6 py-2'>
+    <section>
       <FediverseReplyModal dialog={reply} />
-      <div class='flex items-center justify-between mb-2'>
-        <h1 class='text-2xl font-bold text-charcoal dark:text-white'>
+      <div class='flex items-center justify-between gap-3 border-b border-line'>
+        <h1 class='min-w-0 truncate py-2 text-xl font-bold text-ink'>
           {readSiteName(document, location.hostname)}
         </h1>
-        <div class='flex items-center gap-4'>
-          <a
-            href='/about'
-            class='text-sm text-charcoal-light dark:text-gray-400 hover:text-terracotta dark:hover:text-terracotta-light transition-colors'
-          >
-            このサイトについて
-          </a>
-          <a
-            href='/sign-in'
-            class='text-sm text-terracotta hover:text-terracotta-dark dark:text-terracotta-light dark:hover:text-terracotta transition-colors'
-          >
-            Sign in
-          </a>
+        <div class='flex flex-shrink-0 items-center gap-4'>
+          <a href='/about' class={textButtonClass}>このサイトについて</a>
+          <a href='/sign-in' class={secondaryButtonClass}>ログイン</a>
         </div>
       </div>
       {posts.length > 0
@@ -930,11 +696,7 @@ const ServerTimeline = () => {
             />
           ))
         )
-        : (
-          <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-6 text-center'>
-            <p class='text-charcoal-light dark:text-gray-400'>まだ投稿がありません</p>
-          </div>
-        )}
+        : <EmptyText>まだ投稿がありません</EmptyText>}
     </section>
   );
 };
@@ -955,7 +717,7 @@ const ReportPostModal = () => {
       {reportPost.isReported && (
         <p
           role='status'
-          class='fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-clay bg-cream dark:bg-gray-800 shadow-clay dark:shadow-clay-dark text-sm text-sage-dark dark:text-sage'
+          class='fixed bottom-20 left-1/2 z-[60] -translate-x-1/2 whitespace-nowrap rounded-md border border-line bg-canvas px-4 py-2 text-sm text-ink shadow-overlay md:bottom-6'
         >
           通報しました
         </p>
@@ -977,7 +739,7 @@ const HomePage = () => {
   }, [isTimelineReady]);
 
   if (timeline.state.status === 'loading') {
-    return <div>Loading...</div>;
+    return <Loading />;
   }
 
   if (timeline.state.status === 'error') {
@@ -986,7 +748,7 @@ const HomePage = () => {
 
   return (
     <>
-      <UserProfile />
+      <Composer />
       <Modal id='post-modal' showCloseButton={false} fullScreen>
         <PostForm
           formId='post-modal-form'
@@ -996,7 +758,6 @@ const HomePage = () => {
           }}
         />
       </Modal>
-      <UpdateBioModal />
       <PullToRefreshIndicator />
       <NewPostsPill />
       <FediverseReplyModal dialog={reply} />

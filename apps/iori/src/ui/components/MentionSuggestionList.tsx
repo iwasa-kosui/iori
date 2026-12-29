@@ -26,7 +26,7 @@ export const MentionSuggestionList = ({ id, accounts, activeIndex, position, onS
       maxHeight: `${position.maxHeight}px`,
       transform: position.side === 'above' ? 'translateY(-100%)' : 'none',
     }}
-    class='absolute left-2 right-2 z-50 overflow-y-auto rounded-clay bg-cream dark:bg-gray-800 shadow-clay dark:shadow-clay-dark border border-warm-gray-dark dark:border-gray-600 py-1'
+    class='fade-in absolute left-2 right-2 z-50 overflow-y-auto rounded-md border border-line bg-canvas py-1 shadow-overlay'
   >
     {accounts.map((account, index) => {
       const avatar = safeAbsoluteUrl(account.avatar);
@@ -45,18 +45,18 @@ export const MentionSuggestionList = ({ id, accounts, activeIndex, position, onS
             onSelect(account);
           }}
           onMouseEnter={() => onHover(index)}
-          class={`flex items-center gap-2 px-3 py-1.5 cursor-pointer ${active ? 'bg-sand-light dark:bg-gray-700' : ''}`}
+          class={`flex items-center gap-2 min-h-11 px-3 py-1.5 cursor-pointer ${active ? 'bg-surface' : ''}`}
         >
-          <span class='w-7 h-7 blob-avatar bg-terracotta dark:bg-gray-600 flex items-center justify-center text-white font-semibold text-xs flex-shrink-0 overflow-hidden'>
+          <span class='w-7 h-7 rounded-full bg-surface flex items-center justify-center text-ink font-semibold text-xs flex-shrink-0 overflow-hidden'>
             {avatar === undefined
               ? handle.charAt(0).toUpperCase()
-              : <img src={avatar} alt='' class='w-7 h-7 blob-avatar object-cover' loading='lazy' />}
+              : <img src={avatar} alt='' class='w-7 h-7 rounded-full object-cover' loading='lazy' />}
           </span>
           <span class='min-w-0 flex-1'>
-            <span class='block text-sm font-semibold text-charcoal dark:text-white truncate'>
+            <span class='block text-sm font-semibold text-ink truncate'>
               <CustomEmojiText text={displayName} emojis={account.emojis} />
             </span>
-            <span class='block text-xs text-charcoal-light dark:text-gray-400 truncate'>@{handle}</span>
+            <span class='block text-xs text-muted truncate'>@{handle}</span>
           </span>
         </li>
       );

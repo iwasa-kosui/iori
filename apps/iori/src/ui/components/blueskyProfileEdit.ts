@@ -23,8 +23,8 @@ export const blueskyProfileImageProblem = (
   file: Readonly<{ type: string; size: number }>,
   label: string,
 ): string | undefined => {
-  if (!BLUESKY_PROFILE_IMAGE_TYPES.has(file.type)) return `${label}は JPEG か PNG の画像を選んでください`;
-  if (file.size > BLUESKY_PROFILE_IMAGE_MAX_BYTES) return `${label}は 1MB 以下の画像にしてください`;
+  if (!BLUESKY_PROFILE_IMAGE_TYPES.has(file.type)) return `${label}は JPEG か PNG の画像を選択してください`;
+  if (file.size > BLUESKY_PROFILE_IMAGE_MAX_BYTES) return `${label}は 1MB 以下の画像を選択してください`;
   return undefined;
 };
 
@@ -75,3 +75,9 @@ export const editStateAfterSave = <P extends EditableBlueskyProfile>(
   profile: refetched ?? { ...current.profile, cid: saved.cid },
   form: current.form,
 });
+
+export const hasBlueskyImageChange = (form: FormData): boolean =>
+  selectedImageFile(form.get('avatar')) !== undefined
+  || selectedImageFile(form.get('banner')) !== undefined
+  || form.get('remove_avatar') !== null
+  || form.get('remove_banner') !== null;
