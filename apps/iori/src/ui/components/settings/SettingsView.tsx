@@ -1,6 +1,7 @@
 import { useState } from 'hono/jsx';
 
 import { readTranslator } from '../../api/instanceSettings.ts';
+import { pageTitleClass } from '../styles.ts';
 import { BlockedInboxDomainsSettingsSection } from './BlockedInboxDomainsSettingsSection.tsx';
 import { BlueskyProfileSettingsSection } from './BlueskyProfileSettingsSection.tsx';
 import { BlueskySettingsSection } from './BlueskySettingsSection.tsx';
@@ -26,10 +27,8 @@ export const SettingsView = ({ isAdmin, onProfileLoaded }: Props) => {
   const [blueskyProfileRevision, setBlueskyProfileRevision] = useState(0);
   return (
     <div>
-      <h1 class='pb-3 text-xl font-bold tracking-[-0.01em] text-ink md:border-b md:border-line'>
-        {t('settingsView.title')}
-      </h1>
-      <div class='md:grid md:grid-cols-[156px_minmax(0,1fr)] md:gap-8'>
+      <h1 class={pageTitleClass}>{t('settingsView.title')}</h1>
+      <div class='md:grid md:grid-cols-[210px_minmax(0,1fr)] md:items-start md:gap-5'>
         <SettingsNav />
         <div id={SETTINGS_CONTENT_ID} class='min-w-0'>
           <ProfileSettingsSection
@@ -47,7 +46,7 @@ export const SettingsView = ({ isAdmin, onProfileLoaded }: Props) => {
             <>
               <h2
                 data-settings-group='サーバー管理'
-                class='border-b border-line pb-2 pt-10 text-xl font-bold tracking-[-0.01em] text-ink'
+                class='pb-3 pt-6 text-xl font-bold text-ink'
               >
                 サーバー管理
               </h2>

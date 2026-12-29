@@ -87,8 +87,8 @@ export const createWorkerPageFallback = async (
       renderBottomNav(isLoggedIn, settings.locale, pathname),
     ])
     : ['', ''];
-  // ログインと登録は画面側が小さい面を1枚持つので、本文の面は作らない
-  const isAuthForm = page.entry === 'signIn' || page.entry === 'signUp';
+  const isSettings = page.entry === 'settings' || page.entry === 'settingsPasskeys';
+  const shellClass = !isLoggedIn ? 'shell shell-solo' : isSettings ? 'shell shell-wide' : 'shell';
   const html = `<!doctype html>
 <html lang="${settings.locale}">
   <head>
@@ -101,8 +101,8 @@ export const createWorkerPageFallback = async (
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="${escapeHtml(settings.siteName)}">
     <link rel="apple-touch-icon" href="/icon-192.png">
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f5f0e7" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#1b1613" media="(prefers-color-scheme: dark)">
     <title>${escapeHtml(title)}</title>
     <meta name="description" content="${escapeHtml(description)}">${
     page.private === true ? '\n    <meta name="robots" content="noindex">' : ''
@@ -114,24 +114,19 @@ export const createWorkerPageFallback = async (
     <script type="module" src="/static/${page.entry}.js"></script>
     <script type="module" src="/static/navPrefetch.js"></script>
     <script type="module" src="/static/notificationBadge.js"></script>
+    <script type="module" src="/static/glassBend.js"></script>
   </head>
-  <body class="min-h-screen bg-canvas text-ink md:bg-page ${
-    isLoggedIn ? 'pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0 md:pl-[60px] lg:pl-[216px]' : ''
-  }">
-    ${sidebar}
-    <main class="relative ${
-    isAuthForm
-      ? 'md:flex md:min-h-screen md:items-center'
-      : `md:my-3 md:mr-3 md:min-h-[calc(100vh-1.5rem)] md:rounded-panel md:border md:border-line md:bg-canvas ${
-        isLoggedIn ? '' : 'md:ml-3'
-      }`
-  }">
-      <div id="root" class="mx-auto flex h-full w-full flex-col px-4 py-4 md:px-8 md:py-6 ${
-    page.entry === 'settings' ? 'max-w-4xl' : 'max-w-2xl'
-  }" data-is-logged-in="${String(isLoggedIn)}" data-user-id="${escapeHtml(identity?.userId ?? '')}" data-site-name="${
-    escapeHtml(settings.siteName)
-  }" data-locale="${settings.locale}" data-time-zone="${escapeHtml(settings.timeZone)}"></div>
-    </main>
+  <body${isSettings ? ' class="no-fab"' : ''}>
+    <div class="${shellClass}">
+      ${sidebar}
+      <main>
+        <div id="root" class="flex h-full flex-col" data-is-logged-in="${String(isLoggedIn)}" data-user-id="${
+    escapeHtml(identity?.userId ?? '')
+  }" data-site-name="${escapeHtml(settings.siteName)}" data-locale="${settings.locale}" data-time-zone="${
+    escapeHtml(settings.timeZone)
+  }"></div>
+      </main>
+    </div>
     ${bottomNav}
   </body>
 </html>`;

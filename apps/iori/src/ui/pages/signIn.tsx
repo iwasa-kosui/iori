@@ -5,14 +5,23 @@ import { render } from 'hono/jsx/dom';
 import { readSiteName } from '../api/instanceSettings.ts';
 import { fetchAuthenticationOptions, signInWithPasskey } from '../api/passkeyClient.ts';
 import { Notice } from '../components/Notice.tsx';
-import { inputClass, labelClass, linkClass, primaryButtonClass, secondaryButtonClass } from '../components/styles.ts';
+import {
+  cardClass,
+  inputClass,
+  labelClass,
+  linkClass,
+  pageTitleClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  wideButtonClass,
+} from '../components/styles.ts';
 import { passkeySignInFailureMessage } from './passkeyUi.ts';
 
-const FALLBACK_ERROR_MESSAGE = '処理に失敗しました。もう一度お試しください';
+const FALLBACK_ERROR_MESSAGE = '処理に失敗しました';
 
 const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   invalid_credentials: 'ユーザー名またはパスワードが正しくありません',
-  invalid_input: '入力内容が正しくありません。ユーザー名とパスワード（16文字以上）を確認してください',
+  invalid_input: 'ユーザー名とパスワード（16文字以上）を確認してください',
 };
 
 const errorMessageFor = (code: string | null): string | undefined => {
@@ -67,11 +76,11 @@ const SignInPage = () => {
   };
 
   return (
-    <section class='mx-auto w-full max-w-[360px] py-4 md:rounded-panel md:border md:border-line md:bg-canvas md:p-6'>
-      <p class='mb-1 truncate text-sm text-faint'>{readSiteName(document, window.location.hostname)}</p>
-      <h1 class='mb-5 text-2xl font-bold tracking-[-0.01em] text-ink'>ログイン</h1>
+    <section class={`${cardClass} mx-auto w-full max-w-[360px] p-6 md:mt-12`}>
+      <p class='mb-1 truncate text-sm text-muted'>{readSiteName(document, window.location.hostname)}</p>
+      <h1 class={pageTitleClass}>ログイン</h1>
 
-      {registered && <Notice tone='success' class='mb-4'>登録が完了しました。ログインしてください。</Notice>}
+      {registered && <Notice tone='success' class='mb-4'>登録が完了しました</Notice>}
 
       {error && <Notice tone='error' class='mb-4'>{error}</Notice>}
 
@@ -100,7 +109,7 @@ const SignInPage = () => {
             class={inputClass}
           />
         </div>
-        <button type='submit' class={`${primaryButtonClass} w-full`}>ログイン</button>
+        <button type='submit' class={`${primaryButtonClass} ${wideButtonClass}`}>ログイン</button>
       </form>
       {passkeySupported && (
         <div class='mt-3 space-y-3'>
@@ -108,7 +117,7 @@ const SignInPage = () => {
             type='button'
             disabled={isPasskeyBusy}
             onClick={handlePasskeySignIn}
-            class={`${secondaryButtonClass} w-full`}
+            class={`${secondaryButtonClass} ${wideButtonClass}`}
           >
             パスキーでログイン
           </button>

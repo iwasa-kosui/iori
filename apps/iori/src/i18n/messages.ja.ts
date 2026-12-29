@@ -46,6 +46,7 @@ export const jaMessages = {
   'nav.feeds': 'フィード',
   'nav.search': '検索',
   'nav.settings': '設定',
+  'nav.more': 'その他の画面',
 
   'settingsView.title': '設定',
 

@@ -8,12 +8,10 @@ const baseProps: Parameters<typeof DigestSettingsView>[0] = {
   localDeliveryMinute: 30,
   subscription: { enabled: true, deliveryHour: 6, timeZone: null },
   isLoaded: true,
-  isChanged: true,
   isTopicFormOpen: false,
   loadFailed: false,
-  isSaving: false,
-  savedMessage: undefined,
-  errorText: undefined,
+  notice: undefined,
+  savedTopicKey: undefined,
   instanceTimeZone: 'Asia/Tokyo',
   timeZones: ['Asia/Tokyo', 'UTC'],
   topics: [],
@@ -24,7 +22,6 @@ const baseProps: Parameters<typeof DigestSettingsView>[0] = {
   newTopic: { name: '', description: '' },
   isAddingTopic: false,
   onChange: () => {},
-  onSave: () => {},
   onToggleTopic: () => {},
   onNewTopicChange: () => {},
   onAddTopic: () => {},
@@ -58,26 +55,27 @@ const subscriptionIds = [
   'settings-digest-enabled',
   'settings-digest-hour',
   'settings-digest-time-zone',
-  'settings-digest-save',
 ];
 
 describe('DigestSettingsView', () => {
-  it('保存中は、保存ボタンと購読のフォームをすべて無効にする', () => {
-    const view = DigestSettingsView({ ...baseProps, isSaving: true });
+  it('読み込み前は、購読の操作をすべて無効にする', () => {
+    const view = DigestSettingsView({ ...baseProps, isLoaded: false });
 
-    expect(subscriptionIds.map((id) => nodeById(view, id).props.disabled)).toEqual([true, true, true, true]);
+    expect(subscriptionIds.map((id) => nodeById(view, id).props.disabled)).toEqual([true, true, true]);
   });
 
-  it('読み込み後で保存中でないときは、購読のフォームを有効にする', () => {
+  it('読み込み後は、購読の操作を有効にする', () => {
     const view = DigestSettingsView(baseProps);
 
-    expect(subscriptionIds.map((id) => nodeById(view, id).props.disabled)).toEqual([false, false, false, false]);
+    expect(subscriptionIds.map((id) => nodeById(view, id).props.disabled)).toEqual([false, false, false]);
   });
 
-  it('変更がないときは、保存ボタンを表示しない', () => {
-    const view = DigestSettingsView({ ...baseProps, isChanged: false });
+  it('受け取らない設定のときは、配信時刻とタイムゾーンを出さない', () => {
+    const view = DigestSettingsView({ ...baseProps, subscription: { ...baseProps.subscription, enabled: false } });
 
-    expect(collectNodes(view).some((node) => node.props.id === 'settings-digest-save')).toBe(false);
+    const ids = collectNodes(view).map((node) => node.props.id);
+    expect(ids).toContain('settings-digest-enabled');
+    expect(ids).not.toContain('settings-digest-hour');
   });
 
   it('タイムゾーンの先頭の選択肢に、インスタンスのタイムゾーンを表示する', () => {

@@ -5,8 +5,6 @@ import { DEFAULT_BLUESKY_INTERACTION_DRAFT } from './blueskyInteractionDraft.ts'
 import {
   canSubmitPost,
   editParams,
-  mediaOverflowNotice,
-  mediaSlotsLeft,
   type PostFormValue,
   quoteParams,
   replyParams,
@@ -40,24 +38,6 @@ describe('canSubmitPost', () => {
     expect(canSubmitPost('  \n', false, false)).toBe(false);
     expect(canSubmitPost('hello', true, false)).toBe(false);
     expect(canSubmitPost('hello', false, true)).toBe(false);
-  });
-});
-
-describe('mediaSlotsLeft', () => {
-  it('returns the remaining slots and never goes negative', () => {
-    expect(mediaSlotsLeft(1, 4)).toBe(3);
-    expect(mediaSlotsLeft(4, 4)).toBe(0);
-    expect(mediaSlotsLeft(5, 4)).toBe(0);
-    expect(mediaSlotsLeft(10, Number.POSITIVE_INFINITY)).toBe(Number.POSITIVE_INFINITY);
-  });
-});
-
-describe('mediaOverflowNotice', () => {
-  it('残りの枠を超えて選んだ枚数を知らせ、収まるときと上限なしのときは null にする', () => {
-    expect(mediaOverflowNotice(6, 4, 4)).toBe('画像は4枚までです。2枚は追加しませんでした');
-    expect(mediaOverflowNotice(3, 2, 4)).toBe('画像は4枚までです。1枚は追加しませんでした');
-    expect(mediaOverflowNotice(4, 4, 4)).toBeNull();
-    expect(mediaOverflowNotice(10, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY)).toBeNull();
   });
 });
 

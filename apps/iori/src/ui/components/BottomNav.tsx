@@ -2,11 +2,10 @@ import type { FC } from 'hono/jsx';
 
 import type { InstanceLocale } from '../../domain/instanceSettings/instanceSettings.ts';
 import { createTranslator } from '../../i18n/translator.ts';
-import { WithMessageBadge } from './MessageBadge.tsx';
+import { NavBadge, type NavBadgeKind } from './NavBadge.tsx';
 import { isCurrentNav } from './navCurrent.ts';
 import { NavIcon } from './NavIcon.tsx';
-import { ARTICLE, BELL, HEART, HOME, MAIL, PLUS } from './navIcons.ts';
-import { WithNotificationBadge } from './NotificationBadge.tsx';
+import { BELL, HOME, MAIL, PLUS, SEARCH, SETTINGS } from './navIcons.ts';
 
 type Props = {
   isLoggedIn?: boolean;
@@ -14,46 +13,38 @@ type Props = {
   currentPath?: string;
 };
 
+type Item = Readonly<{ href: string; label: string; icon: readonly string[]; badge?: NavBadgeKind }>;
+
+/** 下部メニューと、浮いた投稿ボタン */
 export const BottomNav: FC<Props> = ({ isLoggedIn = false, locale, currentPath }) => {
   const t = createTranslator(locale);
-  const items = [
+  const items: readonly Item[] = [
     { href: '/', label: t('nav.home'), icon: HOME },
     { href: '/notifications', label: t('nav.notifications'), icon: BELL, badge: 'notification' },
-    ...(isLoggedIn ? [{ href: '/messages', label: t('nav.messages'), icon: MAIL, badge: 'message' }] : []),
-    { href: isLoggedIn ? '/#post-modal' : '/sign-in', label: t('nav.post'), icon: PLUS },
     ...(isLoggedIn
       ? [
-        { href: '/likes', label: t('nav.likes'), icon: HEART },
-        { href: '/articles', label: t('nav.articles'), icon: ARTICLE },
+        { href: '/search', label: t('nav.search'), icon: SEARCH },
+        { href: '/messages', label: t('nav.messages'), icon: MAIL, badge: 'message' as const },
+        { href: '/settings', label: t('nav.settings'), icon: SETTINGS },
       ]
       : []),
   ];
   return (
-    <nav
-      aria-label={t('nav.main')}
-      class='fixed bottom-0 left-0 right-0 z-40 border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)] md:hidden'
-    >
-      <div class='flex h-14 items-center justify-around'>
-        {items.map((item) => {
-          const current = isCurrentNav(item.href, currentPath);
-          const icon = <NavIcon paths={item.icon} class='h-6 w-6' />;
-          return (
-            <a
-              key={item.href}
-              href={item.href}
-              aria-label={item.label}
-              aria-current={current ? 'page' : undefined}
-              class={`flex h-full flex-1 flex-col items-center justify-center ${current ? 'text-ink' : 'text-faint'}`}
-            >
-              {item.badge === 'notification'
-                ? <WithNotificationBadge>{icon}</WithNotificationBadge>
-                : item.badge === 'message'
-                ? <WithMessageBadge>{icon}</WithMessageBadge>
-                : icon}
-            </a>
-          );
-        })}
-      </div>
-    </nav>
+    <>
+      <nav aria-label={t('nav.main')} class='tab-bar glass' data-glass-bend>
+        {items.map((item) => (
+          <a key={item.href} href={item.href} aria-current={isCurrentNav(item.href, currentPath) ? 'page' : undefined}>
+            <NavIcon paths={item.icon} class='h-6 w-6' />
+            <span class='sr-only'>{item.label}</span>
+            {item.badge !== undefined && <NavBadge kind={item.badge} />}
+          </a>
+        ))}
+      </nav>
+      {isLoggedIn && (
+        <a href='/#post-modal' aria-label={t('nav.post')} class='fab glass' data-glass-bend>
+          <NavIcon paths={PLUS} class='h-[26px] w-[26px]' />
+        </a>
+      )}
+    </>
   );
 };

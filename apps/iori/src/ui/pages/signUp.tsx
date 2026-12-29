@@ -3,14 +3,23 @@ import { render } from 'hono/jsx/dom';
 import { createTranslator } from '../../i18n/translator.ts';
 import { readSiteName } from '../api/instanceSettings.ts';
 import { Notice } from '../components/Notice.tsx';
-import { hintClass, inputClass, labelClass, linkClass, primaryButtonClass } from '../components/styles.ts';
+import {
+  cardClass,
+  hintClass,
+  inputClass,
+  labelClass,
+  linkClass,
+  pageTitleClass,
+  primaryButtonClass,
+  wideButtonClass,
+} from '../components/styles.ts';
 
 const t = createTranslator('ja');
 
-const FALLBACK_ERROR_MESSAGE = '処理に失敗しました。もう一度お試しください';
+const FALLBACK_ERROR_MESSAGE = '処理に失敗しました';
 
 const ERROR_MESSAGES: Readonly<Record<string, string>> = {
-  invalid_input: '入力内容が正しくありません。ユーザー名とパスワード（16文字以上）を確認してください',
+  invalid_input: 'ユーザー名とパスワード（16文字以上）を確認してください',
   registration_closed: 'このインスタンスは新しいアカウントの登録を受け付けていません',
   username_taken: 'このユーザー名はすでに使われています',
   invite_invalid: t('signUp.inviteInvalid'),
@@ -28,9 +37,9 @@ const SignUpPage = () => {
   const invite = query.get('invite');
 
   return (
-    <section class='mx-auto w-full max-w-[360px] py-4 md:rounded-panel md:border md:border-line md:bg-canvas md:p-6'>
-      <p class='mb-1 truncate text-sm text-faint'>{readSiteName(document, window.location.hostname)}</p>
-      <h1 class='mb-5 text-2xl font-bold tracking-[-0.01em] text-ink'>アカウント登録</h1>
+    <section class={`${cardClass} mx-auto w-full max-w-[360px] p-6 md:mt-12`}>
+      <p class='mb-1 truncate text-sm text-muted'>{readSiteName(document, window.location.hostname)}</p>
+      <h1 class={pageTitleClass}>アカウント登録</h1>
 
       {error && <Notice tone='error' class='mb-4'>{error}</Notice>}
 
@@ -75,7 +84,7 @@ const SignUpPage = () => {
             />
           </div>
         )}
-        <button type='submit' class={`${primaryButtonClass} w-full`}>登録</button>
+        <button type='submit' class={`${primaryButtonClass} ${wideButtonClass}`}>登録</button>
       </form>
       <p class='mt-4 text-center text-sm'>
         <a href='/sign-in' class={`${linkClass} inline-flex min-h-11 items-center`}>ログイン</a>

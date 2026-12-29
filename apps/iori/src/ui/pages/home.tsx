@@ -18,6 +18,7 @@ import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { MarkdownEditor } from '../components/MarkdownEditor.tsx';
 import { Modal } from '../components/Modal.tsx';
 import { EmptyText, Loading } from '../components/Notice.tsx';
+import { OtherScreensMenu } from '../components/OtherScreensMenu.tsx';
 import { DEFAULT_POST_DESTINATION } from '../components/postDestination.ts';
 import { PostDestinationSelect } from '../components/PostDestinationSelect.tsx';
 import { PostForm } from '../components/PostForm.tsx';
@@ -33,6 +34,9 @@ import {
   secondaryButtonClass,
   textButtonClass,
 } from '../components/styles.ts';
+import { showToast } from '../components/toast.ts';
+import { AttachButton, AttachmentDropZone, AttachmentList } from '../components/upload/AttachmentViews.tsx';
+import { useAttachments } from '../components/upload/useAttachments.ts';
 import { TimelineProvider, useTimelineContext } from '../contexts/TimelineContext.tsx';
 import { homeItemKey } from '../hooks/homeFeed.ts';
 import { pullProgress, refreshResultLabel } from '../hooks/pullGesture.ts';
@@ -212,6 +216,7 @@ const FediverseQuoteModal = () => {
       onSubmit={() => void quote.send()}
       onContentChange={quote.setContent}
       onDestinationChange={quote.setDestination}
+      media={quote.media}
     />
   );
 };
@@ -255,6 +260,8 @@ const ThreadModal = () => {
   const [replyDestination, setReplyDestination] = useState<PostDestination>(DEFAULT_POST_DESTINATION);
   const [threadEmojiPickerPostId, setThreadEmojiPickerPostId] = useState<string | null>(null);
   const threadReplyVisibility = useReplyVisibility();
+  const threadMedia = useAttachments();
+  const { clear: clearThreadMedia } = threadMedia;
   const { resetFor: resetThreadReplyVisibility } = threadReplyVisibility;
   const threadParentVisibility = threadData?.currentPost?.visibility;
 
@@ -265,6 +272,7 @@ const ThreadModal = () => {
   useEffect(() => {
     setReplyContent('');
     setReplyDestination(DEFAULT_POST_DESTINATION);
+    clearThreadMedia();
   }, [threadModalPostId]);
 
   if (!threadModalPostId) {
@@ -277,14 +285,17 @@ const ThreadModal = () => {
   };
 
   const submitThreadReply = async () => {
-    if (!replyContent.trim() || !threadModalPostId) return;
+    if (!replyContent.trim() || !threadModalPostId || threadMedia.blockReason !== undefined) return;
     const sent = await sendReply(threadModalPostId, replyContent, {
       visibility: threadReplyVisibility.visibility,
       parentVisibility: threadReplyVisibility.parentVisibility,
       destination: replyDestination,
+      media: threadMedia.uploaded,
+      onDescriptionSaved: threadMedia.markDescriptionSaved,
     });
     if (sent) {
       setReplyContent('');
+      clearThreadMedia();
       setReplyDestination(DEFAULT_POST_DESTINATION);
       resetThreadReplyVisibility(threadParentVisibility);
     }
@@ -437,18 +448,27 @@ const ThreadModal = () => {
 
         {/* Reply Form - Fixed at bottom */}
         <div class='flex-shrink-0 pt-3'>
-          <MarkdownEditor
-            value={replyContent}
-            onChange={setReplyContent}
-            onKeyDown={handleKeyDown}
-            placeholder='返信を入力（⌘+Enter で送信）'
-            minHeight='100px'
-            disabled={isSendingReply}
-          />
+          <AttachmentDropZone media={threadMedia} disabled={isSendingReply}>
+            <MarkdownEditor
+              value={replyContent}
+              onChange={setReplyContent}
+              onKeyDown={handleKeyDown}
+              placeholder='返信を入力（⌘+Enter で送信）'
+              minHeight='100px'
+              disabled={isSendingReply}
+            />
+            <div class='max-h-48 overflow-y-auto'>
+              <AttachmentList media={threadMedia} disabled={isSendingReply} />
+            </div>
+          </AttachmentDropZone>
+          {threadMedia.blockReason !== undefined && (
+            <p role='status' class='text-xs text-muted'>{threadMedia.blockReason}</p>
+          )}
 
           {/* Action Buttons */}
           <div class='mt-3 flex flex-wrap items-center gap-2 justify-end'>
             <div class='mr-auto flex flex-wrap items-center gap-2'>
+              <AttachButton media={threadMedia} disabled={isSendingReply} />
               <ReplyVisibilityControl
                 value={threadReplyVisibility.visibility}
                 onChange={threadReplyVisibility.setVisibility}
@@ -468,7 +488,8 @@ const ThreadModal = () => {
               type='button'
               onClick={() => void submitThreadReply()}
               class={primaryButtonClass}
-              disabled={isSendingReply || !replyContent.trim()}
+              disabled={isSendingReply || !replyContent.trim() || threadMedia.blockReason !== undefined}
+              title={threadMedia.blockReason}
             >
               {isSendingReply ? '送信中...' : '返信する'}
             </button>
@@ -497,9 +518,11 @@ const Composer = () => {
 
   return (
     <>
-      <div class='flex items-center justify-between border-b border-line pb-2 md:hidden'>
-        {avatar}
-        <a href='/settings' class={textButtonClass}>設定</a>
+      <div class='mb-3 flex items-center justify-between md:hidden'>
+        <span class='min-w-0 truncate px-1 text-[22px] font-bold text-ink'>
+          {readSiteName(document, location.hostname)}
+        </span>
+        <OtherScreensMenu username={me.username} avatarUrl={logoUrl} />
       </div>
       <div class='hidden gap-3 border-b border-line pb-4 md:flex'>
         {avatar}
@@ -704,25 +727,19 @@ const ServerTimeline = () => {
 const ReportPostModal = () => {
   const { reportPost } = useTimelineContext();
 
+  useEffect(() => {
+    if (reportPost.isReported) showToast('通報しました');
+  }, [reportPost.isReported]);
+
   return (
-    <>
-      <ReportModal
-        targetLabel={reportPost.target === null ? '' : `@${reportPost.target.acct} の投稿`}
-        isOpen={reportPost.target !== null}
-        isSubmitting={reportPost.isReporting}
-        error={reportPost.error}
-        onSubmit={reportPost.submit}
-        onClose={reportPost.close}
-      />
-      {reportPost.isReported && (
-        <p
-          role='status'
-          class='fixed bottom-20 left-1/2 z-[60] -translate-x-1/2 whitespace-nowrap rounded-md border border-line bg-canvas px-4 py-2 text-sm text-ink shadow-overlay md:bottom-6'
-        >
-          通報しました
-        </p>
-      )}
-    </>
+    <ReportModal
+      targetLabel={reportPost.target === null ? '' : `@${reportPost.target.acct} の投稿`}
+      isOpen={reportPost.target !== null}
+      isSubmitting={reportPost.isReporting}
+      error={reportPost.error}
+      onSubmit={reportPost.submit}
+      onClose={reportPost.close}
+    />
   );
 };
 

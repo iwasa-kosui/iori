@@ -11,7 +11,7 @@ import {
 import { Notice } from '../Notice.tsx';
 import { inputClass, primaryButtonClass } from '../styles.ts';
 import { hasChanges } from './hasChanges.ts';
-import { rowListClass, sectionActionClass, SettingRow } from './SettingRow.tsx';
+import { sectionActionClass, SettingRow } from './SettingRow.tsx';
 import { SettingsSection } from './SettingsSection.tsx';
 
 type Props = Readonly<{
@@ -42,7 +42,7 @@ export const InstanceSettingsView = (
     Props,
 ) => (
   <SettingsSection id='instance' title={t('instanceSettings.title')}>
-    <div class={rowListClass}>
+    <div>
       <SettingRow label={t('instanceSettings.siteName')} htmlFor='settings-instance-site-name' wide>
         <input
           id='settings-instance-site-name'

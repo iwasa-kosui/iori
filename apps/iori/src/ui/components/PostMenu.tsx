@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'hono/jsx';
+import { useId, useRef, useState } from 'hono/jsx';
 
+import { Menu, menuItemClass } from './Menu.tsx';
 import { actionButtonClass } from './styles.ts';
+import { showToast } from './toast.ts';
 
 export type PostMenuItem =
   | Readonly<{ key: string; label: string; kind: 'link'; href: string }>
@@ -19,68 +21,27 @@ type Props = Readonly<{
   defaultOpen?: boolean;
 }>;
 
-const NOTICE_DURATION_MS = 2000;
-
-const itemClass = (danger: boolean): string =>
-  `flex min-h-11 w-full items-center whitespace-nowrap rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-surface ${
-    danger ? 'text-danger' : 'text-ink'
-  }`;
+const itemClass = (danger: boolean): string => `${menuItemClass} ${danger ? '!text-danger' : ''}`;
 
 export const PostMenu = ({ items, label = 'その他の操作', defaultOpen = false }: Props) => {
   const [isOpen, setIsOpen] = useState(defaultOpen);
-  const [notice, setNotice] = useState<string | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
-  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const closeAndFocusTrigger = () => {
     setIsOpen(false);
     triggerRef.current?.focus();
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-
-    const handleDocumentKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        closeAndFocusTrigger();
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleDocumentKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleDocumentKeyDown);
-    };
-  }, [isOpen]);
-
-  useEffect(() => () => clearTimeout(noticeTimer.current ?? undefined), []);
-
   if (items.length === 0) return null;
-
-  const showNotice = (message: string) => {
-    clearTimeout(noticeTimer.current ?? undefined);
-    setNotice(message);
-    noticeTimer.current = setTimeout(() => setNotice(null), NOTICE_DURATION_MS);
-  };
 
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
       closeAndFocusTrigger();
-      showNotice('コピーしました');
+      showToast('コピーしました');
     } catch {
-      showNotice('コピーできませんでした');
+      showToast('コピーできませんでした', 'error');
     }
   };
 
@@ -95,21 +56,15 @@ export const PostMenu = ({ items, label = 'その他の操作', defaultOpen = fa
 
   return (
     <div
-      ref={containerRef}
       class='relative flex min-w-0 flex-[0_1_2.75rem] items-center'
       onClick={(e: Event) => e.stopPropagation()}
       onKeyDown={handleKeyDown}
     >
-      <p
-        role='status'
-        class='absolute right-full mr-1 whitespace-nowrap text-xs text-muted'
-      >
-        {notice ?? ''}
-      </p>
       <button
         ref={triggerRef}
         type='button'
         aria-label={label}
+        aria-haspopup='menu'
         aria-expanded={isOpen ? 'true' : 'false'}
         aria-controls={menuId}
         onClick={() => setIsOpen(!isOpen)}
@@ -131,15 +86,13 @@ export const PostMenu = ({ items, label = 'その他の操作', defaultOpen = fa
         </svg>
       </button>
       {isOpen && (
-        <div
-          id={menuId}
-          class='fade-in absolute right-0 bottom-full z-50 mb-2 w-max max-w-[calc(100vw-2rem)] rounded-md border border-line bg-canvas p-1 shadow-overlay'
-        >
+        <Menu id={menuId} label={label} anchor={triggerRef} onClose={() => setIsOpen(false)}>
           {items.map((item) =>
             item.kind === 'link'
               ? (
                 <a
                   key={item.key}
+                  role='menuitem'
                   href={item.href}
                   target='_blank'
                   rel='noopener noreferrer'
@@ -153,6 +106,7 @@ export const PostMenu = ({ items, label = 'その他の操作', defaultOpen = fa
                 <button
                   key={item.key}
                   type='button'
+                  role='menuitem'
                   onClick={() => {
                     if (item.kind === 'copy') {
                       void copy(item.text);
@@ -167,7 +121,7 @@ export const PostMenu = ({ items, label = 'その他の操作', defaultOpen = fa
                 </button>
               )
           )}
-        </div>
+        </Menu>
       )}
     </div>
   );

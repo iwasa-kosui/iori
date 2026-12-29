@@ -4,12 +4,10 @@ import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { PostDestination } from '../../domain/post/postDestination.ts';
 import { createBlueskyPost, createStatus, updateMedia } from '../api/mastodonClient.ts';
 import { useDefaultPostVisibility } from '../hooks/useDefaultPostVisibility.ts';
-import { useMediaAttachments } from '../hooks/useMediaAttachments.ts';
 import { blueskyCrosspostNotice } from './blueskyCrosspostMark.ts';
 import { type BlueskyInteractionDraft, DEFAULT_BLUESKY_INTERACTION_DRAFT } from './blueskyInteractionDraft.ts';
 import { BlueskyInteractionSettings } from './BlueskyInteractionSettings.tsx';
 import { MarkdownEditor } from './MarkdownEditor.tsx';
-import { MediaAttachButton, MediaPreviewList } from './MediaAttachments.tsx';
 import { DEFAULT_POST_DESTINATION } from './postDestination.ts';
 import { PostDestinationSelect } from './PostDestinationSelect.tsx';
 import { canSubmitPost, postedNotice, type PostNotice, submitPost } from './postSubmission.ts';
@@ -20,6 +18,8 @@ import {
 } from './postVisibility.ts';
 import { PostVisibilitySelect } from './PostVisibilitySelect.tsx';
 import { primaryButtonClass } from './styles.ts';
+import { AttachButton, AttachmentDropZone, AttachmentList } from './upload/AttachmentViews.tsx';
+import { useAttachments } from './upload/useAttachments.ts';
 
 type Props = Readonly<{
   autoGrow?: boolean;
@@ -30,8 +30,8 @@ type Props = Readonly<{
 
 export const PostForm = ({ id, formId, onPosted, autoGrow = false }: Props) => {
   const [content, setContent] = useState('');
-  const media = useMediaAttachments();
-  const { uploaded, isUploading, hasImages } = media;
+  const media = useAttachments();
+  const { uploaded, isUploading, hasImages, blockReason } = media;
   const [isPosting, setIsPosting] = useState(false);
   const [destination, setDestination] = useState<PostDestination>(DEFAULT_POST_DESTINATION);
   const { defaultVisibility, isLoading: isLoadingDefault } = useDefaultPostVisibility();
@@ -70,7 +70,7 @@ export const PostForm = ({ id, formId, onPosted, autoGrow = false }: Props) => {
   };
 
   const handleSubmit = async () => {
-    if (isLoadingDefault || !canSubmitPost(content, isUploading, isPosting)) return;
+    if (isLoadingDefault || blockReason !== undefined || !canSubmitPost(content, isUploading, isPosting)) return;
     setIsPosting(true);
     try {
       const result = await submitPost(
@@ -142,7 +142,10 @@ export const PostForm = ({ id, formId, onPosted, autoGrow = false }: Props) => {
 
   return (
     <form id={formId ?? id} onSubmit={handleFormSubmit} class='flex flex-col flex-1 min-h-0'>
-      <div class='flex min-h-0 flex-1 flex-col rounded-lg border border-line focus-within:border-ink'>
+      <AttachmentDropZone
+        media={media}
+        class='flex min-h-0 flex-1 flex-col rounded-lg border border-line focus-within:border-ink'
+      >
         {cwEnabled && !isBlueskyOnly && (
           <input
             type='text'
@@ -151,7 +154,7 @@ export const PostForm = ({ id, formId, onPosted, autoGrow = false }: Props) => {
             onInput={(e) => setCw((e.target as HTMLInputElement).value)}
             placeholder='注意書き（CW）'
             aria-label='注意書き（CW）'
-            class='min-h-10 flex-shrink-0 rounded-t-lg border-b border-line bg-transparent px-3 text-[14px] text-ink placeholder-faint touch:min-h-11 focus-visible:outline-none'
+            class='m-2 mb-0 min-h-9 flex-shrink-0 rounded-md border border-line bg-transparent px-2 text-[14px] text-ink placeholder-faint touch:min-h-11'
           />
         )}
         <MarkdownEditor
@@ -165,12 +168,9 @@ export const PostForm = ({ id, formId, onPosted, autoGrow = false }: Props) => {
           autoGrow={autoGrow}
         />
 
-        <div class='px-3'>
-          <MediaPreviewList
-            uploaded={uploaded}
-            onRemove={media.remove}
-            onDescriptionChange={media.setDescription}
-          >
+        <div class='min-h-0 overflow-y-auto px-3'>
+          <AttachmentList media={media} disabled={isPosting} />
+          {hasImages && (
             <label class='flex min-h-9 cursor-pointer items-center gap-2 text-sm text-ink touch:min-h-11'>
               <input
                 type='checkbox'
@@ -181,7 +181,7 @@ export const PostForm = ({ id, formId, onPosted, autoGrow = false }: Props) => {
               />
               画像をセンシティブにする
             </label>
-          </MediaPreviewList>
+          )}
           {isBlueskyOnly && (
             <div class='mt-2 flex-shrink-0'>
               <BlueskyInteractionSettings
@@ -195,7 +195,7 @@ export const PostForm = ({ id, formId, onPosted, autoGrow = false }: Props) => {
         </div>
         <div class='flex flex-shrink-0 flex-wrap items-center justify-end gap-1 p-2'>
           <div class='mr-auto flex flex-wrap items-center gap-1'>
-            <MediaAttachButton isUploading={isUploading} onChange={media.select} />
+            <AttachButton media={media} disabled={isPosting} />
             <button
               type='button'
               aria-pressed={cwEnabled}
@@ -224,11 +224,17 @@ export const PostForm = ({ id, formId, onPosted, autoGrow = false }: Props) => {
               disabled={isPosting}
             />
           </div>
-          <button type='submit' disabled={isPosting || isLoadingDefault} class={`${primaryButtonClass} touch:px-3`}>
+          <button
+            type='submit'
+            disabled={isPosting || isLoadingDefault || blockReason !== undefined}
+            title={blockReason}
+            class={`${primaryButtonClass} touch:px-3`}
+          >
             投稿する
           </button>
+          {blockReason !== undefined && <p role='status' class='w-full text-right text-xs text-muted'>{blockReason}</p>}
         </div>
-      </div>
+      </AttachmentDropZone>
       {crosspostNotice !== undefined && <p class='mt-2 text-xs text-muted flex-shrink-0'>{crosspostNotice}</p>}
       {notice !== undefined && (
         <p role='status' class='mt-2 text-sm text-muted flex-shrink-0'>

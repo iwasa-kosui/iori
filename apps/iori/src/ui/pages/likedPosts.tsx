@@ -11,7 +11,8 @@ import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { statusActionProps } from '../components/statusActionProps.ts';
-import { segmentListClass, segmentTabClass, textButtonClass } from '../components/styles.ts';
+import { textButtonClass } from '../components/styles.ts';
+import { TabList } from '../components/Tabs.tsx';
 import { appendUniqueById } from '../hooks/appendUnique.ts';
 import { canStartPageLoadMore } from '../hooks/loadMoreGuard.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
@@ -160,20 +161,13 @@ const LikedPostsPage = () => {
       </div>
 
       {blueskyEnabled && (
-        <div role='tablist' class={`${segmentListClass} mb-3 self-start`}>
-          {LIKED_POSTS_SOURCE_TABS.map((tab) => (
-            <button
-              key={tab.source}
-              type='button'
-              role='tab'
-              aria-selected={tab.source === shown}
-              class={segmentTabClass(tab.source === shown)}
-              onClick={() => handleSelectSource(tab.source)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <TabList
+          idPrefix='likes'
+          label='いいねした投稿の取得元'
+          tabs={LIKED_POSTS_SOURCE_TABS.map((tab) => ({ id: tab.source, label: tab.label }))}
+          selected={shown}
+          onSelect={handleSelectSource}
+        />
       )}
 
       {isBlueskyPending ? null : shown === 'bluesky' ? <BlueskyLikedPosts /> : <FediverseLikedPosts />}

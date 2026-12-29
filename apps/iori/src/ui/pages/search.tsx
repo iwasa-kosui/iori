@@ -32,11 +32,10 @@ import {
   pageTitleClass,
   primaryButtonClass,
   secondaryButtonClass,
-  segmentListClass,
-  segmentTabClass,
   textButtonClass,
 } from '../components/styles.ts';
 import { SummaryText } from '../components/SummaryText.tsx';
+import { TabList } from '../components/Tabs.tsx';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { isRemoteImportFailure, type RemoteImportResult, remoteSearchUrl } from './searchRemoteUrl.ts';
@@ -243,20 +242,13 @@ const SearchPage = () => {
         <button type='submit' class={primaryButtonClass} disabled={isSearching}>検索</button>
       </form>
 
-      <div role='tablist' class={`${segmentListClass} mb-3 self-start`}>
-        {SEARCH_SOURCE_TABS.map((tab) => (
-          <button
-            key={tab.source}
-            type='button'
-            role='tab'
-            aria-selected={tab.source === source}
-            class={segmentTabClass(tab.source === source)}
-            onClick={() => handleSelectSource(tab.source)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <TabList
+        idPrefix='search'
+        label='検索の対象'
+        tabs={SEARCH_SOURCE_TABS.map((tab) => ({ id: tab.source, label: tab.label }))}
+        selected={source}
+        onSelect={handleSelectSource}
+      />
 
       {source === 'bluesky-posts' && <BlueskyPostSearchResults submitted={submitted} />}
       {source === 'bluesky-actors' && <BlueskyActorSearchResults submitted={submitted} />}

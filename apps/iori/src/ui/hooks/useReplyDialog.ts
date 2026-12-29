@@ -3,10 +3,11 @@ import { useCallback, useState } from 'hono/jsx';
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { PostDestination } from '../../domain/post/postDestination.ts';
 import type { Visibility } from '../../domain/post/visibility.ts';
-import { createStatus, failureMessage } from '../api/mastodonClient.ts';
+import { createStatus, failureMessage, updateMedia } from '../api/mastodonClient.ts';
 import { DEFAULT_POST_DESTINATION } from '../components/postDestination.ts';
-import { replyParams } from '../components/postSubmission.ts';
+import { replyParams, saveMediaDescriptions } from '../components/postSubmission.ts';
 import type { PostVisibility } from '../components/postVisibility.ts';
+import { useAttachments, type UseAttachmentsReturn } from '../components/upload/useAttachments.ts';
 import { resolveReplySubmission, type SendReplyOptions } from './replySubmission.ts';
 import { useReplyVisibility } from './useReplyVisibility.ts';
 
@@ -25,6 +26,7 @@ export type UseReplyDialogReturn = Readonly<{
   setReplyContent: (content: string) => void;
   setReplyDestination: (destination: PostDestination) => void;
   setReplyVisibility: (visibility: PostVisibility) => void;
+  media: UseAttachmentsReturn;
   sendReply: (postId: string, content: string, options?: SendReplyOptions) => Promise<boolean>;
 }>;
 
@@ -49,12 +51,16 @@ export const useReplyDialog = ({
     clear: clearVisibility,
   } = useReplyVisibility();
 
+  const media = useAttachments();
+  const { clear: clearMedia } = media;
+
   const openReplyDialog = useCallback(
     (postId: string, username?: string, visibility?: Visibility, status?: Status) => {
       setReplyingToPostId(postId);
       setReplyingToUsername(username ?? null);
       setReplyingToStatus(status ?? null);
       setReplyContent('');
+      clearMedia();
       resetVisibilityFor(visibility);
     },
     [resetVisibilityFor],
@@ -65,6 +71,7 @@ export const useReplyDialog = ({
     setReplyingToUsername(null);
     setReplyingToStatus(null);
     setReplyContent('');
+    clearMedia();
     clearVisibility();
   }, [clearVisibility]);
 
@@ -75,13 +82,20 @@ export const useReplyDialog = ({
         { replyDestination, replyVisibility, replyParentVisibility },
         options,
       );
+      // スレッドのフォームは添付も自分で持つ
+      const attached = options === undefined ? media.uploaded : options.media ?? [];
       try {
+        await saveMediaDescriptions(attached, {
+          updateMedia,
+          onDescriptionSaved: options?.onDescriptionSaved ?? media.markDescriptionSaved,
+        });
         await createStatus(
           replyParams(
             postId,
             content,
             destination,
             parentVisibility === 'direct' ? undefined : visibility,
+            attached.map(({ id }) => id),
           ),
         );
         if (resetsSharedDraft) {
@@ -89,6 +103,7 @@ export const useReplyDialog = ({
           setReplyingToUsername(null);
           setReplyingToStatus(null);
           setReplyContent('');
+          clearMedia();
           setReplyDestination(DEFAULT_POST_DESTINATION);
           clearVisibility();
         }
@@ -102,7 +117,7 @@ export const useReplyDialog = ({
         setIsSendingReply(false);
       }
     },
-    [clearVisibility, onReplySent, replyDestination, replyParentVisibility, replyVisibility],
+    [clearVisibility, media, onReplySent, replyDestination, replyParentVisibility, replyVisibility],
   );
 
   return {
@@ -119,6 +134,7 @@ export const useReplyDialog = ({
     setReplyContent,
     setReplyDestination,
     setReplyVisibility,
+    media,
     sendReply,
   } as const;
 };

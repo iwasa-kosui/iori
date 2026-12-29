@@ -17,40 +17,32 @@ import {
 } from '../../api/digestSettings.ts';
 import { fetchInstanceSettingsOrThrow, readTranslator, supportedTimeZones } from '../../api/instanceSettings.ts';
 import { Notice } from '../Notice.tsx';
-import {
-  hintClass,
-  inputClass,
-  labelClass,
-  primaryButtonClass,
-  secondaryButtonClass,
-  textButtonClass,
-} from '../styles.ts';
-import { hasChanges } from './hasChanges.ts';
-import { rowListClass, sectionActionClass, SettingRow } from './SettingRow.tsx';
+import { inputClass, primaryButtonClass, secondaryButtonClass, textButtonClass } from '../styles.ts';
+import type { AutoSaveNotice } from './autoSave.ts';
+import { sectionActionClass, SettingRow } from './SettingRow.tsx';
 import { SettingsSection } from './SettingsSection.tsx';
+import { useAutoSave } from './useAutoSave.ts';
+import { useUnsavedWarning } from './useUnsavedWarning.ts';
 
 type Props = Readonly<{
   t: Translator;
   localDeliveryMinute: number;
   subscription: DigestSubscriptionBody;
   isLoaded: boolean;
-  isChanged: boolean;
-  isTopicFormOpen: boolean;
   loadFailed: boolean;
-  isSaving: boolean;
-  savedMessage: string | undefined;
-  errorText: string | undefined;
+  notice: AutoSaveNotice | undefined;
   instanceTimeZone: string | undefined;
   timeZones: readonly string[];
   topics: readonly DigestTopicBody[];
   topicsLoaded: boolean;
   topicsLoadFailed: boolean;
   busyTopicKey: string | undefined;
+  savedTopicKey: string | undefined;
   topicErrorText: string | undefined;
   newTopic: NewDigestTopic;
   isAddingTopic: boolean;
+  isTopicFormOpen: boolean;
   onChange: (subscription: DigestSubscriptionBody) => void;
-  onSave: () => void;
   onToggleTopic: (topicKey: string, enabled: boolean) => void;
   onNewTopicChange: (topic: NewDigestTopic) => void;
   onAddTopic: () => void;
@@ -71,192 +63,192 @@ export const DigestSettingsView = (
     localDeliveryMinute,
     subscription,
     isLoaded,
-    isChanged,
-    isTopicFormOpen,
     loadFailed,
-    isSaving,
-    savedMessage,
-    errorText,
+    notice,
     instanceTimeZone,
     timeZones,
     topics,
     topicsLoaded,
     topicsLoadFailed,
     busyTopicKey,
+    savedTopicKey,
     topicErrorText,
     newTopic,
     isAddingTopic,
+    isTopicFormOpen,
     onChange,
-    onSave,
     onToggleTopic,
     onNewTopicChange,
     onAddTopic,
     onTopicFormToggle,
   }: Props,
 ) => {
-  const formDisabled = !isLoaded || isSaving;
   const topicFormDisabled = !topicsLoaded || isAddingTopic;
   const canAddTopic = newTopic.name.trim() !== '' && newTopic.description.trim() !== '';
   return (
     <SettingsSection id='digest' title={t('digestSettings.title')}>
-      <div class={rowListClass}>
-        <SettingRow label={t('digestSettings.enabled')} htmlFor='settings-digest-enabled'>
-          <input
-            id='settings-digest-enabled'
-            type='checkbox'
-            role='switch'
-            checked={subscription.enabled}
-            disabled={formDisabled}
-            onChange={(e: Event) =>
-              onChange({ ...subscription, enabled: (e.currentTarget as HTMLInputElement).checked })}
-          />
-        </SettingRow>
-        <SettingRow label={t('digestSettings.deliveryHour')} htmlFor='settings-digest-hour' wide>
-          <select
-            id='settings-digest-hour'
-            disabled={formDisabled}
-            onChange={(e: Event) =>
-              onChange({ ...subscription, deliveryHour: Number((e.currentTarget as HTMLSelectElement).value) })}
-            class={inputClass}
-          >
-            {DELIVERY_HOURS.map((hour) => (
-              <option key={hour} value={String(hour)} selected={hour === subscription.deliveryHour}>
-                {formatDeliveryHour(hour, localDeliveryMinute)}
-              </option>
-            ))}
-          </select>
-        </SettingRow>
-        <SettingRow label={t('digestSettings.timeZone')} htmlFor='settings-digest-time-zone' wide>
-          <select
-            id='settings-digest-time-zone'
-            disabled={formDisabled}
-            onChange={(e: Event) => {
-              const value = (e.currentTarget as HTMLSelectElement).value;
-              onChange({ ...subscription, timeZone: value === '' ? null : value });
-            }}
-            class={inputClass}
-          >
-            <option value='' selected={subscription.timeZone === null}>
-              {instanceTimeZoneLabel(t, instanceTimeZone)}
-            </option>
-            {timeZoneOptions(timeZones, subscription.timeZone).map((timeZone) => (
-              <option key={timeZone} value={timeZone} selected={timeZone === subscription.timeZone}>
-                {timeZone}
-              </option>
-            ))}
-          </select>
-        </SettingRow>
-      </div>
       {loadFailed && <Notice tone='error'>{t('common.settingsLoadFailed')}</Notice>}
-      {errorText !== undefined && <Notice tone='error'>{errorText}</Notice>}
-      {savedMessage !== undefined && <Notice tone='success'>{savedMessage}</Notice>}
-      {isChanged && (
-        <div class={sectionActionClass}>
-          <button
-            id='settings-digest-save'
-            type='button'
-            disabled={formDisabled}
-            onClick={onSave}
-            class={primaryButtonClass}
-          >
-            {isSaving ? t('common.saving') : t('common.save')}
-          </button>
-        </div>
-      )}
-      <div class='mt-6 space-y-3'>
-        <h3 class='text-sm font-bold text-ink'>{t('digestSettings.topicsTitle')}</h3>
-        {topicsLoadFailed && <Notice tone='error'>{t('digestSettings.topicsLoadFailed')}</Notice>}
-        {topicsLoaded && topics.length === 0 && <p class='text-sm text-muted'>{t('digestSettings.topicsEmpty')}</p>}
-        {topics.length > 0 && (
-          <ul class={`${rowListClass} border-b border-line`}>
-            {topics.map((topic) => (
-              <li key={topic.topicKey}>
-                <label class='flex cursor-pointer items-center justify-between gap-6 py-3'>
-                  <span class='min-w-0'>
-                    <span class='block text-sm font-medium text-ink'>{topic.name}</span>
-                    <span class={`${hintClass} block`}>{topic.description}</span>
-                  </span>
-                  <input
-                    type='checkbox'
-                    role='switch'
-                    checked={topic.enabled}
-                    disabled={busyTopicKey !== undefined}
-                    onChange={(e: Event) =>
-                      onToggleTopic(topic.topicKey, (e.currentTarget as HTMLInputElement).checked)}
-                  />
-                </label>
-              </li>
-            ))}
-          </ul>
-        )}
-        {topicErrorText !== undefined && <Notice tone='error'>{topicErrorText}</Notice>}
-        {isTopicFormOpen
-          ? (
-            <div class='space-y-4'>
-              <div>
-                <label for='settings-digest-topic-name' class={labelClass}>{t('digestSettings.topicName')}</label>
-                <input
-                  id='settings-digest-topic-name'
-                  type='text'
-                  value={newTopic.name}
-                  disabled={topicFormDisabled}
-                  onInput={(e: Event) => onNewTopicChange({ ...newTopic, name: (e.target as HTMLInputElement).value })}
-                  class={inputClass}
-                />
-              </div>
-              <div>
-                <label for='settings-digest-topic-description' class={labelClass}>
-                  {t('digestSettings.topicDescription')}
-                </label>
-                <textarea
-                  id='settings-digest-topic-description'
-                  value={newTopic.description}
-                  rows={3}
-                  disabled={topicFormDisabled}
-                  onInput={(e: Event) =>
-                    onNewTopicChange({ ...newTopic, description: (e.target as HTMLTextAreaElement).value })}
-                  class={`${inputClass} resize-y`}
-                />
-              </div>
-              <div class='flex justify-end gap-3'>
-                <button type='button' class={textButtonClass} onClick={() => onTopicFormToggle(false)}>
-                  キャンセル
-                </button>
-                <button
-                  id='settings-digest-topic-add'
-                  type='button'
-                  disabled={topicFormDisabled || !canAddTopic}
-                  onClick={onAddTopic}
-                  class={primaryButtonClass}
-                >
-                  {isAddingTopic ? t('digestSettings.addingTopic') : t('digestSettings.addTopic')}
-                </button>
-              </div>
-            </div>
-          )
-          : (
-            <button
-              type='button'
-              disabled={!topicsLoaded}
-              class={secondaryButtonClass}
-              onClick={() => onTopicFormToggle(true)}
+      <SettingRow
+        label={t('digestSettings.enabled')}
+        htmlFor='settings-digest-enabled'
+        status={notice?.kind === 'error' && <Notice tone='error'>{notice.message}</Notice>}
+        inline
+      >
+        <input
+          id='settings-digest-enabled'
+          type='checkbox'
+          role='switch'
+          checked={subscription.enabled}
+          disabled={!isLoaded}
+          onChange={(e: Event) => onChange({ ...subscription, enabled: (e.currentTarget as HTMLInputElement).checked })}
+        />
+      </SettingRow>
+      {subscription.enabled && (
+        <>
+          <SettingRow label={t('digestSettings.deliveryHour')} htmlFor='settings-digest-hour' wide>
+            <select
+              id='settings-digest-hour'
+              disabled={!isLoaded}
+              onChange={(e: Event) =>
+                onChange({ ...subscription, deliveryHour: Number((e.currentTarget as HTMLSelectElement).value) })}
+              class={inputClass}
             >
-              {t('digestSettings.addTopic')}
-            </button>
-          )}
-      </div>
+              {DELIVERY_HOURS.map((hour) => (
+                <option key={hour} value={String(hour)} selected={hour === subscription.deliveryHour}>
+                  {formatDeliveryHour(hour, localDeliveryMinute)}
+                </option>
+              ))}
+            </select>
+          </SettingRow>
+          <SettingRow label={t('digestSettings.timeZone')} htmlFor='settings-digest-time-zone' wide>
+            <select
+              id='settings-digest-time-zone'
+              disabled={!isLoaded}
+              onChange={(e: Event) => {
+                const value = (e.currentTarget as HTMLSelectElement).value;
+                onChange({ ...subscription, timeZone: value === '' ? null : value });
+              }}
+              class={inputClass}
+            >
+              <option value='' selected={subscription.timeZone === null}>
+                {instanceTimeZoneLabel(t, instanceTimeZone)}
+              </option>
+              {timeZoneOptions(timeZones, subscription.timeZone).map((timeZone) => (
+                <option key={timeZone} value={timeZone} selected={timeZone === subscription.timeZone}>
+                  {timeZone}
+                </option>
+              ))}
+            </select>
+          </SettingRow>
+          <div class='space-y-2 pt-6'>
+            <h2 class='text-sm font-bold text-ink'>{t('digestSettings.topicsTitle')}</h2>
+            {topicsLoadFailed && <Notice tone='error'>{t('digestSettings.topicsLoadFailed')}</Notice>}
+            {topicsLoaded && topics.length === 0 && <p class='text-sm text-muted'>{t('digestSettings.topicsEmpty')}</p>}
+            {topics.length > 0 && (
+              <ul>
+                {topics.map((topic) => (
+                  <li key={topic.topicKey}>
+                    <SettingRow
+                      label={topic.name}
+                      htmlFor={`settings-digest-topic-${topic.topicKey}`}
+                      hint={topic.description}
+                      status={
+                        <span role='status' class='block text-xs text-muted'>
+                          {savedTopicKey === topic.topicKey ? '保存しました' : ''}
+                        </span>
+                      }
+                      inline
+                    >
+                      <input
+                        id={`settings-digest-topic-${topic.topicKey}`}
+                        type='checkbox'
+                        role='switch'
+                        checked={topic.enabled}
+                        disabled={busyTopicKey !== undefined}
+                        onChange={(e: Event) =>
+                          onToggleTopic(topic.topicKey, (e.currentTarget as HTMLInputElement).checked)}
+                      />
+                    </SettingRow>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {topicErrorText !== undefined && <Notice tone='error'>{topicErrorText}</Notice>}
+            {isTopicFormOpen
+              ? (
+                <div>
+                  <SettingRow label={t('digestSettings.topicName')} htmlFor='settings-digest-topic-name' wide>
+                    <input
+                      id='settings-digest-topic-name'
+                      type='text'
+                      value={newTopic.name}
+                      disabled={topicFormDisabled}
+                      onInput={(e: Event) =>
+                        onNewTopicChange({ ...newTopic, name: (e.target as HTMLInputElement).value })}
+                      class={inputClass}
+                    />
+                  </SettingRow>
+                  <SettingRow
+                    label={t('digestSettings.topicDescription')}
+                    htmlFor='settings-digest-topic-description'
+                    stacked
+                  >
+                    <textarea
+                      id='settings-digest-topic-description'
+                      value={newTopic.description}
+                      rows={3}
+                      disabled={topicFormDisabled}
+                      onInput={(e: Event) =>
+                        onNewTopicChange({ ...newTopic, description: (e.target as HTMLTextAreaElement).value })}
+                      class={`${inputClass} resize-y`}
+                    />
+                  </SettingRow>
+                  <div class={sectionActionClass}>
+                    <button
+                      id='settings-digest-topic-add'
+                      type='button'
+                      disabled={topicFormDisabled || !canAddTopic}
+                      onClick={onAddTopic}
+                      class={primaryButtonClass}
+                    >
+                      {isAddingTopic ? t('digestSettings.addingTopic') : t('digestSettings.addTopic')}
+                    </button>
+                    <button type='button' class={textButtonClass} onClick={() => onTopicFormToggle(false)}>
+                      キャンセル
+                    </button>
+                  </div>
+                </div>
+              )
+              : (
+                <button
+                  type='button'
+                  disabled={!topicsLoaded}
+                  class={secondaryButtonClass}
+                  onClick={() => onTopicFormToggle(true)}
+                >
+                  {t('digestSettings.addTopic')}
+                </button>
+              )}
+          </div>
+        </>
+      )}
     </SettingsSection>
   );
 };
 
+const saveSubscription = (t: Translator) => async (next: DigestSubscriptionBody): Promise<DigestSubscriptionBody> => {
+  const outcome = await saveDigestSubscription(next, t);
+  if (!outcome.ok) throw new Error(outcome.message);
+  return outcome.value;
+};
+
 export const DigestSettingsSection = () => {
   const t = readTranslator(document);
-  const [subscription, setSubscription] = useState<DigestSubscriptionBody>(emptySubscription);
+  const autoSave = useAutoSave(emptySubscription, saveSubscription(t), (error) => (error as Error).message);
+  const subscription = autoSave.value;
+  const [savedTopicKey, setSavedTopicKey] = useState<string | undefined>(undefined);
   const [isLoaded, setIsLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [savedMessage, setSavedMessage] = useState<string | undefined>(undefined);
-  const [errorText, setErrorText] = useState<string | undefined>(undefined);
   const [instanceTimeZone, setInstanceTimeZone] = useState<string | undefined>(undefined);
   const [topics, setTopics] = useState<readonly DigestTopicBody[]>([]);
   const [topicsLoaded, setTopicsLoaded] = useState(false);
@@ -265,14 +257,12 @@ export const DigestSettingsSection = () => {
   const [topicErrorText, setTopicErrorText] = useState<string | undefined>(undefined);
   const [newTopic, setNewTopic] = useState<NewDigestTopic>(emptyNewTopic);
   const [isAddingTopic, setIsAddingTopic] = useState(false);
-  const [savedSubscription, setSavedSubscription] = useState<DigestSubscriptionBody>(emptySubscription);
   const [isTopicFormOpen, setIsTopicFormOpen] = useState(false);
 
   useEffect(() => {
     fetchDigestSubscriptionOrThrow().then(
       (loaded) => {
-        setSubscription(loaded);
-        setSavedSubscription(loaded);
+        autoSave.load(loaded);
         setIsLoaded(true);
       },
       () => setLoadFailed(true),
@@ -290,36 +280,16 @@ export const DigestSettingsSection = () => {
     );
   }, []);
 
-  const handleChange = (next: DigestSubscriptionBody) => {
-    setSubscription(next);
-    setSavedMessage(undefined);
-    setErrorText(undefined);
-  };
-
-  const handleSave = async () => {
-    if (isSaving || !isLoaded) return;
-    setIsSaving(true);
-    setSavedMessage(undefined);
-    setErrorText(undefined);
-    const outcome = await saveDigestSubscription(subscription, t);
-    setIsSaving(false);
-    if (outcome.ok) {
-      setSubscription(outcome.value);
-      setSavedSubscription(outcome.value);
-      setSavedMessage(t('common.saved'));
-    } else {
-      setErrorText(outcome.message);
-    }
-  };
-
   const handleToggleTopic = async (topicKey: string, enabled: boolean) => {
     if (busyTopicKey !== undefined) return;
     setBusyTopicKey(topicKey);
+    setSavedTopicKey(undefined);
     setTopicErrorText(undefined);
     const outcome = await changeDigestTopicEnabled(topicKey, enabled, t);
     setBusyTopicKey(undefined);
     if (outcome.ok) {
       setTopics((current) => current.map((topic) => topic.topicKey === topicKey ? outcome.value : topic));
+      setSavedTopicKey(topicKey);
     } else {
       setTopicErrorText(outcome.message);
       setTopics((current) => [...current]);
@@ -349,6 +319,8 @@ export const DigestSettingsSection = () => {
     }
   };
 
+  useUnsavedWarning(isTopicFormOpen && (newTopic.name !== '' || newTopic.description !== ''));
+
   const effectiveTimeZone = subscription.timeZone ?? instanceTimeZone ?? 'UTC';
   return (
     <DigestSettingsView
@@ -356,27 +328,24 @@ export const DigestSettingsSection = () => {
       localDeliveryMinute={deliveryMinute(effectiveTimeZone)}
       subscription={subscription}
       isLoaded={isLoaded}
-      isChanged={isLoaded && hasChanges(savedSubscription, subscription)}
-      isTopicFormOpen={isTopicFormOpen}
-      onTopicFormToggle={setIsTopicFormOpen}
       loadFailed={loadFailed}
-      isSaving={isSaving}
-      savedMessage={savedMessage}
-      errorText={errorText}
+      notice={autoSave.notice}
       instanceTimeZone={instanceTimeZone}
       timeZones={supportedTimeZones()}
       topics={topics}
       topicsLoaded={topicsLoaded}
       topicsLoadFailed={topicsLoadFailed}
       busyTopicKey={busyTopicKey}
+      savedTopicKey={savedTopicKey}
       topicErrorText={topicErrorText}
       newTopic={newTopic}
       isAddingTopic={isAddingTopic}
-      onChange={handleChange}
-      onSave={handleSave}
+      isTopicFormOpen={isTopicFormOpen}
+      onChange={autoSave.change}
       onToggleTopic={handleToggleTopic}
       onNewTopicChange={handleNewTopicChange}
       onAddTopic={handleAddTopic}
+      onTopicFormToggle={setIsTopicFormOpen}
     />
   );
 };

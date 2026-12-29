@@ -28,6 +28,7 @@ export const FediverseReplyModal = ({ dialog }: Props) => {
     setReplyDestination,
     setReplyVisibility,
     sendReply,
+    media,
   } = dialog;
 
   useEffect(() => {
@@ -46,7 +47,7 @@ export const FediverseReplyModal = ({ dialog }: Props) => {
   }
 
   const submit = () => {
-    if (replyContent.trim()) {
+    if (replyContent.trim() && media.blockReason === undefined) {
       sendReply(replyingToPostId, replyContent);
     }
   };
@@ -60,6 +61,7 @@ export const FediverseReplyModal = ({ dialog }: Props) => {
 
   return (
     <ReplyDialogShell
+      media={media}
       title={replyingToUsername ? `@${replyingToUsername} に返信` : undefined}
       onClose={closeReplyDialog}
       onSubmit={submit}

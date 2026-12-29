@@ -10,5 +10,9 @@ export const applySidebarAccount = (root: ParentNode, me: CredentialAccount): vo
   if (avatar !== null && avatarUrl !== undefined) avatar.src = avatarUrl;
   const name = link.querySelector<HTMLElement>('[data-sidebar-name]');
   if (name !== null) name.textContent = me.display_name.trim() === '' ? me.username : me.display_name;
+  const handle = link.querySelector<HTMLElement>('[data-sidebar-handle]');
+  const host = globalThis.location?.host;
+  if (handle !== null && host !== undefined) handle.textContent = `@${me.username}@${host}`;
+  if (link.pathname === globalThis.location?.pathname) link.setAttribute('aria-current', 'page');
   link.hidden = false;
 };

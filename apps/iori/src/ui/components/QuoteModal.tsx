@@ -5,6 +5,7 @@ import { MarkdownEditor } from './MarkdownEditor.tsx';
 import { PostDestinationSelect } from './PostDestinationSelect.tsx';
 import { QuotedPostCard } from './QuotedPostCard.tsx';
 import { ReplyDialogShell } from './ReplyDialogShell.tsx';
+import type { UseAttachmentsReturn } from './upload/useAttachments.ts';
 
 type Props = Readonly<{
   target: Status;
@@ -16,6 +17,7 @@ type Props = Readonly<{
   onSubmit: () => void;
   onContentChange: (content: string) => void;
   onDestinationChange: (destination: PostDestination) => void;
+  media?: UseAttachmentsReturn;
 }>;
 
 export const QuoteModal = ({
@@ -28,11 +30,13 @@ export const QuoteModal = ({
   onSubmit,
   onContentChange,
   onDestinationChange,
+  media,
 }: Props) => {
   const canSubmit = canSendQuote(content, isSending);
 
   return (
     <ReplyDialogShell
+      {...(media === undefined ? {} : { media })}
       title='引用'
       submitLabel='引用して投稿'
       onClose={onClose}

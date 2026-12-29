@@ -32,7 +32,7 @@ import {
   inviteStatusLabel,
   shouldNoteInviteUnavailable,
 } from './registrationInvites.ts';
-import { rowListClass, sectionActionClass, SettingRow } from './SettingRow.tsx';
+import { sectionActionClass, SettingRow } from './SettingRow.tsx';
 import { SettingsSection } from './SettingsSection.tsx';
 
 const registrationModes: readonly Readonly<{ value: RegistrationMode; label: PlainMessageKey }>[] = [
@@ -74,7 +74,7 @@ export const RegistrationModeSettingsView = (
   { t, mode, loadFailed, isSaving, savedMessage, errorText, isChanged, onChange, onSave }: ModeProps,
 ) => (
   <SettingsSection id='registration' title={t('registrationSettings.title')}>
-    <div class={rowListClass}>
+    <div>
       <SettingRow
         label={t('registrationSettings.modeLabel')}
         hint={mode === 'admin_created' && t('registrationSettings.modeAdminCreatedDescription')}
@@ -193,7 +193,7 @@ export const CreateAccountSettingsView = (
       {isOpen
         ? (
           <form onSubmit={onSubmit}>
-            <div class={rowListClass}>
+            <div>
               <SettingRow label={t('registrationSettings.username')} htmlFor='settings-create-username' wide>
                 <input
                   id='settings-create-username'

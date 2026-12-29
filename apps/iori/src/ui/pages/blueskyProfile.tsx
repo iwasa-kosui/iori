@@ -49,7 +49,9 @@ import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { PagedList } from '../components/PagedList.tsx';
 import { ProfileHeader } from '../components/ProfileHeader.tsx';
 import { type ReportCategory, ReportModal } from '../components/ReportModal.tsx';
-import { iconButtonClass, tabClass, tabListClass } from '../components/styles.ts';
+import { iconButtonClass } from '../components/styles.ts';
+import { TabList } from '../components/Tabs.tsx';
+import { showToast } from '../components/toast.ts';
 import { appendUniqueBy } from '../hooks/appendUnique.ts';
 import { chatConvoPath, chatErrorMessageOf } from '../hooks/blueskyChat.ts';
 import type { BlueskyItemsUpdater } from '../hooks/optimisticBlueskyLike.ts';
@@ -322,20 +324,13 @@ export const BlueskyProfilePage = (
       </ProfileHeader>
 
       {onSelectTab !== undefined && (
-        <div role='tablist' class={tabListClass}>
-          {PROFILE_TABS.map((entry) => (
-            <button
-              key={entry.tab}
-              type='button'
-              role='tab'
-              aria-selected={entry.tab === tab}
-              class={tabClass(entry.tab === tab)}
-              onClick={() => onSelectTab(entry.tab)}
-            >
-              {entry.label}
-            </button>
-          ))}
-        </div>
+        <TabList
+          idPrefix='bluesky-profile'
+          label='表示する内容'
+          tabs={PROFILE_TABS.map((entry) => ({ id: entry.tab, label: entry.label }))}
+          selected={tab}
+          onSelect={onSelectTab}
+        />
       )}
 
       {postTexts !== undefined
@@ -669,7 +664,7 @@ const App = () => {
     try {
       await reportBlueskyActor({ did: loaded.profile.did, ...input });
       closeReport();
-      alert('通報しました');
+      showToast('通報しました');
     } catch (error) {
       console.error('Failed to report:', error);
       setReportError(blueskyModerationFailureMessage('report', error));

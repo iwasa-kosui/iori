@@ -1,7 +1,6 @@
 import { blueskyReplyExcerpt, blueskyReplyRemaining, canSendBlueskyPost } from '../hooks/blueskyReply.ts';
 import type { UseBlueskyPostDialogReturn } from '../hooks/useBlueskyPostDialog.ts';
 import { BlueskyInteractionSettings } from './BlueskyInteractionSettings.tsx';
-import { MediaAttachButton, MediaPreviewList } from './MediaAttachments.tsx';
 import { ReplyDialogShell } from './ReplyDialogShell.tsx';
 import { inputClass } from './styles.ts';
 
@@ -61,13 +60,7 @@ export const BlueskyReplyModal = (
           </p>
         </div>
       }
-      leadingActions={
-        <MediaAttachButton
-          isUploading={media.isUploading}
-          disabled={isSending || media.slotsLeft === 0}
-          onChange={media.select}
-        />
-      }
+      media={media}
       counter={
         <span
           class={`mr-auto self-center text-sm ${remaining < 0 ? 'text-accent font-medium' : 'text-muted'}`}
@@ -90,15 +83,6 @@ export const BlueskyReplyModal = (
         class={`${inputClass} resize-none`}
         style={{ minHeight: '150px' }}
       />
-      <div class='min-h-0 overflow-y-auto'>
-        <MediaPreviewList
-          uploaded={media.uploaded}
-          disabled={isSending}
-          onRemove={media.remove}
-          onDescriptionChange={media.setDescription}
-        />
-        {media.notice !== null && <p role='status' class='mt-2 text-sm text-danger'>{media.notice}</p>}
-      </div>
       {interactionEnabled && (
         <BlueskyInteractionSettings
           value={interaction}

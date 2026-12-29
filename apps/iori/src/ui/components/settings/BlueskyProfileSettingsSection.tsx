@@ -19,17 +19,19 @@ import {
   editStateAfterSave,
   editStateOfLoaded,
   graphemeCounterLabel,
-  hasBlueskyImageChange,
+  isBlueskyProfileChanged,
   isWithinGraphemeLimit,
-  selectedImageFile,
 } from '../blueskyProfileEdit.ts';
 import { downscaleImageForUpload } from '../imageDownscale.ts';
-import { ImageField } from '../ImageField.tsx';
 import { Notice } from '../Notice.tsx';
 import { inputClass, primaryButtonClass, secondaryButtonClass } from '../styles.ts';
-import { hasChanges } from './hasChanges.ts';
-import { rowListClass, sectionActionClass, SettingRow } from './SettingRow.tsx';
+import { isImageSlotChanged, selectedFileOf } from '../upload/imageSlot.ts';
+import { ProfileImagesEditor } from '../upload/ProfileImagesEditor.tsx';
+import { type PreparedImage, useImageSlot, type UseImageSlotReturn } from '../upload/useImageSlot.ts';
+import { sectionActionClass, SettingRow } from './SettingRow.tsx';
+import { notifySettingsChanged } from './settingsChanged.ts';
 import { SettingsSection } from './SettingsSection.tsx';
+import { useUnsavedWarning } from './useUnsavedWarning.ts';
 
 const ID_PREFIX = 'bluesky-profile';
 const IMAGE_ACCEPT = 'image/jpeg,image/png';
@@ -47,7 +49,8 @@ type Props = Readonly<{
   savedMessage: string | undefined;
   formKey: number;
   isChanged: boolean;
-  onFormChange: (form: HTMLFormElement) => void;
+  avatar: UseImageSlotReturn;
+  banner: UseImageSlotReturn;
   onReload: () => void;
   onDisplayNameInput: (value: string) => void;
   onDescriptionInput: (value: string) => void;
@@ -66,7 +69,8 @@ export const BlueskyProfileSettingsForm = (
     savedMessage,
     formKey,
     isChanged,
-    onFormChange,
+    avatar,
+    banner,
     onReload,
     onDisplayNameInput,
     onDescriptionInput,
@@ -90,12 +94,24 @@ export const BlueskyProfileSettingsForm = (
           </div>
         )
         : (
-          <form
-            key={formKey}
-            onSubmit={onSubmit}
-            onChange={(e: Event) => onFormChange(e.currentTarget as HTMLFormElement)}
-          >
-            <div class={rowListClass}>
+          <form key={formKey} onSubmit={onSubmit}>
+            <ProfileImagesEditor
+              banner={{
+                label: t('blueskyProfileSettings.banner'),
+                accept: IMAGE_ACCEPT,
+                currentUrl: profile.banner ?? undefined,
+                canRemove: true,
+                control: banner,
+              }}
+              avatar={{
+                label: t('blueskyProfileSettings.avatar'),
+                accept: IMAGE_ACCEPT,
+                currentUrl: profile.avatar ?? undefined,
+                canRemove: true,
+                control: avatar,
+              }}
+            />
+            <div class='pt-3'>
               <SettingRow
                 label={t('blueskyProfileSettings.displayName')}
                 htmlFor={`${ID_PREFIX}-display-name`}
@@ -109,7 +125,6 @@ export const BlueskyProfileSettingsForm = (
                 <input
                   id={`${ID_PREFIX}-display-name`}
                   type='text'
-                  name='display_name'
                   value={displayName}
                   onInput={(e: Event) => onDisplayNameInput((e.currentTarget as HTMLInputElement).value)}
                   class={inputClass}
@@ -127,45 +142,12 @@ export const BlueskyProfileSettingsForm = (
               >
                 <textarea
                   id={`${ID_PREFIX}-description`}
-                  name='description'
                   value={description}
-                  rows={3}
+                  rows={4}
                   onInput={(e: Event) => onDescriptionInput((e.currentTarget as HTMLTextAreaElement).value)}
                   class={inputClass}
                 />
               </SettingRow>
-              <SettingRow label={t('blueskyProfileSettings.avatar')}>
-                <ImageField
-                  id={`${ID_PREFIX}-avatar`}
-                  name='avatar'
-                  label={t('blueskyProfileSettings.avatar')}
-                  accept={IMAGE_ACCEPT}
-                  shape='avatar'
-                  currentUrl={profile.avatar ?? undefined}
-                  currentAlt={t('blueskyProfileSettings.currentAvatarAlt')}
-                />
-              </SettingRow>
-              {profile.avatar !== null && (
-                <SettingRow label={t('blueskyProfileSettings.removeAvatar')} htmlFor={`${ID_PREFIX}-remove-avatar`}>
-                  <input id={`${ID_PREFIX}-remove-avatar`} type='checkbox' name='remove_avatar' />
-                </SettingRow>
-              )}
-              <SettingRow label={t('blueskyProfileSettings.banner')}>
-                <ImageField
-                  id={`${ID_PREFIX}-banner`}
-                  name='banner'
-                  label={t('blueskyProfileSettings.banner')}
-                  accept={IMAGE_ACCEPT}
-                  shape='banner'
-                  currentUrl={profile.banner ?? undefined}
-                  currentAlt={t('blueskyProfileSettings.currentBannerAlt')}
-                />
-              </SettingRow>
-              {profile.banner !== null && (
-                <SettingRow label={t('blueskyProfileSettings.removeBanner')} htmlFor={`${ID_PREFIX}-remove-banner`}>
-                  <input id={`${ID_PREFIX}-remove-banner`} type='checkbox' name='remove_banner' />
-                </SettingRow>
-              )}
             </div>
             {errorText !== undefined && <Notice tone='error'>{errorText}</Notice>}
             {isConflict && (
@@ -173,7 +155,7 @@ export const BlueskyProfileSettingsForm = (
                 {t('blueskyProfileSettings.reloadAfterConflict')}
               </button>
             )}
-            {savedMessage !== undefined && <Notice tone='success'>{savedMessage}</Notice>}
+            {savedMessage !== undefined && <Notice tone='success' class='pt-2' takeFocus>{savedMessage}</Notice>}
             {isChanged && (
               <div class={sectionActionClass}>
                 <button
@@ -198,6 +180,15 @@ type EditorProps = Readonly<{
   revision: number;
 }>;
 
+// Bluesky は 1MB までの JPEG か PNG しか受け付けないので、選んだ時点で縮めて確かめる
+const prepareBlueskyImage = (label: string) => async (file: File): Promise<PreparedImage> => {
+  const resized = await downscaleImageForUpload(file);
+  const problem = blueskyProfileImageProblem(resized, label);
+  return problem === undefined ? { file: resized } : { problem };
+};
+const prepareBlueskyAvatar = prepareBlueskyImage('アバター');
+const prepareBlueskyBanner = prepareBlueskyImage('バナー');
+
 const BlueskyProfileSettingsEditor = ({ revision }: EditorProps) => {
   const t = readTranslator(document);
   const [edit, setEdit] = useState<BlueskyProfileEditState<OwnBlueskyProfile> | undefined>(undefined);
@@ -207,21 +198,32 @@ const BlueskyProfileSettingsEditor = ({ revision }: EditorProps) => {
   const [isConflict, setIsConflict] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | undefined>(undefined);
   const [formKey, setFormKey] = useState(0);
-  const [hasImageChange, setHasImageChange] = useState(false);
+  const avatar = useImageSlot(prepareBlueskyAvatar);
+  const banner = useImageSlot(prepareBlueskyBanner);
 
   const profile = edit?.profile;
   const displayName = edit?.form.displayName ?? '';
   const description = edit?.form.description ?? '';
+  const isChanged = profile !== undefined
+    && isBlueskyProfileChanged(
+      profile,
+      { displayName, description },
+      isImageSlotChanged(avatar.slot) || isImageSlotChanged(banner.slot),
+    );
+  useUnsavedWarning(isChanged);
 
-  const setFormValue = (patch: Partial<BlueskyProfileEditState<OwnBlueskyProfile>['form']>) =>
+  const setFormValue = (patch: Partial<BlueskyProfileEditState<OwnBlueskyProfile>['form']>) => {
+    setSavedMessage(undefined);
     setEdit((prev) => prev === undefined ? prev : { ...prev, form: { ...prev.form, ...patch } });
+  };
 
   const load = useCallback(async () => {
     setEdit(editStateOfLoaded(await fetchOwnBlueskyProfile()));
     setLoadFailed(false);
     setIsConflict(false);
     setErrorText(undefined);
-    setHasImageChange(false);
+    avatar.reset();
+    banner.reset();
     setFormKey((key) => key + 1);
   }, []);
 
@@ -238,50 +240,38 @@ const BlueskyProfileSettingsEditor = ({ revision }: EditorProps) => {
     reload();
   }, [reload, revision]);
 
-  const prepareImage = async (
-    value: FormDataEntryValue | null,
-    label: string,
-  ): Promise<Readonly<{ file: File | undefined; problem: string | undefined }>> => {
-    const selected = selectedImageFile(value);
-    if (selected === undefined) return { file: undefined, problem: undefined };
-    const file = await downscaleImageForUpload(selected);
-    return { file, problem: blueskyProfileImageProblem(file, label) };
-  };
-
   const handleSubmit = async (e: Event) => {
     e.preventDefault();
     if (isSubmitting || profile === undefined) return;
-    const form = new FormData(e.currentTarget as HTMLFormElement);
     setSavedMessage(undefined);
     setErrorText(undefined);
     setIsConflict(false);
     setIsSubmitting(true);
+    avatar.upload();
+    banner.upload();
     try {
-      const avatar = await prepareImage(form.get('avatar'), t('blueskyProfileSettings.avatarName'));
-      const banner = await prepareImage(form.get('banner'), t('blueskyProfileSettings.bannerName'));
-      const problem = avatar.problem ?? banner.problem;
-      if (problem !== undefined) {
-        setErrorText(problem);
-        return;
-      }
       const saved = await updateOwnBlueskyProfile(buildBlueskyProfileFormData({
         displayName,
         description,
-        avatar: avatar.file,
-        banner: banner.file,
-        removeAvatar: form.get('remove_avatar') !== null,
-        removeBanner: form.get('remove_banner') !== null,
+        avatar: selectedFileOf(avatar.slot),
+        banner: selectedFileOf(banner.slot),
+        removeAvatar: avatar.slot.kind === 'removal',
+        removeBanner: banner.slot.kind === 'removal',
         swapCid: profile.cid,
       }));
-      setHasImageChange(false);
-      setFormKey((key) => key + 1);
-      setSavedMessage(t('blueskyProfileSettings.saved'));
       const refetched = await fetchOwnBlueskyProfile().catch((error) => {
         console.error('Failed to reload the Bluesky profile:', error);
         return undefined;
       });
       setEdit((prev) => prev === undefined ? prev : editStateAfterSave(prev, saved, refetched));
+      avatar.reset();
+      banner.reset();
+      setFormKey((key) => key + 1);
+      setSavedMessage(t('blueskyProfileSettings.saved'));
+      notifySettingsChanged();
     } catch (error) {
+      avatar.fail('');
+      banner.fail('');
       setErrorText(ownBlueskyProfileSaveFailureMessage(error));
       setIsConflict(isBlueskyProfileConflictError(error));
     } finally {
@@ -300,10 +290,9 @@ const BlueskyProfileSettingsEditor = ({ revision }: EditorProps) => {
       isConflict={isConflict}
       savedMessage={savedMessage}
       formKey={formKey}
-      isChanged={profile !== undefined
-        && (hasImageChange
-          || hasChanges([profile.displayName, profile.description], [displayName, description]))}
-      onFormChange={(form) => setHasImageChange(hasBlueskyImageChange(new FormData(form)))}
+      isChanged={isChanged}
+      avatar={avatar}
+      banner={banner}
       onReload={reload}
       onDisplayNameInput={(value) => setFormValue({ displayName: value })}
       onDescriptionInput={(value) => setFormValue({ description: value })}

@@ -338,6 +338,7 @@ const LocalPostPage = () => {
           onSubmit={() => void quote.send()}
           onContentChange={quote.setContent}
           onDestinationChange={quote.setDestination}
+          media={quote.media}
         />
       )}
 

@@ -1,6 +1,6 @@
 import type { Child } from 'hono/jsx';
 
-import { hintClass } from '../styles.ts';
+import { hintClass, labelClass } from '../styles.ts';
 
 type Props = Readonly<{
   label: string;
@@ -8,33 +8,58 @@ type Props = Readonly<{
   hint?: Child;
   /** 長文の入力欄は、項目名の下に全幅で置く */
   stacked?: boolean;
-  /** 入力欄や選択欄は、行の右側で幅をそろえる */
+  /** 1行の入力欄も、項目名の下に置く */
   wide?: boolean;
+  /** スイッチの行。行全体を押せるようにする */
+  inline?: boolean;
+  status?: Child;
   children?: Child;
 }>;
 
-export const SettingRow = ({ label, htmlFor, hint, stacked = false, wide = false, children }: Props) => {
-  const name = htmlFor === undefined
-    ? <p class='text-sm font-medium text-ink'>{label}</p>
-    : <label for={htmlFor} class='block text-sm font-medium text-ink'>{label}</label>;
-  return (
-    <div
-      class={stacked
-        ? 'space-y-2 py-3'
-        : 'flex min-h-[60px] flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3'}
-    >
-      <div class='min-w-0'>
-        {name}
-        {hint !== undefined && hint !== false && <p class={hintClass}>{hint}</p>}
+const ROW = 'flex w-full min-h-14 flex-wrap items-center gap-x-4 gap-y-1.5 py-[9px]';
+
+export const SettingRow = (
+  { label, htmlFor, hint, stacked = false, wide = false, inline = false, status, children }: Props,
+) => {
+  const hintText = hint !== undefined && hint !== false && <span class={`block ${hintClass}`}>{hint}</span>;
+  if (stacked || wide) {
+    return (
+      <div class='py-[9px]'>
+        {htmlFor === undefined
+          ? <p class={labelClass}>{label}</p>
+          : <label for={htmlFor} class={labelClass}>{label}</label>}
+        {children}
+        {hintText}
+        {status}
       </div>
-      {stacked
-        ? <div>{children}</div>
-        : <div class={`flex max-w-full items-center justify-end gap-2 ${wide ? 'w-full sm:w-80' : ''}`}>{children}
-        </div>}
+    );
+  }
+  if (inline) {
+    return (
+      <div>
+        <label for={htmlFor} class={`${ROW} cursor-pointer !flex-nowrap`}>
+          <span class='min-w-0 flex-1 break-words'>
+            {label}
+            {hintText}
+          </span>
+          {children}
+        </label>
+        {status}
+      </div>
+    );
+  }
+  return (
+    <div class={ROW}>
+      <div class='min-w-[10rem] flex-1 break-words'>
+        {htmlFor === undefined ? <p>{label}</p> : <label for={htmlFor} class='block'>{label}</label>}
+        {hintText}
+      </div>
+      <div class='min-w-0 max-w-full'>
+        <div class='flex items-center gap-2'>{children}</div>
+        {status}
+      </div>
     </div>
   );
 };
 
-export const rowListClass = 'divide-y divide-line';
-
-export const sectionActionClass = 'flex justify-end gap-3 pt-3';
+export const sectionActionClass = 'flex justify-end gap-2 py-3';

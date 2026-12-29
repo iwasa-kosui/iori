@@ -8,7 +8,7 @@ import {
   inputClass,
   labelClass,
   primaryButtonClass,
-  textButtonClass,
+  secondaryButtonClass,
 } from './styles.ts';
 
 export type ReportCategory = 'spam' | 'offensive' | 'other';
@@ -92,7 +92,9 @@ export const ReportModal = ({ targetLabel, isOpen, isSubmitting, error, onSubmit
         {error !== undefined && error !== '' && <p role='alert' class='mt-3 text-sm text-danger'>{error}</p>}
 
         <div class='mt-4 flex justify-end gap-3'>
-          <button type='button' onClick={onClose} class={textButtonClass} disabled={isSubmitting}>キャンセル</button>
+          <button type='button' onClick={onClose} class={secondaryButtonClass} disabled={isSubmitting}>
+            キャンセル
+          </button>
           <button type='button' onClick={handleSubmit} class={primaryButtonClass} disabled={!canSubmit}>
             通報する
           </button>

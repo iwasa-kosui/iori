@@ -36,13 +36,8 @@ import { ProfileHeader } from '../components/ProfileHeader.tsx';
 import type { ReportCategory } from '../components/ReportModal.tsx';
 import { ReportModal } from '../components/ReportModal.tsx';
 import { statusActionProps, type StatusActions } from '../components/statusActionProps.ts';
-import {
-  iconButtonClass,
-  postContentClass,
-  secondaryButtonClass,
-  segmentListClass,
-  segmentTabClass,
-} from '../components/styles.ts';
+import { iconButtonClass, postContentClass, secondaryButtonClass } from '../components/styles.ts';
+import { TabList } from '../components/Tabs.tsx';
 import { appendUniqueById } from '../hooks/appendUnique.ts';
 import { fediverseChatPath, fediverseErrorMessageOf } from '../hooks/fediverseConversation.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
@@ -89,18 +84,11 @@ type Props = Readonly<{
   onSelectTab?: (tab: RemoteUserTab) => void;
 }>;
 
-type TabButtonProps = Readonly<{ selected: boolean; onClick: () => void }>;
-
-const TabButton = ({ selected, onClick, children }: PropsWithChildren<TabButtonProps>) => (
-  <button
-    type='button'
-    aria-pressed={selected}
-    onClick={onClick}
-    class={segmentTabClass(selected)}
-  >
-    {children}
-  </button>
-);
+const REMOTE_USER_TABS: ReadonlyArray<Readonly<{ id: RemoteUserTab; label: string }>> = [
+  { id: 'posts', label: '投稿' },
+  { id: 'following', label: 'フォロー' },
+  { id: 'followers', label: 'フォロワー' },
+];
 
 const FOLLOW_LIST_HEADINGS: Readonly<Record<RemoteFollowListKind, string>> = {
   following: 'フォロー',
@@ -375,11 +363,13 @@ export const RemoteUserPage = ({
       </ProfileHeader>
 
       {isLoggedIn && onSelectTab !== undefined && (
-        <div class={`${segmentListClass} mt-3`}>
-          <TabButton selected={tab === 'posts'} onClick={() => onSelectTab('posts')}>投稿</TabButton>
-          <TabButton selected={tab === 'following'} onClick={() => onSelectTab('following')}>フォロー</TabButton>
-          <TabButton selected={tab === 'followers'} onClick={() => onSelectTab('followers')}>フォロワー</TabButton>
-        </div>
+        <TabList
+          idPrefix='remote-user'
+          label='表示する内容'
+          tabs={REMOTE_USER_TABS}
+          selected={tab}
+          onSelect={onSelectTab}
+        />
       )}
 
       {isRemoteFollowListTab(tab)

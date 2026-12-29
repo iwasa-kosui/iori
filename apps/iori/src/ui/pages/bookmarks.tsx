@@ -11,7 +11,8 @@ import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { statusActionProps } from '../components/statusActionProps.ts';
-import { pageTitleClass, segmentListClass, segmentTabClass } from '../components/styles.ts';
+import { pageTitleClass } from '../components/styles.ts';
+import { TabList } from '../components/Tabs.tsx';
 import { appendUniqueById } from '../hooks/appendUnique.ts';
 import { canStartPageLoadMore } from '../hooks/loadMoreGuard.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
@@ -163,20 +164,13 @@ const BookmarksPage = () => {
     <section class='mb-8'>
       <h1 class={pageTitleClass}>ブックマーク</h1>
       {blueskyEnabled === true && (
-        <div role='tablist' class={`${segmentListClass} mb-3 self-start`}>
-          {BOOKMARKS_SOURCE_TABS.map((tab) => (
-            <button
-              key={tab.source}
-              type='button'
-              role='tab'
-              aria-selected={tab.source === visible}
-              class={segmentTabClass(tab.source === visible)}
-              onClick={() => handleSelectSource(tab.source)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <TabList
+          idPrefix='bookmarks'
+          label='ブックマークの取得元'
+          tabs={BOOKMARKS_SOURCE_TABS.map((tab) => ({ id: tab.source, label: tab.label }))}
+          selected={source}
+          onSelect={handleSelectSource}
+        />
       )}
       {visible === 'fediverse' && <FediverseBookmarks />}
       {visible === 'bluesky' && <BlueskyBookmarksList />}

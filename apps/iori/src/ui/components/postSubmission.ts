@@ -42,11 +42,6 @@ type SubmitPostDeps = Readonly<{
 export const canSubmitPost = (content: string, isUploading: boolean, isPosting: boolean): boolean =>
   content.trim() !== '' && !isUploading && !isPosting;
 
-export const mediaSlotsLeft = (count: number, max: number): number => Math.max(0, max - count);
-
-export const mediaOverflowNotice = (selectedCount: number, slotsLeft: number, max: number): string | null =>
-  selectedCount > slotsLeft ? `画像は${max}枚までです。${selectedCount - slotsLeft}枚は追加しませんでした` : null;
-
 export const saveMediaDescriptions = async (
   uploaded: readonly UploadedMedia[],
   deps: Readonly<{
@@ -120,8 +115,10 @@ export const replyParams = (
   content: string,
   destination: PostDestination,
   visibility?: PostVisibility,
+  mediaIds: readonly string[] = [],
 ): CreateStatusParams => ({
   status: content,
+  ...(mediaIds.length === 0 ? {} : { media_ids: [...mediaIds] }),
   in_reply_to_id: postId,
   content_type: 'text/markdown',
   iori_destination: destination,
@@ -142,8 +139,10 @@ export const quoteParams = (
   postId: string,
   content: string,
   destination: PostDestination,
+  mediaIds: readonly string[] = [],
 ): CreateStatusParams => ({
   status: content,
+  ...(mediaIds.length === 0 ? {} : { media_ids: [...mediaIds] }),
   quoted_status_id: postId,
   content_type: 'text/markdown',
   iori_destination: destination,

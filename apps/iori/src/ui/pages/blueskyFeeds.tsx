@@ -23,15 +23,8 @@ import { BlueskyPostList } from '../components/BlueskyPostList.tsx';
 import { BlueskyStatusNotice } from '../components/BlueskyStatusNotice.tsx';
 import { Notice } from '../components/Notice.tsx';
 import { PagedList } from '../components/PagedList.tsx';
-import {
-  inputClass,
-  pageTitleClass,
-  secondaryButtonClass,
-  segmentListClass,
-  segmentTabClass,
-  tabClass,
-  tabListClass,
-} from '../components/styles.ts';
+import { inputClass, pageTitleClass, secondaryButtonClass } from '../components/styles.ts';
+import { TabList } from '../components/Tabs.tsx';
 import { isStaleGeneration, startGeneration } from '../hooks/generation.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import {
@@ -73,54 +66,35 @@ const FeedBadge = ({ children }: Readonly<{ children: string }>) => (
   <span class='whitespace-nowrap text-xs font-normal text-muted'>{children}</span>
 );
 
-export const FeedButton = (
-  { feed, selected, unsaved = false, onSelect }: Readonly<{
-    feed: BlueskySavedFeedView;
-    selected: boolean;
-    unsaved?: boolean;
-    onSelect: (feed: BlueskySavedFeedView) => void;
-  }>,
-) => {
+const FeedTabLabel = ({ feed, unsaved }: Readonly<{ feed: BlueskySavedFeedView; unsaved: boolean }>) => {
   const label = blueskyFeedLabel(feed);
   return (
-    <button
-      type='button'
-      aria-current={selected ? 'true' : undefined}
-      title={feed.description}
-      class={`flex flex-shrink-0 items-center gap-2 ${tabClass(selected)}`}
-      onClick={() => onSelect(feed)}
-    >
+    <span class='flex items-center gap-2' title={feed.description}>
       {feed.avatar !== undefined
-        ? <img src={feed.avatar} alt='' class='w-6 h-6 rounded-full object-cover' />
+        ? <img src={feed.avatar} alt='' class='h-6 w-6 rounded-full object-cover' />
         : (
-          <span class='w-6 h-6 rounded-full bg-surface text-ink flex items-center justify-center text-xs font-bold'>
+          <span class='flex h-6 w-6 items-center justify-center rounded-full bg-line text-xs font-bold text-ink'>
             {label.charAt(0).toUpperCase()}
           </span>
         )}
       <span class='whitespace-nowrap'>{label}</span>
       {feed.kind === 'list' && <FeedBadge>リスト</FeedBadge>}
       {unsaved && <FeedBadge>未保存</FeedBadge>}
-    </button>
+    </span>
   );
 };
 
 export const FeedViewSwitch = (
   { view, onSelect }: Readonly<{ view: BlueskyFeedView; onSelect: (view: BlueskyFeedView) => void }>,
 ) => (
-  <div role='tablist' class={`${segmentListClass} mb-2`}>
-    {VIEW_TABS.map((tab) => (
-      <button
-        key={tab.view}
-        type='button'
-        role='tab'
-        aria-selected={tab.view === view}
-        class={segmentTabClass(tab.view === view)}
-        onClick={() => onSelect(tab.view)}
-      >
-        {tab.label}
-      </button>
-    ))}
-  </div>
+  <TabList
+    idPrefix='feed-view'
+    label='リストの表示'
+    tabs={VIEW_TABS.map((tab) => ({ id: tab.view, label: tab.label }))}
+    selected={view}
+    onSelect={onSelect}
+    class='mb-2'
+  />
 );
 
 export const FeedUrlFormView = (
@@ -328,17 +302,21 @@ const FeedsContent = () => {
   return (
     <>
       {urlForm}
-      <div class={tabListClass}>
-        {shownFeeds.map((feed) => (
-          <FeedButton
-            key={feed.uri}
-            feed={feed}
-            selected={feed.uri === selectedUri}
-            unsaved={feed.uri === loadedUnsavedUri && !savedFeeds.some(({ uri }) => uri === feed.uri)}
-            onSelect={(next) => openUri(next.uri)}
-          />
-        ))}
-      </div>
+      <TabList
+        idPrefix='feeds'
+        label='フィード'
+        tabs={shownFeeds.map((feed) => ({
+          id: feed.uri,
+          label: (
+            <FeedTabLabel
+              feed={feed}
+              unsaved={feed.uri === loadedUnsavedUri && !savedFeeds.some(({ uri }) => uri === feed.uri)}
+            />
+          ),
+        }))}
+        selected={selectedUri ?? ''}
+        onSelect={openUri}
+      />
       {selected === undefined
         ? unsavedError?.uri === unsavedUri
           ? (

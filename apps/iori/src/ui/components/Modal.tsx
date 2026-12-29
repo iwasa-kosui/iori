@@ -23,7 +23,7 @@ export const Modal = ({
     {/* Backdrop - clicking closes the modal */}
     <a
       href='#'
-      class='w-full h-full bg-black/50 fixed inset-0 z-50 cursor-default'
+      class='w-full h-full bg-[#2b1d15]/40 fixed inset-0 z-50 cursor-default'
       aria-label='閉じる'
     />
     {/* Modal content - positioned on top of backdrop */}
@@ -34,13 +34,18 @@ export const Modal = ({
     >
       <div
         class={fullScreen
-          ? `pointer-events-auto relative flex h-full w-full flex-col overflow-y-auto bg-canvas p-3 md:h-auto md:max-h-[90vh] md:max-w-2xl md:rounded-panel md:border md:border-line md:p-5 md:shadow-overlay ${
+          ? `pointer-events-auto relative flex h-full w-full flex-col overflow-y-auto bg-paper p-3 [--in:var(--field)] [--soft:var(--field)] md:h-auto md:max-h-[90vh] md:max-w-2xl md:rounded-dialog md:p-5 ${
             contentClass ?? ''
           }`
-          : `pointer-events-auto relative max-h-full overflow-y-auto rounded-panel border border-line bg-canvas p-5 shadow-overlay ${
+          : `pointer-events-auto relative max-h-full overflow-y-auto rounded-dialog bg-paper p-5 [--in:var(--field)] [--soft:var(--field)] ${
             contentClass ?? 'w-full max-w-md'
           }`}
       >
+        {fullScreen && !showCloseButton && (
+          <a href='#' class={`${textButtonClass} flex-shrink-0 self-end px-2`}>
+            閉じる
+          </a>
+        )}
         {children}
         {(showCloseButton || actions) && (
           <div class='flex mt-3 gap-2 justify-end'>

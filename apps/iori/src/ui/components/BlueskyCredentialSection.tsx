@@ -26,7 +26,7 @@ import { isUnauthorizedError } from '../api/mastodonClient.ts';
 import { clearAllCache } from '../api/responseCache.ts';
 import { clearHomeSnapshot } from '../hooks/homeSnapshot.ts';
 import { Notice } from './Notice.tsx';
-import { rowListClass, sectionActionClass, SettingRow } from './settings/SettingRow.tsx';
+import { sectionActionClass, SettingRow } from './settings/SettingRow.tsx';
 import { dangerButtonClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from './styles.ts';
 
 type CredentialState =
@@ -110,7 +110,7 @@ export const CredentialFormView = (
   }: CredentialFormViewProps,
 ) => (
   <form onSubmit={onSubmit}>
-    <div class={rowListClass}>
+    <div>
       <SettingRow label='ハンドルまたは DID' htmlFor='bluesky-identifier' wide>
         <input
           id='bluesky-identifier'

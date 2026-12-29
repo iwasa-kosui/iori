@@ -76,8 +76,12 @@ export const editStateAfterSave = <P extends EditableBlueskyProfile>(
   form: current.form,
 });
 
-export const hasBlueskyImageChange = (form: FormData): boolean =>
-  selectedImageFile(form.get('avatar')) !== undefined
-  || selectedImageFile(form.get('banner')) !== undefined
-  || form.get('remove_avatar') !== null
-  || form.get('remove_banner') !== null;
+/** 未設定の項目は API が null で返し、入力欄は空文字になる */
+export const isBlueskyProfileChanged = (
+  saved: Readonly<{ displayName: string | null; description: string | null }>,
+  form: Readonly<{ displayName: string; description: string }>,
+  hasImageChange: boolean,
+): boolean =>
+  hasImageChange
+  || (saved.displayName ?? '') !== form.displayName
+  || (saved.description ?? '').replaceAll('\r\n', '\n') !== form.description.replaceAll('\r\n', '\n');

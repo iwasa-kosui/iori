@@ -30,6 +30,7 @@ export default defineConfig({
         blueskyFeeds: './src/ui/pages/blueskyFeeds.tsx',
         navPrefetch: './src/ui/pages/navPrefetch.ts',
         notificationBadge: './src/ui/pages/notificationBadge.ts',
+        glassBend: './src/ui/pages/glassBend.ts',
       },
       output: {
         entryFileNames: 'static/[name].js',

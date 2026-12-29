@@ -9,6 +9,7 @@ import {
   editStateAfterSave,
   editStateOfLoaded,
   graphemeCounterLabel,
+  isBlueskyProfileChanged,
   isWithinGraphemeLimit,
   selectedImageFile,
 } from './blueskyProfileEdit.ts';
@@ -175,5 +176,21 @@ describe('editStateAfterSave', () => {
       profile: { ...profile, cid: 'bafynew' },
       form: { displayName: '送った名前', description: '送った紹介' },
     });
+  });
+});
+
+describe('isBlueskyProfileChanged', () => {
+  it('未設定の表示名と自己紹介は、空の入力欄と同じとみなす', () => {
+    expect(
+      isBlueskyProfileChanged({ displayName: null, description: null }, { displayName: '', description: '' }, false),
+    )
+      .toBe(false);
+  });
+
+  it('文章か画像を変えたら、変更にする', () => {
+    const saved = { displayName: 'a', description: null };
+
+    expect(isBlueskyProfileChanged(saved, { displayName: 'b', description: '' }, false)).toBe(true);
+    expect(isBlueskyProfileChanged(saved, { displayName: 'a', description: '' }, true)).toBe(true);
   });
 });

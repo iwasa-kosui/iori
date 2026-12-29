@@ -37,7 +37,7 @@ export const SettingsNav = () => {
   return (
     <nav
       aria-label='設定の項目'
-      class='sticky top-0 z-30 -mx-4 flex gap-1 overflow-x-auto border-b border-line bg-canvas px-4 py-2 md:top-4 md:mx-0 md:flex-col md:gap-0.5 md:self-start md:overflow-visible md:border-0 md:p-0 md:pt-6'
+      class='sticky top-0 z-30 mb-3 flex gap-1 overflow-x-auto bg-bg py-2 md:top-4 md:mb-0 md:flex-col md:gap-0.5 md:self-start md:overflow-visible md:bg-transparent md:p-0'
     >
       {items.map((item) =>
         item.kind === 'group'
@@ -51,8 +51,8 @@ export const SettingsNav = () => {
               key={item.id}
               href={`#${item.id}`}
               aria-current={item.id === currentId ? 'location' : undefined}
-              class={`flex h-8 flex-shrink-0 items-center whitespace-nowrap rounded-nav px-2.5 text-sm font-medium touch:h-11 ${
-                item.id === currentId ? 'bg-surface text-ink' : 'text-muted hover:bg-surface hover:text-ink'
+              class={`flex h-10 flex-shrink-0 items-center whitespace-nowrap rounded-xl px-3 text-[14px] font-semibold touch:h-11 focus-visible:outline-offset-[-2px] ${
+                item.id === currentId ? 'bg-paper text-ink shadow-card' : 'text-muted hover:bg-paper/70 hover:text-ink'
               }`}
             >
               {item.title}
