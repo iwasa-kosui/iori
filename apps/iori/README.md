@@ -54,6 +54,7 @@ The `deploy` command accepts the following options.
 - `--workers-dev`: cancels the custom domain and deploys to `workers.dev`. It is available only before the first deployment succeeds.
 - `--ai-bot`: enable the AI bot, which is disabled by default
 - `--no-ai-bot`: disable the AI bot
+- `--time-zone <IANA name>`: set the default time zone. If omitted on the first run, iori uses that of your machine.
 - `--yes`: skip the confirmation
 
 ### Reruns and Updates

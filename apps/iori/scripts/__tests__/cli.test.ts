@@ -31,10 +31,20 @@ describe('parseCommand', () => {
   });
 
   it('deploy はオプションを引き継ぎ、--verbose は分けて扱う', () => {
-    const argv = ['deploy', '--name', 'my', '--domain=a.example.com', '--verbose', '--ai-bot', '--yes'];
+    const argv = [
+      'deploy',
+      '--name',
+      'my',
+      '--domain=a.example.com',
+      '--verbose',
+      '--ai-bot',
+      '--time-zone',
+      'Asia/Tokyo',
+      '--yes',
+    ];
 
     expect(parseCommand(argv)).toMatchObject({
-      args: ['--name', 'my', '--domain=a.example.com', '--ai-bot', '--yes'],
+      args: ['--name', 'my', '--domain=a.example.com', '--ai-bot', '--time-zone', 'Asia/Tokyo', '--yes'],
       verbose: true,
     });
   });
@@ -309,7 +319,11 @@ describe('main', () => {
 
       expect(readFileSync(join(source(), file), 'utf8')).toBe(content);
       expect(errors.join('\n')).toContain(source());
+      expect(errors.join('\n')).toContain('ローカルのデータも消えます');
       expect(delegated()).toEqual([]);
+
+      await runCli(['update'], { run, env: { LANG: 'en_US.UTF-8', IORI_HOME: home() } });
+      expect(errors.join('\n')).toContain('removes the local data');
     });
 
     it.each([

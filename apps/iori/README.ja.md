@@ -52,6 +52,7 @@ npx github:iwasa-kosui/iori invite
 - `--workers-dev`: 独自ドメインの指定を取り消し、`workers.dev` に配備します。最初の配備が成功する前に限り指定できます。
 - `--ai-bot`: AI bot を有効化。既定は無効
 - `--no-ai-bot`: AI bot を無効化
+- `--time-zone <IANA 名>`: 既定のタイムゾーンを指定。初回に省略した場合は実行した端末の設定
 - `--yes`: 確認を省略
 
 ### 再実行と更新

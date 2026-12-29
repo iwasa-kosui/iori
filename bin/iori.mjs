@@ -28,6 +28,7 @@ const DEPLOY_OPTIONS = {
   name: { type: 'string' },
   domain: { type: 'string' },
   'workers-dev': { type: 'boolean' },
+  'time-zone': { type: 'string' },
   'ai-bot': { type: 'boolean' },
   'no-ai-bot': { type: 'boolean' },
   yes: { type: 'boolean' },
@@ -46,6 +47,7 @@ deploy のオプション
   --name <名前>     Worker の名前 (既定は iori)
   --domain <ホスト> workers.dev の代わりに独自ドメインで公開します
   --workers-dev     独自ドメインの指定を取り消します (初回のデプロイが成功する前だけ)
+  --time-zone <名前> 既定のタイムゾーンを IANA の名前で指定します
   --ai-bot          AI bot を有効にします
   --no-ai-bot       AI bot を無効にします
   --yes             確認を省略します
@@ -70,7 +72,7 @@ deploy のオプション
   fetchFailed: '最新のソースを取得できませんでした。表示されたエラーを解消してから、再実行してください。',
   keepingSource: '既存のソースで続けます。',
   modified: (directory) =>
-    `${directory} のソースが変更されているので、上書きしません。git -C "${directory}" status で変更を確認してください。変更が不要なら、このディレクトリを削除してから再実行してください。`,
+    `${directory} のソースが変更されているので、上書きしません。git -C "${directory}" status で変更を確認してください。変更が不要なら、このディレクトリを削除してから再実行してください。削除すると ${COMMAND} dev で作ったローカルのデータも消えます。`,
   pullYourself:
     'この作業ツリーは自動で更新しません。git pull を実行してから、node bin/iori.mjs deploy を実行してください。',
   portInUse: `ポート ${DEV_PORT} は使用中です。使用しているプロセスを終了してから、再実行してください。`,
@@ -98,6 +100,7 @@ Options for deploy
   --name <name>     Worker name (default: iori)
   --domain <host>   Publish on a custom domain instead of workers.dev
   --workers-dev     Drop the custom domain (only before the first successful deployment)
+  --time-zone <name> Set the default time zone (IANA name)
   --ai-bot          Enable the AI bot
   --no-ai-bot       Disable the AI bot
   --yes             Skip the confirmation
@@ -122,7 +125,7 @@ The source and settings are stored in ~/.iori. Set IORI_HOME to change it.`,
   fetchFailed: 'Could not fetch the latest source. Fix the error shown above, then run this again.',
   keepingSource: 'Continuing with the existing source.',
   modified: (directory) =>
-    `The source in ${directory} has been changed, so nothing was overwritten. Check the changes with git -C "${directory}" status. If you do not need them, delete the directory and run this again.`,
+    `The source in ${directory} has been changed, so nothing was overwritten. Check the changes with git -C "${directory}" status. If you do not need them, delete the directory and run this again. Deleting it also removes the local data created by ${COMMAND} dev.`,
   pullYourself: 'This working tree is not updated automatically. Run git pull, then node bin/iori.mjs deploy.',
   portInUse: `Port ${DEV_PORT} is in use. Stop the process that uses it and run this again.`,
   installing: 'Installing dependencies',

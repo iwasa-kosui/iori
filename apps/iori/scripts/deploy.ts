@@ -83,7 +83,7 @@ const CONSUMER_SETTINGS = { max_batch_size: 1, max_batch_timeout: 1, max_retries
 
 const isBlank = (value: string | undefined): boolean => value === undefined || value.trim().length === 0;
 
-const isTimeZone = (value: string | undefined): boolean => {
+export const isTimeZone = (value: string | undefined): boolean => {
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: value });
     return true;

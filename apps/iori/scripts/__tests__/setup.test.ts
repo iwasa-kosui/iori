@@ -360,10 +360,8 @@ describe('setup', () => {
     expect(() => statSync(settingsPath())).toThrow();
   });
 
-  it.each([
-    ['端末でない', { terminal: false }],
-    ['CI の環境変数がある', { env: { CI: 'true' } }],
-  ])('%sときは、独自ドメインを初めて割り当てる前に、何も作らず停止する', async (_case, condition) => {
+  it('端末でないときは、独自ドメインを初めて割り当てる前に、何も作らず停止する', async () => {
+    const condition = { terminal: false, env: { GITHUB_ACTIONS: 'true' } };
     await expect(runSetup(['--domain', 'social.example.com', '--yes'], condition)).rejects.toThrow('DNS レコード');
     expect(calls).toEqual([]);
 
@@ -371,6 +369,52 @@ describe('setup', () => {
     calls = [];
     await expect(runSetup([], condition)).rejects.toThrow('DNS レコード');
     expect(calls).toEqual([]);
+  });
+
+  const deployEnvironments = () => calls.filter(({ args }) => args[0] === 'deploy').map(({ options }) => options?.env);
+
+  it.each<Record<string, string>>([{ CI: 'true' }, { GITHUB_ACTIONS: 'true' }, { TEAMCITY_VERSION: '1' }])(
+    '%o があっても、独自ドメインを初めて割り当てる deploy は wrangler の CI 判定を止める',
+    async (env) => {
+      await runSetup(['--domain', 'social.example.com'], { env });
+      await runSetup([], { env });
+
+      expect(deployEnvironments()).toEqual([{ CI: 'false' }, undefined]);
+    },
+  );
+
+  it('確認画面に既定のタイムゾーンを表示し、--time-zone の指定を保存して使い続ける', async () => {
+    const timeZone = () => renderedConfig().vars.DEFAULT_TIME_ZONE;
+
+    await runSetup(['--time-zone', 'America/New_York']);
+    expect(output.join('\n')).toContain('既定のタイムゾーン: America/New_York (変更は --time-zone');
+    await runSetup();
+    expect(timeZone()).toBe('America/New_York');
+
+    await runSetup(['--time-zone', 'Europe/Paris']);
+    await runSetup();
+    expect(timeZone()).toBe('Europe/Paris');
+    expect(savedSettings().timeZone).toBe('Europe/Paris');
+  });
+
+  it('--time-zone が無ければ、実行した端末のタイムゾーンを表示する', async () => {
+    await runSetup();
+
+    expect(output.join('\n')).toContain(`既定のタイムゾーン: ${new Intl.DateTimeFormat().resolvedOptions().timeZone}`);
+  });
+
+  it('初回の配備が成功する前に --name を変えると、やり直す手順を示し、成功後は示さない', async () => {
+    const messageFor = () => runSetup(['--name', 'other']).then(() => '', (error: Error) => error.message);
+    await failFirstDeploy([]);
+
+    const before = await messageFor();
+    expect(before).toContain(`${settingsPath()} を削除`);
+    expect(before).toContain('ダッシュボード');
+
+    await runSetup();
+    const after = await messageFor();
+    expect(after).toContain('前回の名前は "iori"');
+    expect(after).not.toContain(settingsPath());
   });
 
   it('端末でなくても、workers.dev への配備と、割り当て済みの独自ドメインの更新はできる', async () => {
@@ -520,7 +564,10 @@ describe('setup', () => {
     expect(deployed()).toBe(true);
   });
 
-  it.each([['--unknown'], ['--name', 'Bad_Name'], ['--domain', 'https://example.com'], ['--ai-bot', '--no-ai-bot']])(
+  it.each([['--unknown'], ['--name', 'Bad_Name'], ['--domain', 'https://example.com'], ['--ai-bot', '--no-ai-bot'], [
+    '--time-zone',
+    'Mars/Olympus',
+  ]])(
     '不正な指定 %s は、Cloudflare に触らずに拒否する',
     async (...argv) => {
       await expect(runSetup(argv)).rejects.toThrow();

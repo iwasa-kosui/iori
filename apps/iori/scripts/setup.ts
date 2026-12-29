@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs, stripVTControlCharacters } from 'node:util';
 
 import type { RunWrangler, WranglerOptions, WranglerResult } from './deploy.ts';
-import { checkR2Bucket, deploy, isHttpsUrl, isQueueInfoFor, runWrangler, templatePath } from './deploy.ts';
+import { checkR2Bucket, deploy, isHttpsUrl, isQueueInfoFor, isTimeZone, runWrangler, templatePath } from './deploy.ts';
 import { stripJsonc } from './worker-config-file.ts';
 
 type SetupFetch = (
@@ -59,18 +59,6 @@ const SUBDOMAIN_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const R2_NOT_ENABLED = 10042;
 const SUBDOMAIN_NOT_REGISTERED = 10007;
 const WORKER_NOT_FOUND = /code: 100(07|90)\b/;
-// wrangler が使う ci-info と同じ変数。1つでもあると wrangler は確認に自動で「はい」と答える。
-const CI_VARIABLES = [
-  'CI',
-  'CONTINUOUS_INTEGRATION',
-  'BUILD_ID',
-  'BUILD_NUMBER',
-  'CI_APP_ID',
-  'CI_BUILD_ID',
-  'CI_BUILD_NUMBER',
-  'CI_NAME',
-  'RUN_ID',
-];
 const MAX_ANSWERS = 3;
 const READY_ATTEMPTS = 24;
 const READY_INTERVAL_MS = 5_000;
@@ -105,10 +93,14 @@ const ja = {
   accountChanged: (saved: string) =>
     `前回のアカウント (${saved}) と異なるため停止します。同じアカウントでログインし直すか、CLOUDFLARE_ACCOUNT_ID を合わせてください。`,
   nameChanged: (saved: string) => `前回の名前は "${saved}" です。--name を外すか、同じ名前を指定してください。`,
+  nameChangedBeforeDeploy: (saved: string, path: string) =>
+    `前回の名前は "${saved}" です。名前を変えてやり直すには ${path} を削除してから再実行してください。"${saved}" の名前で作成済みのリソースが不要なら、ダッシュボードで削除してください。`,
+  badTimeZone: (value: string) =>
+    `"${value}" はタイムゾーンとして使えません。Asia/Tokyo のような IANA の名前を指定してください。`,
   originChanged: (saved: string) =>
     `公開 URL は ${saved} から変更できません。変更するとフォロー関係とパスキーが壊れます。--domain と --workers-dev を外して再実行してください。`,
   domainNeedsTerminal:
-    '独自ドメインを初めて割り当てるので停止します。端末でない場合と CI の環境変数がある場合、wrangler は既存の DNS レコードや別の Worker のドメインを確認せずに上書きします。出力のパイプやリダイレクトを外し、CI の環境変数を unset して、端末で直接実行してください。',
+    '独自ドメインを初めて割り当てるので停止します。端末でない場合、wrangler は既存の DNS レコードや別の Worker のドメインを確認せずに上書きします。出力のパイプやリダイレクトを外し、端末で直接実行してください。',
   previousDomain: (host: string, name: string) =>
     `前のドメイン ${host} が割り当て済みなら、ダッシュボードの Workers & Pages → ${name} → 設定のドメインから削除してください。`,
   badFeedUrl: 'IORI_INTEREST_FEED_URL には https の URL を指定してください。',
@@ -118,7 +110,7 @@ const ja = {
   notInteractive:
     '対話できない端末なので、質問できません。--yes と必要なオプション (--name、--domain) を指定してください。',
   askName: `Worker の名前 [${DEFAULT_NAME}]: `,
-  notice: (account: string, name: string) => {
+  notice: (account: string, name: string, timeZone: string) => {
     const r = resourceNames(name);
     return [
       '',
@@ -132,6 +124,8 @@ const ja = {
       `  KV: ${r.kv}`,
       `  R2: ${r.uploads}, ${r.archive}`,
       `  Queue: ${r.queue}, ${r.deadLetterQueue}`,
+      '',
+      `既定のタイムゾーン: ${timeZone} (変更は --time-zone <IANA 名>)`,
       '',
     ].join('\n');
   },
@@ -192,10 +186,13 @@ const en: Messages = {
   accountChanged: (saved) =>
     `Stopped because the account differs from the previous run (${saved}). Log in to that account, or set CLOUDFLARE_ACCOUNT_ID to it.`,
   nameChanged: (saved) => `The previous run used the name "${saved}". Remove --name or give the same name.`,
+  nameChangedBeforeDeploy: (saved, path) =>
+    `The previous run used the name "${saved}". To start over with another name, delete ${path} and run again. If you do not need the resources already created under "${saved}", delete them in the dashboard.`,
+  badTimeZone: (value) => `"${value}" cannot be used as a time zone. Give an IANA name such as Asia/Tokyo.`,
   originChanged: (saved) =>
     `The public URL cannot be changed from ${saved}: follows and passkeys would break. Run again without --domain and --workers-dev.`,
   domainNeedsTerminal:
-    'Stopped because this run attaches a custom domain for the first time. Without a terminal, or with a CI environment variable set, wrangler overwrites existing DNS records and domains of other Workers without asking. Remove pipes and redirects, unset the CI variable and run it directly in a terminal.',
+    'Stopped because this run attaches a custom domain for the first time. Without a terminal, wrangler overwrites existing DNS records and domains of other Workers without asking. Remove pipes and redirects and run it directly in a terminal.',
   previousDomain: (host, name) =>
     `If the previous domain ${host} is still attached, remove it in the dashboard under Workers & Pages → ${name} → Settings → Domains.`,
   badFeedUrl: 'IORI_INTEREST_FEED_URL must be an https URL.',
@@ -205,7 +202,7 @@ const en: Messages = {
   notInteractive:
     'Cannot ask questions on a non-interactive terminal. Pass --yes and the options you need (--name, --domain).',
   askName: `Worker name [${DEFAULT_NAME}]: `,
-  notice: (account, name) => {
+  notice: (account, name, timeZone) => {
     const r = resourceNames(name);
     return [
       '',
@@ -219,6 +216,8 @@ const en: Messages = {
       `  KV: ${r.kv}`,
       `  R2: ${r.uploads}, ${r.archive}`,
       `  Queue: ${r.queue}, ${r.deadLetterQueue}`,
+      '',
+      `Default time zone: ${timeZone} (change it with --time-zone <IANA name>)`,
       '',
     ].join('\n');
   },
@@ -269,6 +268,7 @@ const parseOptions = (argv: readonly string[], t: Messages) => {
         'workers-dev': { type: 'boolean', default: false },
         'ai-bot': { type: 'boolean', default: false },
         'no-ai-bot': { type: 'boolean', default: false },
+        'time-zone': { type: 'string' },
         yes: { type: 'boolean', default: false },
         'new-invite': { type: 'boolean', default: false },
       },
@@ -283,9 +283,12 @@ const parseOptions = (argv: readonly string[], t: Messages) => {
   }
   if (domain !== undefined && values['workers-dev']) throw new Error(t.badOption('--domain --workers-dev'));
   if (values['ai-bot'] && values['no-ai-bot']) throw new Error(t.badOption('--ai-bot --no-ai-bot'));
+  const timeZone = values['time-zone'];
+  if (timeZone !== undefined && !isTimeZone(timeZone)) throw new Error(t.badTimeZone(timeZone));
   return {
     name: values.name,
     domain,
+    timeZone,
     workersDev: values['workers-dev'],
     aiBot: values['ai-bot'] ? true : values['no-ai-bot'] ? false : undefined,
     yes: values.yes,
@@ -332,9 +335,6 @@ const readSettings = (path: string, t: Messages): Settings | undefined => {
 };
 
 const isWorkersDev = (origin: string): boolean => new URL(origin).hostname.endsWith('.workers.dev');
-
-const isCi = (env: Record<string, string | undefined>): boolean =>
-  env.CI !== 'false' && CI_VARIABLES.some((variable) => Boolean(env[variable]));
 
 const writeSettings = (path: string, settings: Settings): void => {
   mkdirSync(dirname(path), { recursive: true });
@@ -384,7 +384,11 @@ export const setup = async ({
   const saved = readSettings(settingsPath, t);
   const deployedBefore = saved?.deployed === true;
   if (saved !== undefined) {
-    if (options.name !== undefined && options.name !== saved.name) throw new Error(t.nameChanged(saved.name));
+    if (options.name !== undefined && options.name !== saved.name) {
+      throw new Error(
+        deployedBefore ? t.nameChanged(saved.name) : t.nameChangedBeforeDeploy(saved.name, settingsPath),
+      );
+    }
     const movesDomain = options.domain !== undefined && `https://${options.domain}` !== saved.origin;
     if (deployedBefore && (movesDomain || (options.workersDev && !isWorkersDev(saved.origin)))) {
       throw new Error(t.originChanged(saved.origin));
@@ -395,7 +399,7 @@ export const setup = async ({
   } else if (!deployedBefore) {
     const keepsCustomDomain = !options.workersDev && saved !== undefined && !isWorkersDev(saved.origin);
     const attachesDomain = options.domain !== undefined || keepsCustomDomain;
-    if (attachesDomain && (!terminal || isCi(env))) throw new Error(t.domainNeedsTerminal);
+    if (attachesDomain && !terminal) throw new Error(t.domainNeedsTerminal);
   }
   const feedUrl = env.IORI_INTEREST_FEED_URL?.trim();
   if (!options.newInvite && feedUrl && !isHttpsUrl(feedUrl)) throw new Error(t.badFeedUrl);
@@ -518,9 +522,11 @@ export const setup = async ({
   const name = await chooseName();
   const resources = resourceNames(name);
 
+  const timeZone = options.timeZone ?? saved?.timeZone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone;
+
   if (saved === undefined) {
     const accountName = accounts.find((account) => account.id === accountId)?.name;
-    log(t.notice(accountName === undefined ? accountId : `${accountName} (${accountId})`, name));
+    log(t.notice(accountName === undefined ? accountId : `${accountName} (${accountId})`, name, timeZone));
     if (!options.yes && !/^y(es)?$/i.test(await question(t.confirm))) throw new Error(t.aborted);
   }
 
@@ -631,7 +637,6 @@ export const setup = async ({
   if (saved === undefined) {
     const origin = options.domain === undefined ? await workersDevOrigin() : `https://${options.domain}`;
     await refuseExisting();
-    const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
     settings = { accountId, name, origin, timeZone, aiBot: options.aiBot ?? false, interestFeedUrl };
   } else {
     let origin = saved.origin;
@@ -643,6 +648,7 @@ export const setup = async ({
     settings = {
       ...saved,
       origin,
+      timeZone,
       aiBot: options.aiBot ?? saved.aiBot,
       interestFeedUrl,
       previousDomains: previousDomains.size > 0 ? [...previousDomains] : undefined,
@@ -678,6 +684,7 @@ export const setup = async ({
     template.routes = [{ pattern: host, custom_domain: true }];
     template.workers_dev = false;
   }
+  const attachesCustomDomain = !deployedBefore && !isWorkersDev(settings.origin);
   const previousDeployment = latestDeploymentId();
   try {
     await deployImpl({
@@ -703,9 +710,13 @@ export const setup = async ({
       },
       template: JSON.stringify(template),
       fetchImpl,
-      // CI=true は wrangler deploy の DNS レコード上書きの確認にも自動で同意するので、migration にだけ渡す。
-      run: (args, extra) =>
-        run(args, args[0] === 'd1' && args[1] === 'migrations' ? { ...extra, env: { CI: 'true' } } : extra),
+      run: (args, extra) => {
+        // CI=true は wrangler deploy の DNS レコード上書きの確認にも自動で同意するので、migration にだけ渡す。
+        if (args[0] === 'd1' && args[1] === 'migrations') return run(args, { ...extra, env: { CI: 'true' } });
+        // CI=false で wrangler の CI 判定がすべて止まり、端末では独自ドメインの上書きを確認する。
+        if (args[0] === 'deploy' && attachesCustomDomain) return run(args, { ...extra, env: { CI: 'false' } });
+        return run(args, extra);
+      },
     });
   } catch (error) {
     throw new Error(t.deployFailed(redact(error instanceof Error ? error.message : String(error))), { cause: error });
