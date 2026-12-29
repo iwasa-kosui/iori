@@ -53,10 +53,19 @@ describe('parseCommand', () => {
     expect(parseCommand(argv).name).toBe('help');
   });
 
-  it.each([[['destroy']], [['--local']], [['deploy', '--new-invite']], [['deploy', '--ai-bot', '--no-ai-bot']], [[
-    'dev',
-    '--yes',
-  ]], [['deploy', 'extra']]])(
+  it.each([
+    [['remove']],
+    [['destroy', '--yes']],
+    [['destroy', '--name', 'other']],
+    [['--local']],
+    [['deploy', '--new-invite']],
+    [['deploy', '--ai-bot', '--no-ai-bot']],
+    [[
+      'dev',
+      '--yes',
+    ]],
+    [['deploy', 'extra']],
+  ])(
     '%j は未知の指定にする',
     (argv) => {
       expect(parseCommand(argv).name).toBe('unknown');
@@ -129,9 +138,9 @@ describe('main', () => {
   const pnpmCalls = () => calls.filter(({ command }) => command === 'npx').map(({ args }) => args.slice(2).join(' '));
 
   it('未知のコマンドは、使い方を示して何も実行せず、0 以外で終了する', async () => {
-    expect(await runCli(['destroy'])).toBe(1);
+    expect(await runCli(['remove'])).toBe(1);
 
-    expect(errors.join('\n')).toContain('destroy');
+    expect(errors.join('\n')).toContain('remove');
     expect(errors.join('\n')).toContain('npx github:iwasa-kosui/iori <コマンド>');
     expect(calls).toEqual([]);
   });
@@ -225,6 +234,39 @@ describe('main', () => {
     expect(pnpmCalls().join('\n')).not.toContain('build:client');
     expect(pnpmCalls().join('\n')).not.toContain('deploy');
     expect(pnpmCalls().at(-1)).toBe('exec node scripts/setup.ts --new-invite');
+  });
+
+  it('destroy はクライアントをビルドせず、--confirm を setup.ts に渡す', async () => {
+    expect(await runCli(['destroy', '--confirm', 'iori'], { root: checkoutRoot() })).toBe(0);
+
+    expect(pnpmCalls().join('\n')).not.toContain('build:client');
+    expect(pnpmCalls().at(-1)).toBe('exec node scripts/setup.ts --destroy --confirm iori');
+  });
+
+  it('destroy --cancel を setup.ts に渡す', async () => {
+    expect(await runCli(['destroy', '--cancel'], { root: checkoutRoot() })).toBe(0);
+
+    expect(pnpmCalls().at(-1)).toBe('exec node scripts/setup.ts --destroy --cancel');
+  });
+
+  it('setup.json が無い destroy は、何も実行せずに停止する', async () => {
+    expect(await runCli(['destroy'])).toBe(1);
+
+    expect(errors.join('\n')).toContain('削除の対象がありません');
+    expect(calls).toEqual([]);
+  });
+
+  it('destroy に対応したソースは、更新せずに使う', async () => {
+    write(join(source(), '.git/HEAD'), '');
+    write(join(source(), 'bin/iori.mjs'), '');
+    write(join(source(), 'apps/iori/scripts/destroy.ts'), '');
+    write(settingsPath(), '{}');
+
+    expect(await runCli(['destroy'])).toBe(0);
+
+    expect(calls.map(({ command }) => command)).toEqual(['node']);
+    expect(delegated()[0].args).toEqual([join(source(), 'bin/iori.mjs'), 'destroy']);
+    expect(delegated()[0].options.env?.IORI_SETTINGS_PATH).toBe(settingsPath());
   });
 
   it('dev は migration の確認を省き、wrangler dev を起動する', async () => {
@@ -359,6 +401,15 @@ describe('main', () => {
       expect(errors.join('\n')).toContain('ソース');
       expect(delegated()).toEqual([]);
       expect(appText()).toBe(content);
+    });
+
+    it('destroy に対応していないソースは、更新してから任せる', async () => {
+      write(settingsPath(), '{"deployed":true}');
+
+      expect(await update(['destroy'])).toBe(0);
+
+      expect(appText()).toBe('v3\n');
+      expect(delegated()[0].args).toEqual([join(source(), 'bin/iori.mjs'), 'destroy']);
     });
 
     it('設定が無い update は、ソースを更新してから deploy を案内する', async () => {
