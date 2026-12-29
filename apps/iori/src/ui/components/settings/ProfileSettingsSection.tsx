@@ -95,7 +95,9 @@ export const ProfileSettingsSection = ({ blueskyConnected, onBlueskySynced }: Pr
   const avatar = useImageSlot(prepareAvatar);
   const header = useImageSlot(prepareHeader);
 
-  const isChanged = !TextDrafts.isEmpty(drafts) || isImageSlotChanged(avatar.slot) || isImageSlotChanged(header.slot);
+  const savedTexts = me === undefined ? {} : { displayName: me.display_name, note: me.source.note };
+  const isChanged = !TextDrafts.isEmpty(TextDrafts.unsaved(drafts, savedTexts, sending))
+    || isImageSlotChanged(avatar.slot) || isImageSlotChanged(header.slot);
   const isPreparing = avatar.slot.intake.kind === 'preparing' || header.slot.intake.kind === 'preparing';
   useUnsavedWarning(isChanged);
 

@@ -5,10 +5,11 @@ import type { Attachment } from './attachment.ts';
 import { ACCEPT_ATTRIBUTE } from './imageRules.ts';
 import type { UseAttachmentsReturn } from './useAttachments.ts';
 
-// 表計算などは文章と一緒にその見た目の画像も載せ、ファイルのコピーはファイル名を文章として載せる
+// 表計算などは文章と一緒にその見た目の画像も載せ、画像のコピーはファイル名や元の URL を文章として載せる
 const hasOwnText = (data: DataTransfer, files: readonly File[]): boolean => {
   const names = new Set(files.map((file) => file.name));
-  return data.getData('text/plain').split(/[\r\n]+/).some((line) => line.trim() !== '' && !names.has(line.trim()));
+  return data.getData('text/plain').split(/[\r\n]+/).map((line) => line.trim())
+    .some((line) => line !== '' && !names.has(line) && !/^(https?|file):\/\/\S+$/.test(line));
 };
 
 export const hasFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includes('Files') === true;

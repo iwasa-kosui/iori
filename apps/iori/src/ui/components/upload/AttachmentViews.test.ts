@@ -44,7 +44,7 @@ describe('画像の貼り付け', () => {
     expect(preventDefault).not.toHaveBeenCalled();
   });
 
-  it('文章がコピーしたファイルの名前だけなら、添付に加える', () => {
-    expect(paste('cells.png').addFiles).toHaveBeenCalledWith([image]);
+  it.each(['cells.png', 'https://example.com/a.png'])('文章が画像の名前か URL だけ (%s) なら、添付に加える', (text) => {
+    expect(paste(text).addFiles).toHaveBeenCalledWith([image]);
   });
 });
