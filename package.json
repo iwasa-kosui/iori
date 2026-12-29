@@ -1,9 +1,16 @@
 {
   "name": "iori-workspace",
+  "version": "0.1.0",
   "private": true,
   "license": "MIT",
   "packageManager": "pnpm@10.12.4",
+  "bin": {
+    "iori": "bin/iori.mjs"
+  },
+  "files": [
+    "bin"
+  ],
   "scripts": {
-    "prepare": "git config core.hooksPath .githooks || true"
+    "pnpm:devPreinstall": "git config core.hooksPath .githooks || true"
   }
 }

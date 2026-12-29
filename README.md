@@ -2,6 +2,18 @@
 
 A personal knowledge management platform connected to the Fediverse, running on Cloudflare Workers.
 
+## Setup
+
+Deploy iori to your own Cloudflare account with one command:
+
+```bash
+npx github:iwasa-kosui/iori deploy
+```
+
+You do not need to clone the repository. You need Node.js 24.x, git, and a Cloudflare account. The account needs R2 enabled and the Workers Paid plan, which starts at $5 per month. Choose your domain before you publish, because changing it later breaks follow relationships and passkeys.
+
+To try iori on your machine without a Cloudflare account, run `npx github:iwasa-kosui/iori dev`. For options and details, see [Deployment](apps/iori/README.md#deployment) in the iori README.
+
 The application lives in [`apps/iori`](apps/iori). Start with its README:
 
 - [README (English)](apps/iori/README.md)

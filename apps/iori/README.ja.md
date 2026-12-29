@@ -4,6 +4,86 @@ Fediverseに接続された個人向けナレッジ管理プラットフォー�
 
 > **庵（いおり）** — 静かに思索し、知を紡ぎ、世界と繋がる小さな隠れ家
 
+## 配備
+
+次の1コマンドで、iori を自分の Cloudflare アカウントに配備できます。リポジトリの clone は不要です。
+
+```bash
+npx github:iwasa-kosui/iori deploy
+```
+
+### 前提条件
+
+- macOS または Linux。Windows では WSL を使用してください。
+- Node.js 24.x
+- git
+- Cloudflare アカウント
+- Workers Paid プラン。料金は月額5ドルからです。
+- R2 の有効化
+- 独自ドメイン。任意です。
+
+API トークンの発行は不要です。セットアップの途中でブラウザが開くので、ログインを承認してください。
+
+公開後にドメインを変更すると、iori は他のサーバーとのフォロー関係を引き継げず、利用者はパスキーを使えなくなります。ドメインは最初に決めてください。
+
+### 配備の処理
+
+- 依存の導入とビルド
+- D1、KV、R2、Queue の作成
+- データベースの準備
+- 配備
+- 鍵の生成と登録
+- 最初の管理者を登録する URL の表示
+
+表示された URL をブラウザで開き、最初の管理者を登録してください。
+
+管理者の登録前に登録用 URL を再発行するときは、次のコマンドを実行します。
+
+```bash
+npx github:iwasa-kosui/iori invite
+```
+
+### オプション
+
+`deploy` コマンドには、次のオプションを指定できます。
+
+- `--name <名前>`: 配備する iori の名前を指定。既定は `iori`
+- `--domain <ホスト名>`: Cloudflare に追加済みのドメインで公開。省略時は `workers.dev`
+- `--workers-dev`: 独自ドメインの指定を取り消し、`workers.dev` に配備します。最初の配備が成功する前に限り指定できます。
+- `--ai-bot`: AI bot を有効化。既定は無効
+- `--no-ai-bot`: AI bot を無効化
+- `--yes`: 確認を省略
+
+### 再実行と更新
+
+途中で失敗したときは、同じコマンドを再実行してください。CLI は続きから処理を進めます。
+
+iori を更新するときは、次のコマンドを実行します。このコマンドは最新の main を取得して、保存した設定で配備します。
+
+```bash
+npx github:iwasa-kosui/iori update
+```
+
+CLI は既存の鍵を上書きしません。CLI はソースを `~/.iori/source` に、選んだ設定を `~/.iori/setup.json` に保存します。この設定ファイルに鍵は含まれません。別の端末で更新するときは、`~/.iori/setup.json` をその端末の同じ場所にコピーしてください。保存先の `~/.iori` は、環境変数 `IORI_HOME` で変更できます。
+
+### clone からの実行
+
+リポジトリを clone した開発者は、`node bin/iori.mjs <コマンド>` で同じ処理を実行できます。この場合は、次のコマンドで更新します。
+
+```bash
+git pull && node bin/iori.mjs deploy
+```
+
+## ローカルでの試用
+
+次のコマンドで、iori を手元の端末で起動できます。Cloudflare アカウントは不要です。
+
+```bash
+npx github:iwasa-kosui/iori dev
+```
+
+起動したら、ブラウザで `http://localhost:8787/sign-up?invite=local-dev-owner-invite-code` を開いて登録してください。手元の環境では、Bluesky 連携と他のサーバーへの配送は動きません。
+
 ## コンセプト
 
 ioriは、日々の思考を記録・整理するだけでなく、Fediverseを通じて**他者の知識を収集**し、自分の知識を**発信**もできる「**集合知に接続されたセカンドブレイン**」を提供します。
@@ -74,6 +154,8 @@ ioriは、日々の思考を記録・整理するだけでなく、Fediverseを�
 
 ## セットアップ
 
+この節は、iori を開発する人向けのローカル手順です。
+
 ### 必要環境
 
 - Node.js 24.x
@@ -91,10 +173,11 @@ ioriは、日々の思考を記録・整理するだけでなく、Fediverseを�
 pnpm install
 ```
 
-2. ワークスペースパッケージ `result` をビルド
+2. ワークスペースパッケージ `result` と `iori-plugin-api` をビルド
 
 ```bash
 pnpm --filter result run build
+pnpm --filter @iwasa-kosui/iori-plugin-api run build
 ```
 
 3. ローカルの D1 に D1 マイグレーションを適用
@@ -128,6 +211,9 @@ pnpm d1:migrate:local
 
 # result ワークスペースパッケージをビルド
 pnpm --filter result run build
+
+# iori-plugin-api ワークスペースパッケージをビルド
+pnpm --filter @iwasa-kosui/iori-plugin-api run build
 
 # Pull Request を出す前に実行するチェック
 pnpm typecheck

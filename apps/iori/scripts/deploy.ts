@@ -44,11 +44,16 @@ export type DeployEnvironment = {
 
 export type IdLookup = { ok: true; id: string } | { ok: false; error: string };
 
-export type WranglerResult = { status: number; stdout: string };
+export type WranglerResult = { status: number; stdout: string; stderr?: string };
 
-type WranglerOptions = { capture?: boolean };
+export type WranglerOptions = {
+  capture?: boolean;
+  captureStderr?: boolean;
+  input?: string;
+  env?: Record<string, string>;
+};
 
-type RunWrangler = (args: readonly string[], options?: WranglerOptions) => WranglerResult;
+export type RunWrangler = (args: readonly string[], options?: WranglerOptions) => WranglerResult;
 
 type FetchImpl = (url: string, init: { headers: { Authorization: string } }) => Promise<{
   status: number;
@@ -58,7 +63,7 @@ type FetchImpl = (url: string, init: { headers: { Authorization: string } }) => 
 type D1Migrations = { dir: string; table: string };
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const templatePath = join(appRoot, 'workers/iori/wrangler.deploy.template.jsonc');
+export const templatePath = join(appRoot, 'workers/iori/wrangler.deploy.template.jsonc');
 const generatedDirectory = join(appRoot, 'workers/iori/.generated');
 
 const REQUIRED_VARIABLES = [
@@ -87,7 +92,7 @@ const isTimeZone = (value: string | undefined): boolean => {
   }
 };
 
-const isHttpsUrl = (value: string): boolean => {
+export const isHttpsUrl = (value: string): boolean => {
   try {
     return new URL(value).protocol === 'https:';
   } catch {
@@ -181,7 +186,7 @@ export const findD1DatabaseId = (listing: string, name: string): IdLookup =>
 export const findKvNamespaceId = (listing: string, title: string | undefined): IdLookup =>
   findOne({ listing, nameKey: 'title', idKey: 'id', name: title, kind: 'KV namespace' });
 
-const checkR2Bucket = async (
+export const checkR2Bucket = async (
   { fetchImpl, accountId, apiToken, name }: {
     fetchImpl: FetchImpl;
     accountId: string;
@@ -209,7 +214,7 @@ const checkR2Bucket = async (
   return { state: 'unknown', reason: 'HTTP 200 with success other than true' };
 };
 
-const isQueueInfoFor = (output: string, name: string): boolean =>
+export const isQueueInfoFor = (output: string, name: string): boolean =>
   [...stripVTControlCharacters(output).matchAll(/^\W*Queue Name:\s+(\S+)\s*$/gm)].some((match) => match[1] === name);
 
 const isNonEmptyArray = (text: string): boolean => {
@@ -277,16 +282,24 @@ export const renderDeployConfig = (
   };
 };
 
-export const runWrangler = (args: readonly string[], { capture = false }: WranglerOptions = {}): WranglerResult => {
+export const runWrangler = (
+  args: readonly string[],
+  { capture = false, captureStderr = false, input, env }: WranglerOptions = {},
+): WranglerResult => {
   const result = spawnSync('pnpm', ['exec', 'wrangler', ...args], {
     cwd: appRoot,
     shell: false,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
-    stdio: capture ? ['inherit', 'pipe', 'inherit'] : 'inherit',
-    env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+    input,
+    stdio: [
+      input === undefined ? 'inherit' : 'pipe',
+      capture ? 'pipe' : 'inherit',
+      captureStderr ? 'pipe' : 'inherit',
+    ],
+    env: { ...process.env, ...env, WRANGLER_SEND_METRICS: 'false' },
   });
-  return { status: result.status ?? 1, stdout: result.stdout ?? '' };
+  return { status: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
 };
 
 export const deploy = async ({
