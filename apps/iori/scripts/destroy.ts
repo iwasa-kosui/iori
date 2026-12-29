@@ -107,6 +107,8 @@ const ja = {
     `次のものが残っていないので、削除を取り消せません。\n${missing}\n削除を終えるには npx github:iwasa-kosui/iori destroy を再実行してください。`,
   deliveryStopped:
     'Queue の consumer を外したため、配送は止まっています。もう一度 destroy を実行すると削除を続けます。',
+  deliveryUnknown:
+    '配送が止まっている可能性があります。使い続ける場合は、npx github:iwasa-kosui/iori deploy を実行すると元に戻ります。',
   bucketNotEmpty: (bucket: string) =>
     `R2 "${bucket}" を削除できません。未完了のマルチパートアップロードが残っている可能性があります。ダッシュボードの R2 で "${bucket}" を削除してから、再実行してください。`,
   interrupted: (detail: string, remaining: string) =>
@@ -152,6 +154,8 @@ const en: typeof ja = {
     `The removal cannot be cancelled because these are gone:\n${missing}\nTo finish it, run npx github:iwasa-kosui/iori destroy again.`,
   deliveryStopped:
     'The queue consumer was removed, so delivery has stopped. Run destroy again to continue the removal.',
+  deliveryUnknown:
+    'Delivery may have stopped. To keep using iori, run npx github:iwasa-kosui/iori deploy to restore it.',
   bucketNotEmpty: (bucket) =>
     `Could not delete R2 "${bucket}". Incomplete multipart uploads may be left. Delete "${bucket}" under R2 in the dashboard, then run again.`,
   interrupted: (detail, remaining) =>
@@ -417,8 +421,13 @@ export const destroy = async (context: DestroyContext): Promise<void> => {
     } catch (error) {
       if (index === 0 && !context.wasDestroying && await untouched()) context.clearDestroying();
       const message = t.interrupted(messageOf(error), listOf(steps.slice(index)));
-      const stopped = step.worker === true && consumerRemoved ? `\n${t.deliveryStopped}` : '';
-      throw new Error(message + stopped, { cause: error });
+      // 応答だけが失敗し、サーバー側では consumer が外れていることがある。
+      const delivery = step.label === t.consumer
+        ? `\n${t.deliveryUnknown}`
+        : step.worker === true && consumerRemoved
+        ? `\n${t.deliveryStopped}`
+        : '';
+      throw new Error(message + delivery, { cause: error });
     }
   }
 

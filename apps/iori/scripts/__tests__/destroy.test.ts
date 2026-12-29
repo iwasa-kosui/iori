@@ -536,6 +536,15 @@ describe('destroy', () => {
     expect(savedSettings().destroying).toBeUndefined();
   });
 
+  it('consumer の解除が失敗したら、配送が止まっている可能性と元に戻す方法を示す', async () => {
+    cloudflare.failures.set('queues consumer remove', failed('timeout'));
+
+    const message = await failureOf(destroy());
+
+    expect(message).toContain('配送が止まっている可能性');
+    expect(message).toContain('iori deploy');
+  });
+
   it('前の実行で付いた印は、最初の削除が失敗しても消さない', async () => {
     writeSettings({ destroying: true });
     cloudflare.failures.set('queues consumer remove', failed('temporary error'));
