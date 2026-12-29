@@ -36,11 +36,11 @@ export const CompactSelect = <T extends string>({
   disabled = false,
 }: Props<T>) => (
   <span
-    class={`relative inline-flex items-center rounded-md bg-surface text-xs text-muted ${
-      disabled ? 'opacity-50' : 'hover:text-ink'
+    class={`relative inline-flex h-10 min-w-10 items-center gap-1 rounded-xl px-1.5 text-[14px] md:gap-1.5 md:px-2.5 text-muted touch:h-11 ${
+      disabled ? 'opacity-50' : 'hover:bg-field hover:text-ink'
     }`}
   >
-    <span aria-hidden='true' class='pointer-events-none absolute left-1.5 flex items-center'>{icon}</span>
+    <span aria-hidden='true' class='pointer-events-none flex items-center'>{icon}</span>
     <select
       id={id}
       name={name}
@@ -53,7 +53,7 @@ export const CompactSelect = <T extends string>({
         const next = options.find((option) => option.value === (e.target as HTMLSelectElement).value);
         if (next !== undefined) onChange(next.value);
       }}
-      class={`min-h-8 touch:min-h-11 appearance-none rounded-md bg-transparent pl-6 pr-5 [field-sizing:content] ${
+      class={`h-full appearance-none bg-transparent [field-sizing:content] ${
         disabled ? 'cursor-not-allowed' : 'cursor-pointer'
       }`}
     >
@@ -63,20 +63,11 @@ export const CompactSelect = <T extends string>({
         </option>
       ))}
     </select>
-    <svg
-      aria-hidden='true'
-      class='pointer-events-none absolute right-1.5 h-3 w-3'
-      fill='none'
-      viewBox='0 0 24 24'
-      stroke='currentColor'
-    >
-      <path stroke-linecap='round' stroke-linejoin='round' stroke-width='2.5' d='M19 9l-7 7-7-7' />
-    </svg>
   </span>
 );
 
 export const GlobeIcon = () => (
-  <svg class='h-3.5 w-3.5' fill='none' viewBox='0 0 24 24' stroke='currentColor'>
+  <svg class='h-[18px] w-[18px]' fill='none' viewBox='0 0 24 24' stroke='currentColor'>
     <path
       stroke-linecap='round'
       stroke-linejoin='round'
@@ -87,7 +78,7 @@ export const GlobeIcon = () => (
 );
 
 export const SendIcon = () => (
-  <svg class='h-3.5 w-3.5' fill='none' viewBox='0 0 24 24' stroke='currentColor'>
+  <svg class='h-[18px] w-[18px]' fill='none' viewBox='0 0 24 24' stroke='currentColor'>
     <path
       stroke-linecap='round'
       stroke-linejoin='round'

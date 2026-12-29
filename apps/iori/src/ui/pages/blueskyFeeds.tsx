@@ -21,9 +21,10 @@ import { isUnauthorizedError } from '../api/mastodonClient.ts';
 import { BlueskyActorRow } from '../components/BlueskyActorRow.tsx';
 import { BlueskyPostList } from '../components/BlueskyPostList.tsx';
 import { BlueskyStatusNotice } from '../components/BlueskyStatusNotice.tsx';
-import { Notice } from '../components/Notice.tsx';
+import { EmptyText, LoadFailure, Loading, Notice } from '../components/Notice.tsx';
 import { PagedList } from '../components/PagedList.tsx';
-import { inputClass, pageTitleClass, secondaryButtonClass } from '../components/styles.ts';
+import { PageHeader } from '../components/PageHeader.tsx';
+import { inputClass, secondaryButtonClass } from '../components/styles.ts';
 import { TabList } from '../components/Tabs.tsx';
 import { isStaleGeneration, startGeneration } from '../hooks/generation.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
@@ -43,8 +44,6 @@ type FeedsState =
   | Readonly<{ kind: 'loading' }>
   | Readonly<{ kind: 'error'; message: string }>
   | Readonly<{ kind: 'ready'; feeds: readonly BlueskySavedFeedView[] }>;
-
-const mutedTextClass = 'py-8 text-center text-sm text-muted';
 
 const emptyPostsMessageOf = (feed: BlueskySavedFeedView): string =>
   feed.kind === 'list' ? 'このリストにはまだ投稿がありません' : 'このフィードにはまだ投稿がありません';
@@ -110,7 +109,7 @@ export const FeedUrlFormView = (
     <div class='flex gap-2'>
       <input
         type='url'
-        class={inputClass}
+        class={`${inputClass} !bg-paper shadow-card`}
         placeholder='bsky.app のフィードやリストの URL を開く'
         aria-label='bsky.app のフィードやリストの URL を開く'
         maxLength={300}
@@ -276,7 +275,7 @@ const FeedsContent = () => {
     return (
       <>
         {urlForm}
-        <p class={mutedTextClass}>読み込んでいます</p>
+        <Loading />
       </>
     );
   }
@@ -284,10 +283,7 @@ const FeedsContent = () => {
     return (
       <>
         {urlForm}
-        <div class='space-y-3 text-center'>
-          <p class={mutedTextClass}>{state.message}</p>
-          <button type='button' class={secondaryButtonClass} onClick={loadFeeds}>もう一度読み込む</button>
-        </div>
+        <LoadFailure message={state.message} onRetry={loadFeeds} />
       </>
     );
   }
@@ -295,7 +291,7 @@ const FeedsContent = () => {
     return (
       <>
         {urlForm}
-        <p class={mutedTextClass}>Bluesky のアプリで保存したフィードとリストが、ここに表示されます</p>
+        <EmptyText>Bluesky のアプリで保存したフィードとリストが、ここに表示されます</EmptyText>
       </>
     );
   }
@@ -319,19 +315,8 @@ const FeedsContent = () => {
       />
       {selected === undefined
         ? unsavedError?.uri === unsavedUri
-          ? (
-            <div class='space-y-3 text-center'>
-              <p class={mutedTextClass}>{unsavedError?.message}</p>
-              <button
-                type='button'
-                class={secondaryButtonClass}
-                onClick={() => setUnsavedAttempt((count) => count + 1)}
-              >
-                もう一度読み込む
-              </button>
-            </div>
-          )
-          : <p class={mutedTextClass}>読み込んでいます</p>
+          ? <LoadFailure message={unsavedError?.message} onRetry={() => setUnsavedAttempt((count) => count + 1)} />
+          : <Loading />
         : (
           <>
             {selected.kind === 'list' && <FeedViewSwitch view={view} onSelect={handleSelectView} />}
@@ -367,14 +352,14 @@ const FeedsPage = () => {
 
   return (
     <section class='mb-8'>
-      <h1 class={pageTitleClass}>フィード</h1>
-      <div class='mb-4'>
+      <PageHeader title='フィード' />
+      <div class='mb-4 empty:hidden'>
         <BlueskyStatusNotice status={status} page='home' clientLoadFailed={loadFailed} />
       </div>
       {isPending
         ? null
         : status?.enabled === false
-        ? <p class={mutedTextClass}>Bluesky の連携が無効です</p>
+        ? <EmptyText>Bluesky の連携が無効です</EmptyText>
         : <FeedsContent />}
     </section>
   );

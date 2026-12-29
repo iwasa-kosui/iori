@@ -1,47 +1,49 @@
-type Picked = Readonly<{ file: File; previewUrl: string }>;
-
-/** プロフィールの画像1枚の、保存までの状態 */
-export type ImageSlot =
+/** プロフィールの画像1枚の、保存するまでの変更 */
+export type ImageDraft =
   | Readonly<{ kind: 'current' }>
-  | Readonly<{ kind: 'invalid'; problem: string }>
-  | (Picked & Readonly<{ kind: 'selected' }>)
-  | (Picked & Readonly<{ kind: 'uploading' }>)
-  | (Picked & Readonly<{ kind: 'failed'; reason: string }>)
+  | Readonly<{ kind: 'selected'; file: File; previewUrl: string }>
   | Readonly<{ kind: 'removal' }>;
 
-const current: ImageSlot = { kind: 'current' };
+/** 直近に選んだファイルの扱い。検査に落ちても選び済みの画像が残るように、変更とは分けて持つ */
+export type ImageIntake =
+  | Readonly<{ kind: 'idle' }>
+  | Readonly<{ kind: 'preparing' }>
+  | Readonly<{ kind: 'rejected'; problem: string }>;
 
-const pick = (file: File, previewUrl: string): ImageSlot => ({ kind: 'selected', file, previewUrl });
+export type ImageSlot = Readonly<{ draft: ImageDraft; intake: ImageIntake }>;
 
-const reject = (problem: string): ImageSlot => ({ kind: 'invalid', problem });
+const idle: ImageIntake = { kind: 'idle' };
 
-const remove = (): ImageSlot => ({ kind: 'removal' });
+const empty: ImageSlot = { draft: { kind: 'current' }, intake: idle };
 
-const upload = (slot: ImageSlot): ImageSlot =>
-  slot.kind === 'selected' || slot.kind === 'failed'
-    ? { kind: 'uploading', file: slot.file, previewUrl: slot.previewUrl }
-    : slot;
+const prepare = (slot: ImageSlot): ImageSlot => ({ ...slot, intake: { kind: 'preparing' } });
 
-const fail = (slot: ImageSlot, reason: string): ImageSlot =>
-  slot.kind === 'uploading' ? { ...slot, kind: 'failed', reason } : slot;
+const select = (file: File, previewUrl: string): ImageSlot => ({
+  draft: { kind: 'selected', file, previewUrl },
+  intake: idle,
+});
 
-export const ImageSlot = { current, pick, reject, remove, upload, fail } as const;
+const reject = (slot: ImageSlot, problem: string): ImageSlot => ({ ...slot, intake: { kind: 'rejected', problem } });
+
+/** 保存済みの画像が無ければ削除の予定は作らず、選んだ画像の取り消しにする */
+const remove = (hasSaved: boolean): ImageSlot => hasSaved ? { draft: { kind: 'removal' }, intake: idle } : empty;
+
+export const ImageSlot = { empty, prepare, select, reject, remove } as const;
 
 export const selectedFileOf = (slot: ImageSlot): File | undefined =>
-  slot.kind === 'selected' || slot.kind === 'uploading' || slot.kind === 'failed' ? slot.file : undefined;
+  slot.draft.kind === 'selected' ? slot.draft.file : undefined;
 
-export const isImageSlotChanged = (slot: ImageSlot): boolean => slot.kind !== 'current' && slot.kind !== 'invalid';
+export const isImageSlotChanged = (slot: ImageSlot): boolean => slot.draft.kind !== 'current';
 
-/** 画面に出す画像。削除予定なら何も出さない */
-export const shownImageUrl = (slot: ImageSlot, currentUrl: string | undefined): string | undefined => {
-  switch (slot.kind) {
+/** 画面に出す画像。削除の予定なら何も出さない */
+export const shownImageUrl = (slot: ImageSlot, savedUrl: string | undefined): string | undefined => {
+  switch (slot.draft.kind) {
     case 'current':
-    case 'invalid':
-      return currentUrl;
+      return savedUrl;
+    case 'selected':
+      return slot.draft.previewUrl;
     case 'removal':
       return undefined;
-    default:
-      return slot.previewUrl;
   }
 };
 
@@ -54,6 +56,6 @@ export const withImageSlots = (
   const header = selectedFileOf(slots.header);
   if (avatar !== undefined) form.set('avatar', avatar);
   if (header !== undefined) form.set('header', header);
-  if (slots.header.kind === 'removal') form.set('remove_header', 'on');
+  if (slots.header.draft.kind === 'removal') form.set('remove_header', 'on');
   return form;
 };

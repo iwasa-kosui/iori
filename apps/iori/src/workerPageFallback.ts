@@ -3,6 +3,7 @@ import type { MessageKey } from './i18n/messages.ts';
 import { createTranslator } from './i18n/translator.ts';
 import { layoutStyle, tailwindConfigScript } from './layoutAssets.ts';
 import { speculationRulesScript } from './ui/api/speculationRules.ts';
+import { settingsPageOfPath } from './ui/components/settings/catalog.ts';
 import { renderBottomNav, renderSidebar } from './workerPageNav.tsx';
 
 type WorkerPage = Readonly<{
@@ -29,7 +30,6 @@ const staticPages = new Map<string, WorkerPage>([
   ['/notifications', { entry: 'notifications', title: 'pageTitle.notifications' }],
   ['/search', { entry: 'search', title: 'pageTitle.search' }],
   ['/settings', { entry: 'settings', title: 'pageTitle.settings', private: true }],
-  ['/settings/passkeys', { entry: 'settingsPasskeys', title: 'pageTitle.settingsPasskeys', private: true }],
   ['/sign-in', { entry: 'signIn', title: 'pageTitle.signIn' }],
   ['/sign-up', { entry: 'signUp', title: 'pageTitle.signUp' }],
 ]);
@@ -37,6 +37,9 @@ const staticPages = new Map<string, WorkerPage>([
 const pageForPath = (pathname: string): WorkerPage | undefined => {
   const exact = staticPages.get(pathname);
   if (exact !== undefined) return exact;
+  if (settingsPageOfPath(pathname) !== undefined) {
+    return { entry: 'settings', title: 'pageTitle.settings', private: true };
+  }
   if (/^\/remote-users\/[^/]+\/?$/.test(pathname)) {
     return { entry: 'remoteUser', title: 'pageTitle.profile' };
   }
@@ -70,6 +73,10 @@ export const createWorkerPageFallback = async (
   loadSettings: () => Promise<InstanceSettings>,
 ): Promise<Response | undefined> => {
   if (request.method !== 'GET' && request.method !== 'HEAD') return undefined;
+  // パスキーの画面はアカウントの画面に統合した。以前の URL を開けるようにする
+  if (/^\/settings\/passkeys\/?$/.test(new URL(request.url).pathname)) {
+    return new Response(null, { status: 302, headers: { Location: '/settings/account', 'Cache-Control': 'no-store' } });
+  }
   const page = pageForPath(new URL(request.url).pathname);
   if (page === undefined) return undefined;
   const isLoggedIn = identity?.isLoggedIn ?? /(?:^|;\s*)sessionId=/.test(request.headers.get('Cookie') ?? '');
@@ -87,7 +94,7 @@ export const createWorkerPageFallback = async (
       renderBottomNav(isLoggedIn, settings.locale, pathname),
     ])
     : ['', ''];
-  const isSettings = page.entry === 'settings' || page.entry === 'settingsPasskeys';
+  const isSettings = page.entry === 'settings';
   const shellClass = !isLoggedIn ? 'shell shell-solo' : isSettings ? 'shell shell-wide' : 'shell';
   const html = `<!doctype html>
 <html lang="${settings.locale}">

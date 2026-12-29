@@ -5,15 +5,18 @@ import type { Article } from '../../domain/article/article.ts';
 import { ARTICLES_URL } from '../api/mastodonClient.ts';
 import { keepsCachedView } from '../api/pageCache.ts';
 import { clearAllCache, readCache, writeCache } from '../api/responseCache.ts';
+import { Dialog } from '../components/Dialog.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import { PageHeader } from '../components/PageHeader.tsx';
+import { PostMenu, type PostMenuItem } from '../components/PostMenu.tsx';
 import {
-  dangerTextButtonClass,
-  dialogClass,
-  dialogOverlayClass,
   hintClass,
   inputClass,
   labelClass,
   linkClass,
+  listCardClass,
+  listRowClass,
+  listRowHoverClass,
   primaryButtonClass,
   textButtonClass,
 } from '../components/styles.ts';
@@ -219,16 +222,42 @@ const ArticlesPage = () => {
     });
   };
 
-  const getStatusBadge = (status: Article['status']) => {
-    switch (status) {
+  const statusLabel = (article: ArticleWithStatus): string => {
+    if (article.isPublishing) return '公開中...';
+    if (article.isUnpublishing) return '処理中...';
+    if (article.isDeleting) return '削除中...';
+    switch (article.status) {
       case 'draft':
-        return <span class='text-xs text-muted'>下書き</span>;
+        return '下書き';
       case 'published':
-        return <span class='text-xs text-muted'>公開中</span>;
+        return '公開';
       case 'unpublished':
-        return <span class='text-xs text-muted'>非公開</span>;
+        return '非公開';
     }
   };
+
+  const menuItemsOf = (article: ArticleWithStatus): readonly PostMenuItem[] => [
+    article.status === 'published'
+      ? {
+        key: 'unpublish',
+        label: '非公開にする',
+        kind: 'action',
+        onSelect: () => article.isUnpublishing ? undefined : handleUnpublish(article.articleId),
+      }
+      : {
+        key: 'publish',
+        label: '公開',
+        kind: 'action',
+        onSelect: () => article.isPublishing ? undefined : handlePublish(article.articleId),
+      },
+    {
+      key: 'delete',
+      label: '削除',
+      kind: 'action',
+      danger: true,
+      onSelect: () => article.isDeleting ? undefined : handleDelete(article.articleId),
+    },
+  ];
 
   const isPublicView = !isLoggedIn || authorFilter !== null;
 
@@ -238,180 +267,120 @@ const ArticlesPage = () => {
 
   if (error) return <Notice tone='error' class='py-8 text-center'>{error}</Notice>;
 
+  const displayArticles = isPublicView ? articles.filter((a) => a.status === 'published') : articles;
+
+  const closeCreateModal = () => {
+    setShowCreateModal(false);
+    setCreateError(null);
+  };
+
   return (
-    <div class='flex flex-col h-full'>
-      <div class='flex flex-shrink-0 items-center justify-between gap-3 border-b border-line pb-2'>
-        <h1 class='text-xl font-bold text-ink'>記事</h1>
+    <div>
+      <PageHeader title={authorFilter === null ? '記事' : `@${authorFilter} の記事`}>
+        {authorFilter !== null && (
+          <a href='/articles' class={`${linkClass} inline-flex min-h-11 flex-shrink-0 items-center text-sm`}>
+            すべての記事
+          </a>
+        )}
         {!isPublicView && (
           <button type='button' onClick={() => setShowCreateModal(true)} class={primaryButtonClass}>
             新規作成
           </button>
         )}
-      </div>
+      </PageHeader>
 
-      {authorFilter !== null && (
-        <div class='flex flex-shrink-0 items-center justify-between gap-4 border-b border-line'>
-          <h2 class='truncate py-2 font-medium text-ink'>@{authorFilter} の記事</h2>
-          <a href='/articles' class={`${linkClass} inline-flex min-h-11 flex-shrink-0 items-center text-sm`}>
-            すべての記事
-          </a>
-        </div>
-      )}
-
-      {/* Articles List */}
-      {(() => {
-        const displayArticles = isPublicView ? articles.filter((a) => a.status === 'published') : articles;
-
-        if (displayArticles.length === 0) {
-          return <EmptyText>{isPublicView ? '公開中の記事がありません' : 'まだ記事がありません'}</EmptyText>;
-        }
-
-        // Public view: card view without admin buttons
-        if (isPublicView) {
-          return (
-            <div>
-              {displayArticles.map((article) => (
-                <div key={article.articleId} class='relative border-b border-line py-4'>
-                  <h2 class='text-lg font-bold text-ink'>
+      {displayArticles.length === 0
+        ? <EmptyText>{isPublicView ? '公開中の記事がありません' : 'まだ記事がありません'}</EmptyText>
+        : (
+          <div class={listCardClass}>
+            {displayArticles.map((article) => (
+              <div key={article.articleId} class={`${listRowClass} ${listRowHoverClass} relative`}>
+                <div class='min-w-0 flex-1'>
+                  <h2 class='break-words text-lg font-bold text-ink'>
                     <a
                       href={articleHref(article, authorUsername)}
-                      class="after:content-[''] after:absolute after:inset-0"
+                      class="after:absolute after:inset-0 after:content-['']"
                     >
                       {article.title}
                     </a>
                   </h2>
-                  <p class='text-sm text-muted'>
-                    {article.publishedAt && formatDate(article.publishedAt)}
-                  </p>
-                  {article.authorUsername && (
-                    <a
-                      href={`/articles?author=${encodeURIComponent(article.authorUsername)}`}
-                      class={`${linkClass} relative z-10 inline-flex min-h-11 items-center text-sm`}
-                    >
-                      @{article.authorUsername}
-                    </a>
-                  )}
-                </div>
-              ))}
-            </div>
-          );
-        }
-
-        // Logged-in users: full admin view
-        return (
-          <div>
-            {displayArticles.map((article) => (
-              <div key={article.articleId} class='border-b border-line py-4'>
-                <a
-                  href={articleHref(article, authorUsername)}
-                  class='block truncate text-lg font-bold text-ink hover:underline'
-                >
-                  {article.title}
-                </a>
-                <p class='flex flex-wrap items-center gap-x-3 text-xs text-muted'>
-                  {getStatusBadge(article.status)}
-                  <span>
-                    {article.publishedAt
-                      ? `${formatDate(article.publishedAt)}に公開`
-                      : `作成: ${formatDate(article.createdAt)}`}
-                  </span>
-                </p>
-                <div class='flex items-center gap-5'>
-                  {article.status === 'draft' || article.status === 'unpublished'
-                    ? (
-                      <button
-                        type='button'
-                        onClick={() => handlePublish(article.articleId)}
-                        disabled={article.isPublishing}
-                        class={textButtonClass}
+                  <p class='flex flex-wrap items-center gap-x-3 text-sm text-muted'>
+                    {!isPublicView && <span>{statusLabel(article)}</span>}
+                    <span>{formatDate(article.publishedAt ?? article.createdAt)}</span>
+                    {isPublicView && article.authorUsername && (
+                      <a
+                        href={`/articles?author=${encodeURIComponent(article.authorUsername)}`}
+                        class={`${linkClass} relative z-10 inline-flex min-h-10 items-center`}
                       >
-                        {article.isPublishing ? '公開中...' : '公開'}
-                      </button>
-                    )
-                    : (
-                      <button
-                        type='button'
-                        onClick={() => handleUnpublish(article.articleId)}
-                        disabled={article.isUnpublishing}
-                        class={textButtonClass}
-                      >
-                        {article.isUnpublishing ? '処理中...' : '非公開にする'}
-                      </button>
+                        @{article.authorUsername}
+                      </a>
                     )}
-                  <button
-                    type='button'
-                    onClick={() => handleDelete(article.articleId)}
-                    disabled={article.isDeleting}
-                    class={dangerTextButtonClass}
-                  >
-                    {article.isDeleting ? '削除中...' : '削除'}
-                  </button>
+                  </p>
                 </div>
+                {!isPublicView && (
+                  <div class='relative z-10 flex-shrink-0'>
+                    <PostMenu items={menuItemsOf(article)} />
+                  </div>
+                )}
               </div>
             ))}
           </div>
-        );
-      })()}
+        )}
 
       {!isPublicView && showCreateModal && (
-        <div class={dialogOverlayClass} onClick={() => setShowCreateModal(false)}>
-          <div class={dialogClass} onClick={(e) => e.stopPropagation()}>
-            <h2 class='mb-4 text-lg font-bold text-ink'>新しい記事を作成</h2>
+        <Dialog
+          labelledBy='article-dialog-title'
+          canClose={!isCreating}
+          onClose={closeCreateModal}
+          class='w-[calc(100%-32px)] max-w-[440px] overflow-y-auto rounded-dialog p-5'
+        >
+          <h2 id='article-dialog-title' class='mb-4 text-lg font-bold text-ink'>新しい記事を作成</h2>
 
-            {createError && <Notice tone='error' class='mb-3'>{createError}</Notice>}
+          {createError && <Notice tone='error' class='mb-3'>{createError}</Notice>}
 
-            <div class='space-y-4'>
-              <div>
-                <label for='article-post-id' class={labelClass}>投稿ID</label>
-                <input
-                  id='article-post-id'
-                  type='text'
-                  value={newArticlePostId}
-                  onInput={(e) => setNewArticlePostId((e.target as HTMLInputElement).value)}
-                  aria-describedby='article-post-id-hint'
-                  class={inputClass}
-                />
-                <p id='article-post-id-hint' class={`${hintClass} mt-1`}>
-                  スレッドの最初の投稿の URL 末尾（UUID）を入力します
-                </p>
-              </div>
-
-              <div>
-                <label for='article-title' class={labelClass}>タイトル</label>
-                <input
-                  id='article-title'
-                  type='text'
-                  value={newArticleTitle}
-                  onInput={(e) => setNewArticleTitle((e.target as HTMLInputElement).value)}
-                  maxLength={200}
-                  class={inputClass}
-                />
-              </div>
+          <div class='space-y-4'>
+            <div>
+              <label for='article-post-id' class={labelClass}>投稿ID</label>
+              <input
+                id='article-post-id'
+                type='text'
+                value={newArticlePostId}
+                onInput={(e) => setNewArticlePostId((e.target as HTMLInputElement).value)}
+                aria-describedby='article-post-id-hint'
+                class={inputClass}
+              />
+              <p id='article-post-id-hint' class={`${hintClass} mt-1`}>
+                スレッドの最初の投稿の URL 末尾（UUID）を入力します
+              </p>
             </div>
 
-            <div class='mt-5 flex justify-end gap-3'>
-              <button
-                type='button'
-                onClick={() => {
-                  setShowCreateModal(false);
-                  setCreateError(null);
-                }}
-                class={textButtonClass}
-                disabled={isCreating}
-              >
-                キャンセル
-              </button>
-              <button
-                type='button'
-                onClick={handleCreateArticle}
-                class={primaryButtonClass}
-                disabled={isCreating || !newArticlePostId.trim() || !newArticleTitle.trim()}
-              >
-                {isCreating ? '作成中...' : '作成'}
-              </button>
+            <div>
+              <label for='article-title' class={labelClass}>タイトル</label>
+              <input
+                id='article-title'
+                type='text'
+                value={newArticleTitle}
+                onInput={(e) => setNewArticleTitle((e.target as HTMLInputElement).value)}
+                maxLength={200}
+                class={inputClass}
+              />
             </div>
           </div>
-        </div>
+
+          <div class='mt-5 flex justify-end gap-3'>
+            <button type='button' onClick={closeCreateModal} class={textButtonClass} disabled={isCreating}>
+              キャンセル
+            </button>
+            <button
+              type='button'
+              onClick={handleCreateArticle}
+              class={primaryButtonClass}
+              disabled={isCreating || !newArticlePostId.trim() || !newArticleTitle.trim()}
+            >
+              {isCreating ? '作成中...' : '作成'}
+            </button>
+          </div>
+        </Dialog>
       )}
     </div>
   );

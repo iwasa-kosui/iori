@@ -8,11 +8,14 @@ import {
   fetchBlockedInboxDomains,
   removeBlockedInboxDomain,
 } from '../../api/mastodonClient.ts';
-import { Notice } from '../Notice.tsx';
-import { dangerTextButtonClass, hintClass, inputClass, secondaryButtonClass } from '../styles.ts';
+import { Loading, Notice } from '../Notice.tsx';
+import { dangerButtonClass, hintClass, inputClass, secondaryButtonClass } from '../styles.ts';
+import { showToast } from '../toast.ts';
 import { type BlockedInboxDomainFailure, classifyBlockedInboxDomainFailure } from './blockedInboxDomainFailure.ts';
+import { focusTitleIfLost, rememberFocus } from './focus.ts';
 import { formatInviteDate } from './registrationInvites.ts';
-import { SettingsSection } from './SettingsSection.tsx';
+import { rowPaddingClass, SettingRow } from './SettingRow.tsx';
+import { notifySettingsChanged } from './settingsChanged.ts';
 
 const failureKeys: Readonly<Record<BlockedInboxDomainFailure, PlainMessageKey>> = {
   alreadyBlocked: 'blockedInboxDomainsSettings.alreadyBlocked',
@@ -38,57 +41,57 @@ type Props = Readonly<{
 export const BlockedInboxDomainsSettingsView = (
   { t, domains, loadFailed, domain, isAdding, removingDomain, errorText, onDomainInput, onSubmit, onRemove }: Props,
 ) => (
-  <SettingsSection id='blocked-inbox-domains' title={t('blockedInboxDomainsSettings.title')}>
-    <div class='space-y-3'>
-      <p class={hintClass}>{t('blockedInboxDomainsSettings.description')}</p>
-      {domains === undefined
+  <div>
+    <form onSubmit={onSubmit} class={`flex gap-2 py-2 ${rowPaddingClass}`}>
+      <input
+        type='text'
+        autocomplete='off'
+        value={domain}
+        onInput={(e: Event) => onDomainInput((e.target as HTMLInputElement).value)}
+        aria-label={t('blockedInboxDomainsSettings.domainLabel')}
+        placeholder='example.com'
+        required
+        class={inputClass}
+      />
+      <button type='submit' disabled={isAdding} class={secondaryButtonClass}>
+        {isAdding ? t('blockedInboxDomainsSettings.adding') : t('blockedInboxDomainsSettings.add')}
+      </button>
+    </form>
+    {errorText !== undefined && <Notice tone='error' class={`pb-2 ${rowPaddingClass}`}>{errorText}</Notice>}
+    {domains === undefined
+      ? loadFailed
         ? (
-          <p class='text-sm text-muted'>
-            {loadFailed ? t('blockedInboxDomainsSettings.loadFailed') : t('common.loading')}
-          </p>
+          <Notice tone='error' class={`py-2 ${rowPaddingClass}`}>
+            {t('blockedInboxDomainsSettings.loadFailed')}
+          </Notice>
         )
-        : domains.length === 0
-        ? <p class='text-sm text-muted'>{t('blockedInboxDomainsSettings.empty')}</p>
-        : (
-          <ul class='divide-y divide-line border-b border-line'>
-            {domains.map((blocked) => (
-              <li key={blocked.domain} class='flex items-center justify-between gap-3 py-3'>
-                <span class='min-w-0'>
-                  <span class='block break-all text-sm text-ink'>{blocked.domain}</span>
-                  <span class={`${hintClass} block`}>
-                    {t('blockedInboxDomainsSettings.addedAt', { date: formatInviteDate(blocked.createdAt) })}
-                  </span>
-                </span>
+        : <Loading />
+      : domains.length === 0
+      ? <p class={`py-2 text-sm text-muted ${rowPaddingClass}`}>{t('blockedInboxDomainsSettings.empty')}</p>
+      : (
+        <ul>
+          {domains.map((blocked) => (
+            <li key={blocked.domain}>
+              <SettingRow
+                label={blocked.domain}
+                hint={t('blockedInboxDomainsSettings.addedAt', { date: formatInviteDate(blocked.createdAt) })}
+              >
                 <button
                   type='button'
                   disabled={removingDomain === blocked.domain}
                   onClick={() => onRemove(blocked.domain)}
-                  class={dangerTextButtonClass}
+                  aria-label={`${blocked.domain}を${t('blockedInboxDomainsSettings.remove')}`}
+                  class={dangerButtonClass}
                 >
                   {t('blockedInboxDomainsSettings.remove')}
                 </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      <form onSubmit={onSubmit} class='flex gap-2'>
-        <input
-          type='text'
-          autocomplete='off'
-          value={domain}
-          onInput={(e: Event) => onDomainInput((e.target as HTMLInputElement).value)}
-          aria-label={t('blockedInboxDomainsSettings.domainLabel')}
-          placeholder='example.com'
-          required
-          class={inputClass}
-        />
-        <button type='submit' disabled={isAdding} class={secondaryButtonClass}>
-          {isAdding ? t('blockedInboxDomainsSettings.adding') : t('blockedInboxDomainsSettings.add')}
-        </button>
-      </form>
-      {errorText !== undefined && <Notice tone='error'>{errorText}</Notice>}
-    </div>
-  </SettingsSection>
+              </SettingRow>
+            </li>
+          ))}
+        </ul>
+      )}
+    <p class={`py-2 ${hintClass} ${rowPaddingClass}`}>{t('blockedInboxDomainsSettings.description')}</p>
+  </div>
 );
 
 export const BlockedInboxDomainsSettingsSection = () => {
@@ -116,16 +119,20 @@ export const BlockedInboxDomainsSettingsSection = () => {
   const handleSubmit = async (e: Event) => {
     e.preventDefault();
     if (isAdding) return;
+    const restoreFocus = rememberFocus();
     setIsAdding(true);
     setErrorText(undefined);
     try {
       await addBlockedInboxDomain(domain);
       setDomain('');
+      showToast('保存しました');
       await reload();
+      notifySettingsChanged();
     } catch (error) {
       setErrorText(t(failureKeys[classifyBlockedInboxDomainFailure(error)]));
     } finally {
       setIsAdding(false);
+      restoreFocus();
     }
   };
 
@@ -135,12 +142,15 @@ export const BlockedInboxDomainsSettingsSection = () => {
     setErrorText(undefined);
     try {
       await removeBlockedInboxDomain(target);
+      showToast('保存しました');
     } catch (error) {
       setErrorText(t(failureKeys[classifyBlockedInboxDomainFailure(error)]));
     } finally {
       setRemovingDomain(undefined);
     }
     await reload();
+    notifySettingsChanged();
+    focusTitleIfLost();
   };
 
   return (

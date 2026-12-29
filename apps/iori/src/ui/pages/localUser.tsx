@@ -28,12 +28,20 @@ import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { ProfileHeader } from '../components/ProfileHeader.tsx';
 import { statusActionProps, type StatusActions } from '../components/statusActionProps.ts';
-import { inputClass, primaryButtonClass, secondaryButtonClass, textButtonClass } from '../components/styles.ts';
+import {
+  inputClass,
+  postContentClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  textButtonClass,
+} from '../components/styles.ts';
+import { showToast } from '../components/toast.ts';
 import { appendUniqueById } from '../hooks/appendUnique.ts';
 import { fediverseChatPath, fediverseErrorMessageOf } from '../hooks/fediverseConversation.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useReplyDialog, type UseReplyDialogReturn } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
+import { ProfileViewer } from './profileViewer.ts';
 
 const ACCOUNT_LIST_LIMIT = 80;
 
@@ -46,13 +54,13 @@ type Props = Readonly<{
   isLoggedIn: boolean;
   actions?: StatusActions;
   reply?: UseReplyDialogReturn;
-  /** ログインしていて、表示中のアカウントが自分ではないときだけ渡す */
+  viewer: ProfileViewer;
+  /** 見ている人が自分以外のアカウントを見ているときだけ渡す */
   followToggle?: FollowToggle;
   message?: MessageAction;
 }>;
 
 type FollowToggle = Readonly<{
-  following: boolean;
   disabled: boolean;
   onToggle: () => unknown;
 }>;
@@ -72,6 +80,7 @@ export const LocalUserPage = ({
   isLoggedIn,
   actions,
   reply,
+  viewer,
   followToggle,
   message,
 }: Props) => {
@@ -81,7 +90,7 @@ export const LocalUserPage = ({
 
   return (
     <>
-      <div class='mb-2 flex items-center justify-between gap-3'>
+      <div class='mb-2 flex min-h-10 items-center justify-between gap-3'>
         <a href='/' class='min-w-0 truncate py-2 text-sm font-bold text-ink hover:underline'>
           {readSiteName(document, location.hostname)}
         </a>
@@ -93,29 +102,34 @@ export const LocalUserPage = ({
         initial={displayName.charAt(0).toUpperCase()}
         name={displayName}
         handle={handle}
+        actions={viewer.kind === 'self'
+          ? <a href='/settings/profile' class={secondaryButtonClass}>編集</a>
+          : viewer.kind === 'guest'
+          ? <a href='#remote-follow' class={primaryButtonClass}>リモートフォロー</a>
+          : viewer.kind === 'other' && followToggle !== undefined
+          ? (
+            <>
+              {message !== undefined && <MessageButton disabled={message.disabled} onClick={message.onOpen} />}
+              <FollowToggleButton
+                following={viewer.following}
+                disabled={followToggle.disabled}
+                onClick={followToggle.onToggle}
+              />
+            </>
+          )
+          : undefined}
       >
+        {account.note !== '' && <div class={postContentClass} dangerouslySetInnerHTML={{ __html: account.note }} />}
         <div class='flex flex-wrap items-center gap-x-4 text-sm text-muted'>
-          <a href='#followers' class='inline-flex min-h-11 items-center gap-1 hover:text-ink'>
-            <span class='font-bold text-ink'>{account.followers_count}</span>フォロワー
-          </a>
-          <a href='#following' class='inline-flex min-h-11 items-center gap-1 hover:text-ink'>
+          <a href='#following' class='inline-flex min-h-10 items-center gap-1 hover:text-ink touch:min-h-11'>
             <span class='font-bold text-ink'>{account.following_count}</span>フォロー中
           </a>
-          <span class='inline-flex min-h-11 items-center gap-1'>
+          <a href='#followers' class='inline-flex min-h-10 items-center gap-1 hover:text-ink touch:min-h-11'>
+            <span class='font-bold text-ink'>{account.followers_count}</span>フォロワー
+          </a>
+          <span class='inline-flex min-h-10 items-center gap-1 touch:min-h-11'>
             <span class='font-bold text-ink'>{account.statuses_count}</span>投稿
           </span>
-          {followToggle !== undefined
-            ? (
-              <div class='ml-auto flex items-center gap-1'>
-                <FollowToggleButton
-                  following={followToggle.following}
-                  disabled={followToggle.disabled}
-                  onClick={followToggle.onToggle}
-                />
-                {message !== undefined && <MessageButton disabled={message.disabled} onClick={message.onOpen} />}
-              </div>
-            )
-            : <a href='#remote-follow' class={`${secondaryButtonClass} ml-auto`}>リモートフォロー</a>}
         </div>
         {message?.error !== undefined && <Notice tone='error'>{message.error}</Notice>}
       </ProfileHeader>
@@ -160,7 +174,11 @@ export const LocalUserPage = ({
           <code class='min-w-0 flex-1 break-all text-sm text-ink'>{handle}</code>
           <button
             type='button'
-            onclick={`navigator.clipboard.writeText('${handle}'); this.textContent = 'コピーしました'; setTimeout(() => this.textContent = 'コピー', 1500)`}
+            onClick={() =>
+              navigator.clipboard.writeText(handle).then(
+                () => showToast('コピーしました'),
+                () => showToast('コピーできませんでした', 'error'),
+              )}
             class={secondaryButtonClass}
           >
             コピー
@@ -194,8 +212,7 @@ type LocalUserData = Readonly<{
   following: readonly Account[];
   statuses: readonly Status[];
   nextMaxId: string | undefined;
-  /** ログインしていて、自分以外のアカウントを見ているときのフォロー状態 */
-  isFollowing: boolean | undefined;
+  viewer: ProfileViewer;
 }>;
 
 const getUsernameFromUrl = () => {
@@ -209,16 +226,16 @@ const getIsLoggedIn = (): boolean => {
   return root?.dataset.isLoggedIn === 'true';
 };
 
-// 自分のページではフォローボタンを出さない。取得に失敗したときもボタンを出さずにページは表示する
-const fetchFollowingState = async (accountId: string): Promise<boolean | undefined> => {
+// 取得に失敗したときは、ボタンを出さずにページは表示する
+const fetchViewer = async (accountId: string): Promise<ProfileViewer> => {
   try {
     const [me, relationship] = await Promise.all([
       fetchVerifyCredentials(),
       fetchRelationshipOrSignedOut(accountId),
     ]);
-    return me.id === accountId || !relationship.isLoggedIn ? undefined : relationship.isFollowing;
+    return ProfileViewer.signedIn(me.id, accountId, relationship);
   } catch {
-    return undefined;
+    return ProfileViewer.unknown;
   }
 };
 
@@ -242,11 +259,11 @@ const App = () => {
           window.location.replace(remotePath);
           return;
         }
-        const [page, followers, following, isFollowing] = await Promise.all([
+        const [page, followers, following, viewer] = await Promise.all([
           fetchAccountStatuses(account.id, { excludeReblogs: true }),
           fetchFollowers(account.id, { limit: ACCOUNT_LIST_LIMIT }),
           fetchFollowing(account.id, { limit: ACCOUNT_LIST_LIMIT }),
-          isLoggedIn ? fetchFollowingState(account.id) : Promise.resolve(undefined),
+          isLoggedIn ? fetchViewer(account.id) : Promise.resolve(ProfileViewer.guest),
         ]);
         setData({
           account,
@@ -254,7 +271,7 @@ const App = () => {
           following: following.items,
           statuses: page.items,
           nextMaxId: page.nextMaxId,
-          isFollowing,
+          viewer,
         });
       } catch (error) {
         setData({
@@ -304,12 +321,17 @@ const App = () => {
   const reply = useReplyDialog();
 
   const toggleFollow = async () => {
-    if (loaded === undefined || loaded.isFollowing === undefined) return;
-    const action = loaded.isFollowing ? 'フォロー解除' : 'フォロー';
+    if (loaded === undefined || loaded.viewer.kind !== 'other') return;
+    const isFollowing = loaded.viewer.following;
+    const action = isFollowing ? 'フォロー解除' : 'フォロー';
     setIsTogglingFollow(true);
     try {
-      const relationship = await (loaded.isFollowing ? unfollow : follow)(loaded.account.id);
-      setData((prev) => prev === null || 'error' in prev ? prev : { ...prev, isFollowing: relationship.following });
+      const relationship = await (isFollowing ? unfollow : follow)(loaded.account.id);
+      setData((prev) =>
+        prev === null || 'error' in prev
+          ? prev
+          : { ...prev, viewer: ProfileViewer.following(prev.viewer, relationship.following) }
+      );
     } catch (error) {
       console.error(`Failed to ${action}:`, error);
       alert(failureMessage(action, error));
@@ -352,12 +374,13 @@ const App = () => {
       isLoggedIn={isLoggedIn}
       actions={actions}
       reply={reply}
-      followToggle={data.isFollowing === undefined
-        ? undefined
-        : { following: data.isFollowing, disabled: isTogglingFollow, onToggle: toggleFollow }}
-      message={data.isFollowing === undefined
-        ? undefined
-        : { disabled: isOpeningMessage, error: messageError, onOpen: openMessage }}
+      viewer={data.viewer}
+      followToggle={data.viewer.kind === 'other'
+        ? { disabled: isTogglingFollow, onToggle: toggleFollow }
+        : undefined}
+      message={data.viewer.kind === 'other'
+        ? { disabled: isOpeningMessage, error: messageError, onOpen: openMessage }
+        : undefined}
     />
   );
 };

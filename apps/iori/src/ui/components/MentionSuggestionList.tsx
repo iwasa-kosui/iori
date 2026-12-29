@@ -26,7 +26,7 @@ export const MentionSuggestionList = ({ id, accounts, activeIndex, position, onS
       maxHeight: `${position.maxHeight}px`,
       transform: position.side === 'above' ? 'translateY(-100%)' : 'none',
     }}
-    class='fade-in absolute left-2 right-2 z-50 overflow-y-auto rounded-md border border-line bg-canvas py-1 shadow-overlay'
+    class='fade-in absolute left-2 right-2 z-50 overflow-y-auto rounded-md border border-line bg-paper py-1 shadow-overlay'
   >
     {accounts.map((account, index) => {
       const avatar = safeAbsoluteUrl(account.avatar);
@@ -45,9 +45,9 @@ export const MentionSuggestionList = ({ id, accounts, activeIndex, position, onS
             onSelect(account);
           }}
           onMouseEnter={() => onHover(index)}
-          class={`flex items-center gap-2 min-h-11 px-3 py-1.5 cursor-pointer ${active ? 'bg-surface' : ''}`}
+          class={`flex items-center gap-2 min-h-11 px-3 py-1.5 cursor-pointer ${active ? 'bg-line' : ''}`}
         >
-          <span class='w-7 h-7 rounded-full bg-surface flex items-center justify-center text-ink font-semibold text-xs flex-shrink-0 overflow-hidden'>
+          <span class='w-7 h-7 rounded-full bg-line flex items-center justify-center text-ink font-semibold text-xs flex-shrink-0 overflow-hidden'>
             {avatar === undefined
               ? handle.charAt(0).toUpperCase()
               : <img src={avatar} alt='' class='w-7 h-7 rounded-full object-cover' loading='lazy' />}

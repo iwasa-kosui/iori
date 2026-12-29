@@ -9,7 +9,7 @@ import {
 } from '../components/blueskyInteractionDraft.ts';
 import { saveMediaDescriptions } from '../components/postSubmission.ts';
 import { useAttachments, type UseAttachmentsReturn } from '../components/upload/useAttachments.ts';
-import { BLUESKY_MAX_IMAGES, canSendBlueskyPost } from './blueskyReply.ts';
+import { BLUESKY_MAX_IMAGE_BYTES, BLUESKY_MAX_IMAGES, canSendBlueskyPost } from './blueskyReply.ts';
 
 export type UseBlueskyPostDialogReturn = Readonly<{
   target: IoriBlueskyTimelineItemBody | null;
@@ -46,7 +46,7 @@ export const useBlueskyPostDialog = (
   const [interaction, setInteraction] = useState<BlueskyInteractionDraft>(DEFAULT_BLUESKY_INTERACTION_DRAFT);
   const [isSending, setIsSending] = useState(false);
   const [errorText, setErrorText] = useState<string | undefined>(undefined);
-  const media = useAttachments(BLUESKY_MAX_IMAGES);
+  const media = useAttachments({ max: BLUESKY_MAX_IMAGES, gifMaxBytes: BLUESKY_MAX_IMAGE_BYTES });
   const { clear: clearMedia } = media;
   const sendingRef = useRef(false);
 

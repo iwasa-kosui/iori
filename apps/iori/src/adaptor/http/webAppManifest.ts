@@ -6,8 +6,8 @@ export const buildWebAppManifest = (settings: InstanceSettings) => ({
   description: settings.siteDescription,
   start_url: '/',
   display: 'standalone',
-  background_color: '#f9fafb',
-  theme_color: '#111827',
+  background_color: '#f5f0e7',
+  theme_color: '#f5f0e7',
   orientation: 'portrait-primary',
   icons: [
     {

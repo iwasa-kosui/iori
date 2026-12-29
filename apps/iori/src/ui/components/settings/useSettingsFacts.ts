@@ -10,7 +10,6 @@ import {
   fetchRegistrationMode,
   fetchVerifyCredentials,
 } from '../../api/mastodonClient.ts';
-import { fetchPasskeyCredentials } from '../../api/passkeyClient.ts';
 import { fetchRelaysOrThrow } from '../../api/relays.ts';
 import type { SettingsFacts } from './catalog.ts';
 import { SETTINGS_CHANGED_EVENT } from './settingsChanged.ts';
@@ -34,10 +33,14 @@ export const useSettingsFacts = (isAdmin: boolean): SettingsFacts => {
         : { kind: 'unavailable' },
     }));
     collect(fetchPreferences(), (preferences) => ({ visibility: preferences.defaultPostVisibility }));
-    collect(fetchPasskeyCredentials(), (credentials) => ({ passkeyCount: credentials.length }));
     collect(fetchActorPlugins(), (plugins) => ({ actorPluginCount: plugins.length }));
+    fetchInstanceSettingsOrThrow().then(
+      ({ siteName, aiAvailable }) =>
+        setFacts((current) => ({ ...current, siteName, aiAvailable: aiAvailable === true })),
+      // 分からないときは、AI が要る項目を出さない
+      () => setFacts((current) => ({ ...current, aiAvailable: current.aiAvailable ?? false })),
+    );
     if (!isAdmin) return;
-    collect(fetchInstanceSettingsOrThrow(), (settings) => ({ siteName: settings.siteName }));
     collect(fetchRegistrationMode(), (registrationMode) => ({ registrationMode }));
     collect(fetchRelaysOrThrow(), (relays) => ({ relayCount: relays.length }));
     collect(fetchBlockedInboxDomains(), (domains) => ({ blockedDomainCount: domains.length }));

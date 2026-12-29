@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'hono/jsx';
 
-import { SettingRow } from './settings/SettingRow.tsx';
+import { focusTitleIfLost } from './settings/focus.ts';
+import { rowPaddingClass, SettingRow } from './settings/SettingRow.tsx';
 import { secondaryButtonClass } from './styles.ts';
+import { showToast } from './toast.ts';
 
 const urlBase64ToUint8Array = (base64String: string) => {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
@@ -46,8 +48,9 @@ export const PushSubscriptionSection = () => {
       }
 
       try {
-        const registration = await navigator.serviceWorker.ready;
-        const subscription = await registration.pushManager.getSubscription();
+        // ready は Service Worker を登録するまで解決しないので、登録済みのものだけを調べる
+        const registration = await navigator.serviceWorker.getRegistration();
+        const subscription = await registration?.pushManager.getSubscription();
         setPushStatus(subscription ? 'subscribed' : 'available');
       } catch {
         setPushStatus('available');
@@ -75,6 +78,8 @@ export const PushSubscriptionSection = () => {
       });
 
       setPushStatus('subscribed');
+      showToast('保存しました');
+      focusTitleIfLost();
     } catch {
       setPushStatus('error');
     } finally {
@@ -85,20 +90,13 @@ export const PushSubscriptionSection = () => {
   return (
     <div>
       <SettingRow
-        label='プッシュ通知'
-        hint={
-          <span role='status'>
-            {pushStatus === 'subscribed'
-              ? '有効'
-              : pushStatus === 'unsupported'
-              ? 'このブラウザーはプッシュ通知に対応していません'
-              : pushStatus === 'error'
-              ? 'プッシュ通知を有効にできませんでした'
-              : 'いいねされたときに通知します'}
-          </span>
-        }
+        label='いいねのプッシュ通知'
+        hint={pushStatus === 'unsupported' && 'このブラウザーはプッシュ通知に対応していません'}
+        status={pushStatus === 'error' && (
+          <p role='alert' class={`pb-2 text-sm text-danger ${rowPaddingClass}`}>プッシュ通知を有効にできませんでした</p>
+        )}
       >
-        {pushStatus === 'available' && (
+        {(pushStatus === 'available' || pushStatus === 'error') && (
           <button
             type='button'
             onClick={handleSubscribe}
@@ -109,10 +107,11 @@ export const PushSubscriptionSection = () => {
             有効にする
           </button>
         )}
+        {pushStatus === 'subscribed' && <span role='status' class='text-sm text-muted'>有効</span>}
       </SettingRow>
 
       {pushStatus === 'ios-guide' && (
-        <div class='mt-3 text-sm text-muted'>
+        <div class={`pb-3 text-sm text-muted ${rowPaddingClass}`}>
           <p>iOS 16.4 以降では、ホーム画面に追加したアプリで通知を受け取れます。</p>
           <ol class='mt-2 list-decimal space-y-1 pl-5'>
             <li>

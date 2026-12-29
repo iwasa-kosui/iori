@@ -9,6 +9,7 @@ import { updateStatusesByPostId } from '../api/status.ts';
 import { BlueskyLikedPosts } from '../components/BlueskyLikedPosts.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import { PageHeader } from '../components/PageHeader.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { statusActionProps } from '../components/statusActionProps.ts';
 import { textButtonClass } from '../components/styles.ts';
@@ -152,13 +153,12 @@ const LikedPostsPage = () => {
 
   return (
     <section class='mb-8'>
-      <div class='flex items-center justify-between gap-3'>
-        <h1 class='py-2 text-xl font-bold text-ink'>いいねした投稿</h1>
-        <div class='flex gap-4 md:hidden'>
+      <PageHeader title='いいねした投稿'>
+        <div class='flex flex-shrink-0 gap-4 md:hidden'>
           <a href='/bookmarks' class={textButtonClass}>ブックマーク</a>
           <a href='/feeds' class={textButtonClass}>フィード</a>
         </div>
-      </div>
+      </PageHeader>
 
       {blueskyEnabled && (
         <TabList

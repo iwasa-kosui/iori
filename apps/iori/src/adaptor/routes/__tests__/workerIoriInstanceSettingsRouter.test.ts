@@ -34,6 +34,7 @@ describe('iori のインスタンス設定 API', () => {
       aboutText: '',
       timeZone: 'Asia/Tokyo',
       locale: 'ja',
+      aiAvailable: false,
     });
   });
 
@@ -46,7 +47,7 @@ describe('iori のインスタンス設定 API', () => {
 
     expect(saved.status).toBe(200);
     expect(await saved.json()).toEqual(valid);
-    expect(await read.json()).toEqual(publicValid);
+    expect(await read.json()).toEqual({ ...publicValid, aiAvailable: false });
   });
 
   it('GET は bot の人格文を管理者にだけ返し、認証なしや管理者ではないユーザーには返さない', async () => {
@@ -60,9 +61,9 @@ describe('iori のインスタンス設定 API', () => {
     const asMember = await t.request(path, { headers: { Authorization: `Bearer ${member.token}` } });
     const asAnonymous = await t.request(path);
 
-    expect(await asAdmin.json()).toEqual(valid);
-    expect(await asMember.json()).toEqual(publicValid);
-    expect(await asAnonymous.json()).toEqual(publicValid);
+    expect(await asAdmin.json()).toEqual({ ...valid, aiAvailable: false });
+    expect(await asMember.json()).toEqual({ ...publicValid, aiAvailable: false });
+    expect(await asAnonymous.json()).toEqual({ ...publicValid, aiAvailable: false });
   });
 
   it('PUT は管理者ではないユーザーを 403 にして、設定を変えない', async () => {

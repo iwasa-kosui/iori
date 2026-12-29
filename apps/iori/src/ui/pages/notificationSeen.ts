@@ -9,3 +9,9 @@ export const latestBlueskyNotificationAt = (notifications: readonly Notification
   }
   return latest === undefined ? undefined : new Date(latest).toISOString();
 };
+
+/** 通知は新しい順に並ぶので、未読の件数ぶんを先頭から取る */
+export const unreadNotificationIds = (
+  notifications: readonly Notification[],
+  unreadCount: number | undefined,
+): ReadonlySet<string> => new Set(notifications.slice(0, unreadCount ?? 0).map((notification) => notification.id));

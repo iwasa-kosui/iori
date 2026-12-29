@@ -3,7 +3,8 @@ import { render } from 'hono/jsx/dom';
 
 import { follow, isMastodonApiError, isNotFoundError, lookupAccount, searchAccount } from '../api/mastodonClient.ts';
 import { Notice } from '../components/Notice.tsx';
-import { inputClass, labelClass, primaryButtonClass } from '../components/styles.ts';
+import { PageHeader } from '../components/PageHeader.tsx';
+import { cardClass, inputClass, labelClass, primaryButtonClass } from '../components/styles.ts';
 import { parseFollowTarget } from './followTarget.ts';
 
 const FollowPage = () => {
@@ -50,21 +51,22 @@ const FollowPage = () => {
 
   if (success) {
     return (
-      <section class='mx-auto w-full max-w-sm py-8'>
-        <h1 class='mb-6 text-2xl font-bold text-ink'>フォロー</h1>
-        <Notice tone='success' class='mb-4'>フォローをリクエストしました</Notice>
-        <a href='/' class={`${primaryButtonClass} w-full`}>ホームに戻る</a>
+      <section>
+        <PageHeader title='フォロー' />
+        <div class={`${cardClass} space-y-4 p-4`}>
+          <Notice tone='success'>フォローをリクエストしました</Notice>
+          <a href='/' class={`${primaryButtonClass} w-full`}>ホームに戻る</a>
+        </div>
       </section>
     );
   }
 
   return (
-    <section class='mx-auto w-full max-w-sm py-8'>
-      <h1 class='mb-6 text-2xl font-bold text-ink'>フォロー</h1>
+    <section>
+      <PageHeader title='フォロー' />
 
-      {error && <Notice tone='error' class='mb-4'>{error}</Notice>}
-
-      <form onSubmit={handleSubmit} class='space-y-4'>
+      <form onSubmit={handleSubmit} class={`${cardClass} space-y-4 p-4`}>
+        {error && <Notice tone='error'>{error}</Notice>}
         <div>
           <label for='follow-handle' class={labelClass}>ハンドル</label>
           <input

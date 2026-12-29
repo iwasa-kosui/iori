@@ -53,7 +53,10 @@ export const useQuoteDialog = ({ onQuoted }: UseQuoteDialogProps = {}): UseQuote
   }, []);
 
   const send = useCallback(async (): Promise<boolean> => {
-    if (target === null || sendingRef.current || !canSendQuote(content, false) || media.blockReason !== undefined) {
+    if (
+      target === null || sendingRef.current || !canSendQuote(content, false, media.uploaded.length)
+      || media.blockReason !== undefined
+    ) {
       return false;
     }
     sendingRef.current = true;

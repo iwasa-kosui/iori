@@ -11,17 +11,18 @@ import {
   notificationsUrl,
   saveNotificationsMarker,
 } from '../api/mastodonClient.ts';
+import { fetchUnreadNotificationCount } from '../api/notificationBadge.ts';
 import { readMeCache, readPageCache, writeMeCache, writePageCache } from '../api/pageCache.ts';
 import { clearAllCache } from '../api/responseCache.ts';
 import { BlueskyStatusNotice } from '../components/BlueskyStatusNotice.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { NotificationItem } from '../components/NotificationItem.tsx';
-import { pageTitleClass, textButtonClass } from '../components/styles.ts';
+import { cardClass, pageTitleClass, textButtonClass } from '../components/styles.ts';
 import { appendUniqueById } from '../hooks/appendUnique.ts';
 import { canStartPageLoadMore } from '../hooks/loadMoreGuard.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
-import { latestBlueskyNotificationAt } from './notificationSeen.ts';
+import { latestBlueskyNotificationAt, unreadNotificationIds } from './notificationSeen.ts';
 
 type NotificationsData = Readonly<{
   username: string;
@@ -43,16 +44,20 @@ const NotificationsPage = () => {
   const [isLoading, setIsLoading] = useState(cached === null);
   const [error, setError] = useState('');
   const [isFirstPageSettled, setIsFirstPageSettled] = useState(false);
+  const [unreadIds, setUnreadIds] = useState<ReadonlySet<string>>(() => new Set());
   const isLoadingMoreRef = useRef(false);
   const blueskyStatus = useBlueskyStatus();
 
   useEffect(() => {
     const fetchFirstPage = async () => {
       try {
-        const [page, me] = await Promise.all([
+        // 既読の位置を進める前に、未読の件数を読む
+        const [page, me, unreadCount] = await Promise.all([
           fetchNotifications(NOTIFICATION_TYPES),
           fetchVerifyCredentials(),
+          fetchUnreadNotificationCount(window.fetch.bind(window)),
         ]);
+        setUnreadIds(unreadNotificationIds(page.items, unreadCount));
         writePageCache(notificationsUrl(NOTIFICATION_TYPES), page);
         writeMeCache(me);
         setData({ username: me.username, notifications: page.items, nextMaxId: page.nextMaxId });
@@ -108,7 +113,7 @@ const NotificationsPage = () => {
 
   if (isLoading) {
     return (
-      <section class='mb-8'>
+      <section>
         <h1 class={pageTitleClass}>通知</h1>
         <Loading />
       </section>
@@ -117,7 +122,7 @@ const NotificationsPage = () => {
 
   if (error) {
     return (
-      <section class='mb-8'>
+      <section>
         <h1 class={pageTitleClass}>通知</h1>
         <Notice tone='error'>{error}</Notice>
       </section>
@@ -127,13 +132,13 @@ const NotificationsPage = () => {
   if (!data) return null;
 
   return (
-    <section class='mb-8'>
-      <div class='flex items-center justify-between gap-3 border-b border-line'>
-        <h1 class='py-2 text-xl font-bold text-ink'>通知</h1>
-        <a href='/settings#notifications' class={textButtonClass}>通知の設定</a>
+    <section>
+      <div class='mb-4 flex min-h-10 items-center justify-between gap-3'>
+        <h1 class='text-xl font-bold text-ink'>通知</h1>
+        <a href='/settings/posting' class={textButtonClass}>通知の設定</a>
       </div>
 
-      <div class='mt-4 empty:hidden'>
+      <div class='mb-3 empty:hidden'>
         <BlueskyStatusNotice
           status={blueskyStatus.status}
           page='notifications'
@@ -143,13 +148,16 @@ const NotificationsPage = () => {
 
       {data.notifications.length > 0
         ? (
-          data.notifications.map((notification) => (
-            <NotificationItem
-              key={notification.id}
-              notification={notification}
-              recipientUsername={data.username}
-            />
-          ))
+          <div class={`${cardClass} space-y-0.5 p-1.5`}>
+            {data.notifications.map((notification) => (
+              <NotificationItem
+                key={notification.id}
+                notification={notification}
+                recipientUsername={data.username}
+                isUnread={unreadIds.has(notification.id)}
+              />
+            ))}
+          </div>
         )
         : <EmptyText>通知はまだありません</EmptyText>}
     </section>

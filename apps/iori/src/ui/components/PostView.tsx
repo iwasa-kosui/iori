@@ -8,7 +8,7 @@ import { isMastodonApiError, translate } from '../api/mastodonClient.ts';
 import { hideQuoteInline, quoteOf, quoteTargetUrls } from '../api/quote.ts';
 import { accountHandle, accountHref, detailHref, displayStatus, isLocalAccount } from '../api/status.ts';
 import { translationErrorMessage } from '../api/translation.ts';
-import { HeartIcon, RepostIcon } from './ActionIcons.tsx';
+import { HeartIcon, ReplyIcon, RepostIcon, SmileIcon } from './ActionIcons.tsx';
 import { BlueskyCrosspostIcon } from './BlueskyCrosspostIcon.tsx';
 import { toBlueskyCrosspostMark } from './blueskyCrosspostMark.ts';
 import { BookmarkButton } from './BookmarkButton.tsx';
@@ -17,18 +17,16 @@ import { EmojiPicker } from './EmojiPicker.tsx';
 import { LinkPreviewCard } from './LinkPreviewCard.tsx';
 import { Notice } from './Notice.tsx';
 import { PollView } from './PollView.tsx';
+import { PostImages } from './PostImages.tsx';
 import { PostMenu, type PostMenuItem } from './PostMenu.tsx';
+import { ActionButton, ActionCount, PostActions, PostAvatar, PostHeader } from './PostParts.tsx';
 import { QuotedPostCard } from './QuotedPostCard.tsx';
 import { QuoteIcon } from './QuoteIcon.tsx';
 import {
   actionButtonClass,
-  actionRowClass,
   actionSlotClass,
-  postAvatarClass,
   postContentClass,
   postContextClass,
-  postHeaderClass,
-  postTimeClass,
   textButtonClass,
   timelinePostClass,
 } from './styles.ts';
@@ -112,11 +110,9 @@ export const PostView = (
   const crosspostMark = post.iori?.bluesky_crosspost === undefined
     ? undefined
     : toBlueskyCrosspostMark(post.iori.bluesky_crosspost, post.visibility);
-  const images = post.media_attachments.filter((attachment) => attachment.type === 'image');
   const playables = post.media_attachments.filter((attachment) =>
     attachment.type === 'video' || attachment.type === 'audio'
   );
-  const hasMedia = images.length > 0 || playables.length > 0;
   const linkPreviews = post.iori?.link_previews ?? [];
   const reactions = post.iori?.reactions ?? [];
   const quote = quoteOf(post);
@@ -130,6 +126,10 @@ export const PostView = (
   const canReport = onReport !== undefined && isOtherAccount && !isLocalPost;
   const canQuote = onQuote !== undefined && (post.visibility === 'public' || post.visibility === 'unlisted');
   const canEdit = onEdit !== undefined && isOwner;
+  const canDelete = onDelete !== undefined && isOwner && !isDeleting;
+  const handleDeleteClick = () => {
+    if (canDelete && confirm('この投稿を削除しますか？')) onDelete(post.id);
+  };
   const menuItems: readonly PostMenuItem[] = [
     ...(canEdit
       ? [{ key: 'edit', label: '編集', kind: 'action', onSelect: () => onEdit?.(post) } as const]
@@ -189,6 +189,9 @@ export const PostView = (
         } as const,
       ]
       : []),
+    ...(canDelete
+      ? [{ key: 'delete', label: 'この投稿を削除', kind: 'action', danger: true, onSelect: handleDeleteClick } as const]
+      : []),
   ];
 
   // Gesture states for like
@@ -197,6 +200,7 @@ export const PostView = (
   const touchStartY = useRef<number>(0);
   const lastTapTime = useRef<number>(0);
   const isTranslatingRef = useRef(false);
+  const reactionButtonRef = useRef<HTMLButtonElement>(null);
   const [translation, setTranslation] = useState<Translation | null>(null);
   const [isTranslationShown, setIsTranslationShown] = useState(false);
   const [isTranslating, setIsTranslating] = useState(false);
@@ -235,14 +239,6 @@ export const PostView = (
       // Like
       if (onLike) {
         onLike(post.id);
-      }
-    }
-  };
-
-  const handleDeleteClick = () => {
-    if (isOwner && onDelete && !isDeleting) {
-      if (confirm('この投稿を削除しますか？')) {
-        onDelete(post.id);
       }
     }
   };
@@ -327,6 +323,11 @@ export const PostView = (
   const canLike = onLike && !post.favourited && !isLiking;
 
   const logoUrl = safeUrl(post.account.avatar);
+  const images = post.media_attachments.flatMap((attachment) => {
+    const url = attachment.type === 'image' ? safeUrl(attachment.url) : undefined;
+    return url === undefined ? [] : [{ src: url, href: url, alt: attachment.description ?? '' }];
+  });
+  const hasMedia = images.length > 0 || playables.length > 0;
   const authorHandle = accountHandle(post.account);
   const authorDisplayName = post.account.display_name.trim() === '' ? post.account.username : post.account.display_name;
 
@@ -338,435 +339,345 @@ export const PostView = (
       onTouchEnd={canLike ? handleTouchEnd : undefined}
       onClick={canLike ? handleClick : undefined}
     >
-      {repostedBy && <div class={postContextClass}>{repostedBy.username} がリポスト</div>}
-      {/* Heart animation overlay */}
-      {showHeartAnimation && (
-        <div class='absolute inset-0 flex items-center justify-center pointer-events-none z-10'>
-          <svg
-            class='fade-in h-20 w-20 text-accent'
-            fill='currentColor'
-            viewBox='0 0 24 24'
-          >
-            <path d='M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z' />
-          </svg>
+      {repostedBy && (
+        <div class={postContextClass}>
+          <RepostIcon filled={false} class='h-[15px] w-[15px]' />
+          <span class='truncate'>
+            {repostedBy.display_name.trim() === '' ? repostedBy.username : repostedBy.display_name}がリポスト
+          </span>
         </div>
       )}
-      <div class='flex gap-3'>
-        <a href={accountHref(post.account)} class={postAvatarClass}>
-          {logoUrl
-            ? <img src={logoUrl} alt='' class='h-10 w-10 object-cover' />
-            : post.account.username.charAt(0).toUpperCase()}
-        </a>
-        <div class='min-w-0 flex-1'>
-          <div class={postHeaderClass}>
-            <a href={accountHref(post.account)} class='group flex min-w-0 items-baseline gap-x-2'>
-              <span class='max-w-full flex-shrink-0 truncate font-semibold text-ink group-hover:underline'>
-                {authorDisplayName}
-              </span>
-              <span class='truncate text-sm text-faint'>@{authorHandle}</span>
-            </a>
-            {post.edited_at != null && (
-              <span
-                title={`${new Date(post.edited_at).toLocaleString()} に編集`}
-                class='flex-shrink-0 whitespace-nowrap text-xs text-muted'
-              >
-                編集済み
-              </span>
-            )}
-            {isDirectStatus(post) && <DirectMark />}
-            {crosspostMark !== undefined && (
-              <span
-                role='img'
-                title={crosspostMark.title}
-                aria-label={crosspostMark.label}
-                class={`inline-flex flex-shrink-0 items-center self-center ${
-                  crosspostMark.emphasized ? 'text-danger' : 'text-muted'
-                }`}
-              >
-                <BlueskyCrosspostIcon kind={crosspostMark.kind} />
-              </span>
-            )}
-            <a
-              href={postDetailLink}
-              class={`${postTimeClass} hover:underline`}
-              title={new Date(post.created_at).toLocaleString()}
+      {/* Heart animation overlay */}
+      {showHeartAnimation && (
+        <div class='fade-in absolute inset-0 z-10 flex items-center justify-center text-like pointer-events-none'>
+          <HeartIcon filled class='h-20 w-20' />
+        </div>
+      )}
+      <PostAvatar href={accountHref(post.account)} src={logoUrl} initial={post.account.username.charAt(0)} />
+      <div class='min-w-0'>
+        <PostHeader
+          name={authorDisplayName}
+          handle={authorHandle}
+          profileHref={accountHref(post.account)}
+          timeHref={postDetailLink}
+          timeTitle={new Date(post.created_at).toLocaleString()}
+          time={
+            <time dateTime={new Date(post.created_at).toISOString()}>
+              {Instant.formatRelative(Date.parse(post.created_at) as Instant)}
+            </time>
+          }
+        >
+          {post.edited_at != null && (
+            <span
+              title={`${new Date(post.edited_at).toLocaleString()} に編集`}
+              class='flex-shrink-0 whitespace-nowrap text-xs text-muted'
             >
-              <time dateTime={new Date(post.created_at).toISOString()}>
-                {Instant.formatRelative(Date.parse(post.created_at) as Instant)}
-              </time>
-            </a>
-          </div>
-          {hasSpoiler && (
-            <div class='mt-1 flex flex-wrap items-center gap-x-3'>
-              <p class='text-sm text-ink break-words'>{post.spoiler_text}</p>
-              <button
-                type='button'
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsSpoilerOpen(!isSpoilerOpen);
-                }}
-                class='min-h-11 text-sm text-accent hover:underline'
-              >
-                {isSpoilerOpen ? '閉じる' : 'もっと見る'}
-              </button>
-            </div>
+              編集済み
+            </span>
           )}
-          {!isContentHidden && (
-            <>
-              <div
-                class={`mt-1 ${postContentClass}`}
-                dangerouslySetInnerHTML={{ __html: contentHtml }}
-              />
-              {isTranslationShown && translation !== null && (
-                <div class='mt-2 border-t border-line pt-2'>
-                  <div
-                    class={postContentClass}
-                    dangerouslySetInnerHTML={{ __html: translation.content }}
-                  />
-                  <p class='text-xs text-muted'>Workers AI で翻訳</p>
-                </div>
-              )}
-            </>
-          )}
-          {!isContentHidden && post.poll !== null && (
-            <PollView
-              poll={post.poll}
-              onVote={onVote === undefined ? undefined : (choices) => onVote(post.id, choices)}
-            />
-          )}
-          {!isContentHidden && hasMedia && isMediaConcealed && (
-            <div class='mt-2 flex items-center gap-3 rounded-md border border-line px-3 py-2'>
-              <p class='text-sm text-ink'>
-                {playables.length > 0 ? 'センシティブなメディアがあります' : 'センシティブな画像があります'}
-              </p>
-              <button
-                type='button'
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsSensitiveMediaShown(true);
-                }}
-                class='min-h-11 text-sm text-accent hover:underline'
-              >
-                表示する
-              </button>
-            </div>
-          )}
-          {!isContentHidden && images.length > 0 && !isMediaConcealed && (
-            <div
-              class={`mt-3 grid gap-2 ${
-                images.length === 1
-                  ? 'grid-cols-1'
-                  : images.length === 2
-                  ? 'grid-cols-2'
-                  : 'grid-cols-2 md:grid-cols-3'
+          {isDirectStatus(post) && <DirectMark />}
+          {crosspostMark !== undefined && (
+            <span
+              role='img'
+              title={crosspostMark.title}
+              aria-label={crosspostMark.label}
+              class={`inline-flex flex-shrink-0 items-center self-center ${
+                crosspostMark.emphasized ? 'text-danger' : 'text-muted'
               }`}
             >
-              {images.map((image, index) => {
-                const imageUrl = safeUrl(image.url);
-                if (!imageUrl) return null;
-                return (
-                  <a
-                    key={index}
-                    href={imageUrl}
-                    target='_blank'
-                    rel='noopener noreferrer'
-                    class='block overflow-hidden rounded-lg border border-line'
-                  >
-                    <img
-                      src={imageUrl}
-                      alt={image.description || '投稿の画像'}
-                      class='w-full h-auto max-h-80 object-cover'
-                      loading='lazy'
-                    />
-                  </a>
-                );
-              })}
-            </div>
+              <BlueskyCrosspostIcon kind={crosspostMark.kind} />
+            </span>
           )}
-          {!isContentHidden && playables.length > 0 && !isMediaConcealed && (
-            <div
-              class='mt-3 space-y-2'
-              onClick={(e) => e.stopPropagation()}
-              onTouchStart={(e) => e.stopPropagation()}
-              onTouchEnd={(e) => e.stopPropagation()}
+        </PostHeader>
+        {hasSpoiler && (
+          <div class='mt-0.5 flex flex-wrap items-center gap-x-3'>
+            <p class='text-ink break-words'>{post.spoiler_text}</p>
+            <button
+              type='button'
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsSpoilerOpen(!isSpoilerOpen);
+              }}
+              class='min-h-11 text-sm text-accent hover:underline'
             >
-              {playables.map((attachment, index) => {
-                const mediaUrl = safeUrl(attachment.url);
-                if (!mediaUrl) return null;
-                return attachment.type === 'video'
-                  ? (
-                    <video
-                      key={index}
-                      src={mediaUrl}
-                      aria-label={attachment.description || '動画'}
-                      controls
-                      preload='metadata'
-                      playsinline
-                      class='block h-auto max-h-80 w-full rounded-lg border border-line bg-black'
-                    />
-                  )
-                  : (
-                    <audio
-                      key={index}
-                      src={mediaUrl}
-                      aria-label={attachment.description || '音声'}
-                      controls
-                      preload='metadata'
-                      class='block w-full'
-                    />
-                  );
-              })}
-            </div>
-          )}
-          {!isContentHidden && quote !== undefined && (
-            <div class='mt-3'>
-              <QuotedPostCard quote={quote} />
-            </div>
-          )}
-          {/* Link previews */}
-          {!isContentHidden && linkPreviews.length > 0 && (
-            <div class='mt-3 space-y-2'>
-              {linkPreviews.map((preview, index) => (
-                <LinkPreviewCard key={`${preview.url}#${index}`} preview={preview} />
-              ))}
-            </div>
-          )}
-          {(canTranslate || (onShowThread && isReplyPost)) && (
-            <div class='flex flex-wrap items-center gap-x-4'>
-              {onShowThread && isReplyPost && (
-                <button
-                  type='button'
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onShowThread(post.id);
-                  }}
-                  class={textButtonClass}
-                >
-                  このスレッドを表示
-                </button>
-              )}
-              {canTranslate && (
-                <button
-                  type='button'
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void handleTranslateClick();
-                  }}
-                  class={textButtonClass}
-                  disabled={isTranslating}
-                >
-                  {isTranslating
-                    ? '翻訳しています'
-                    : translation === null
-                    ? '翻訳'
-                    : isTranslationShown
-                    ? '原文のみ表示'
-                    : '翻訳を表示'}
-                </button>
-              )}
-            </div>
-          )}
-          <div class={actionRowClass}>
-            {onReply && (
-              <button
-                type='button'
-                onClick={() => onReply(post.id, post.account.acct, post.visibility, post)}
-                class={actionButtonClass('idle')}
-                title='返信 (p)'
-                aria-label='返信'
-              >
-                <svg
-                  xmlns='http://www.w3.org/2000/svg'
-                  class='h-5 w-5'
-                  fill='none'
-                  viewBox='0 0 24 24'
-                  stroke='currentColor'
-                  stroke-width='2'
-                >
-                  <path stroke-linecap='round' stroke-linejoin='round' d='M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6' />
-                </svg>
-              </button>
+              {isSpoilerOpen ? '閉じる' : 'もっと見る'}
+            </button>
+          </div>
+        )}
+        {!isContentHidden && (
+          <>
+            <div
+              class={`mt-0.5 ${postContentClass}`}
+              dangerouslySetInnerHTML={{ __html: contentHtml }}
+            />
+            {isTranslationShown && translation !== null && (
+              <div class='mt-2'>
+                <div
+                  class={postContentClass}
+                  dangerouslySetInnerHTML={{ __html: translation.content }}
+                />
+                <p class='text-xs text-muted'>Workers AI で翻訳</p>
+              </div>
             )}
-            {!(onRepost || onUndoRepost) && post.reblogs_count > 0 && (
-              <span class={`${actionSlotClass} text-sm ${post.reblogged ? 'text-accent' : 'text-muted'}`}>
-                <RepostIcon filled={post.reblogged === true} />
-                <span>{post.reblogs_count}</span>
-              </span>
-            )}
-            {(onRepost || onUndoRepost) && (
-              <button
-                type='button'
-                onClick={handleRepostClick}
-                class={actionButtonClass(
-                  post.reblogged ? 'active' : isReposting || isUndoingRepost ? 'pending' : 'idle',
-                )}
-                title={isReposting
-                  ? 'リポスト中...'
-                  : isUndoingRepost
-                  ? 'リポスト取り消し中...'
-                  : post.reblogged
-                  ? 'リポストを取り消す'
-                  : 'リポスト'}
-                aria-label={post.reblogged ? 'リポストを取り消す' : 'リポスト'}
-                disabled={isReposting || isUndoingRepost}
-              >
-                <RepostIcon filled={post.reblogged === true} />
-                {post.reblogs_count > 0 && <span>{post.reblogs_count}</span>}
-              </button>
-            )}
-            {canQuote && (
+          </>
+        )}
+        {!isContentHidden && post.poll !== null && (
+          <PollView
+            poll={post.poll}
+            onVote={onVote === undefined ? undefined : (choices) => onVote(post.id, choices)}
+          />
+        )}
+        {!isContentHidden && hasMedia && isMediaConcealed && (
+          <div class='mt-2.5 flex flex-wrap items-center gap-x-3 rounded-xl bg-field px-3 py-1'>
+            <p class='text-sm text-ink'>
+              {playables.length > 0 ? 'センシティブなメディアがあります' : 'センシティブな画像があります'}
+            </p>
+            <button
+              type='button'
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsSensitiveMediaShown(true);
+              }}
+              class='min-h-11 text-sm text-accent hover:underline'
+            >
+              表示する
+            </button>
+          </div>
+        )}
+        {!isContentHidden && !isMediaConcealed && <PostImages images={images} />}
+        {!isContentHidden && playables.length > 0 && !isMediaConcealed && (
+          <div
+            class='mt-2.5 space-y-2'
+            onClick={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            onTouchEnd={(e) => e.stopPropagation()}
+          >
+            {playables.map((attachment, index) => {
+              const mediaUrl = safeUrl(attachment.url);
+              if (!mediaUrl) return null;
+              return attachment.type === 'video'
+                ? (
+                  <video
+                    key={index}
+                    src={mediaUrl}
+                    aria-label={attachment.description || '動画'}
+                    controls
+                    preload='metadata'
+                    playsinline
+                    class='block h-auto max-h-80 w-full rounded-xl bg-black'
+                  />
+                )
+                : (
+                  <audio
+                    key={index}
+                    src={mediaUrl}
+                    aria-label={attachment.description || '音声'}
+                    controls
+                    preload='metadata'
+                    class='block w-full'
+                  />
+                );
+            })}
+          </div>
+        )}
+        {!isContentHidden && quote !== undefined && (
+          <div class='mt-2.5'>
+            <QuotedPostCard quote={quote} />
+          </div>
+        )}
+        {/* Link previews */}
+        {!isContentHidden && linkPreviews.length > 0 && (
+          <div class='mt-2.5 space-y-2'>
+            {linkPreviews.map((preview, index) => (
+              <LinkPreviewCard key={`${preview.url}#${index}`} preview={preview} />
+            ))}
+          </div>
+        )}
+        {(canTranslate || (onShowThread && isReplyPost)) && (
+          <div class='flex flex-wrap items-center gap-x-4'>
+            {onShowThread && isReplyPost && (
               <button
                 type='button'
                 onClick={(e) => {
                   e.stopPropagation();
-                  onQuote?.(post);
+                  onShowThread(post.id);
                 }}
-                class={actionButtonClass('idle')}
-                title='引用'
-                aria-label='引用'
+                class={textButtonClass}
               >
-                <QuoteIcon />
+                このスレッドを表示
               </button>
             )}
-            {!(onLike || onUndoLike) && post.favourites_count > 0 && (
-              <span class={`${actionSlotClass} text-sm ${post.favourited ? 'text-accent' : 'text-muted'}`}>
-                <HeartIcon filled={post.favourited === true} />
-                <span>{post.favourites_count}</span>
-              </span>
-            )}
-            {(onLike || onUndoLike) && (
+            {canTranslate && (
               <button
                 type='button'
-                onClick={handleLikeClick}
-                class={actionButtonClass(
-                  post.favourited ? 'active' : isLiking || isUndoingLike ? 'pending' : 'idle',
-                )}
-                title={isLiking
-                  ? 'いいね中...'
-                  : isUndoingLike
-                  ? 'いいね取り消し中...'
-                  : post.favourited
-                  ? 'いいねを取り消す'
-                  : 'いいね'}
-                aria-label={post.favourited ? 'いいねを取り消す' : 'いいね'}
-                disabled={isLiking || isUndoingLike}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleTranslateClick();
+                }}
+                class={textButtonClass}
+                disabled={isTranslating}
               >
-                <HeartIcon filled={post.favourited === true} />
-                {post.favourites_count > 0 && <span>{post.favourites_count}</span>}
+                {isTranslating
+                  ? '翻訳しています'
+                  : translation === null
+                  ? '翻訳'
+                  : isTranslationShown
+                  ? '原文のみ表示'
+                  : '翻訳を表示'}
               </button>
             )}
-            <BookmarkButton
-              bookmarked={post.bookmarked}
-              onBookmark={onBookmark === undefined ? undefined : () => onBookmark(post.id)}
-              onUndoBookmark={onUndoBookmark === undefined ? undefined : () => onUndoBookmark(post.id)}
-            />
-            {onEmojiReact && (
-              <div class='flex min-w-0 flex-[0_1_2.75rem]'>
+          </div>
+        )}
+        {(reactions.length > 0 || (myReactions?.length ?? 0) > 0) && (
+          <div class='mt-2.5 flex flex-wrap items-center gap-1.5'>
+            {reactions.map((reaction) => {
+              const isMyReaction = myReactions === undefined ? reaction.me : myReactions.includes(reaction.emoji);
+              const emojiUrl = safeUrl(reaction.url);
+
+              return (
                 <button
+                  key={reaction.emoji}
                   type='button'
+                  aria-pressed={isMyReaction ? 'true' : 'false'}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onToggleEmojiPicker?.();
+                    if (isMyReaction && onUndoEmojiReact) {
+                      onUndoEmojiReact(post.id, reaction.emoji);
+                    } else if (!isMyReaction && onEmojiReact) {
+                      onEmojiReact(post.id, reaction.emoji);
+                    }
                   }}
-                  class={actionButtonClass(isEmojiReacting ? 'pending' : 'idle')}
-                  title={isEmojiReacting ? 'リアクション中...' : 'リアクション (e)'}
-                  aria-label='リアクション'
-                  disabled={isEmojiReacting}
+                  class={`relative inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-sm after:absolute after:inset-x-0 after:-inset-y-1 touch:h-9 ${
+                    isMyReaction ? 'bg-accent text-white' : 'bg-field text-ink hover:bg-line'
+                  }`}
+                  title={isMyReaction ? 'クリックで取り消す' : 'クリックでリアクション'}
                 >
-                  <svg
-                    xmlns='http://www.w3.org/2000/svg'
-                    class='h-5 w-5'
-                    fill='none'
-                    viewBox='0 0 24 24'
-                    stroke='currentColor'
-                    stroke-width='2'
-                  >
-                    <path
-                      stroke-linecap='round'
-                      stroke-linejoin='round'
-                      d='M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z'
-                    />
-                  </svg>
+                  {emojiUrl
+                    ? (
+                      <img
+                        src={emojiUrl}
+                        alt={reaction.emoji}
+                        class='w-4 h-4 object-contain'
+                      />
+                    )
+                    : reaction.emoji}
+                  <span>{reaction.count}</span>
                 </button>
-                <EmojiPicker
-                  isOpen={isEmojiPickerOpen ?? false}
-                  onClose={() => onToggleEmojiPicker?.()}
-                  onSelect={(emoji) => {
-                    onEmojiReact(post.id, emoji);
-                    onToggleEmojiPicker?.();
-                  }}
-                  isLoading={isEmojiReacting}
-                />
-              </div>
-            )}
-            {isOwner && (
-              <button
-                type='button'
-                onClick={handleDeleteClick}
-                class={actionButtonClass(isDeleting ? 'pending' : 'idle')}
-                title={isDeleting ? '削除中...' : '投稿を削除'}
-                aria-label='投稿を削除'
-                disabled={isDeleting}
-              >
-                <svg
-                  xmlns='http://www.w3.org/2000/svg'
-                  class='h-5 w-5'
-                  fill='none'
-                  viewBox='0 0 24 24'
-                  stroke='currentColor'
-                  stroke-width='2'
-                >
-                  <path
-                    stroke-linecap='round'
-                    stroke-linejoin='round'
-                    d='M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16'
-                  />
-                </svg>
-              </button>
-            )}
-            <PostMenu items={menuItems} />
+              );
+            })}
           </div>
-          {translationError !== '' && <Notice tone='error'>{translationError}</Notice>}
-          {/* Reactions display */}
-          {(reactions.length > 0 || (myReactions?.length ?? 0) > 0) && (
-            <div class='mt-2 flex flex-wrap items-center gap-1'>
-              {reactions.map((reaction) => {
-                const isMyReaction = myReactions === undefined ? reaction.me : myReactions.includes(reaction.emoji);
-                const emojiUrl = safeUrl(reaction.url);
-
-                return (
-                  <button
-                    key={reaction.emoji}
-                    type='button'
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (isMyReaction && onUndoEmojiReact) {
-                        onUndoEmojiReact(post.id, reaction.emoji);
-                      } else if (!isMyReaction && onEmojiReact) {
-                        onEmojiReact(post.id, reaction.emoji);
-                      }
-                    }}
-                    class={`inline-flex min-h-8 items-center gap-1 rounded-md border px-2 text-sm transition-colors ${
-                      isMyReaction ? 'border-accent text-accent' : 'border-line text-ink hover:bg-surface'
-                    }`}
-                    title={isMyReaction ? 'クリックで取り消す' : 'クリックでリアクション'}
-                  >
-                    {emojiUrl
-                      ? (
-                        <img
-                          src={emojiUrl}
-                          alt={reaction.emoji}
-                          class='w-4 h-4 object-contain'
-                        />
-                      )
-                      : reaction.emoji}
-                    <span class='text-xs'>{reaction.count}</span>
-                  </button>
-                );
-              })}
-            </div>
+        )}
+        {isDeleting && <p role='status' class='mt-2 text-sm text-muted'>削除中</p>}
+        <PostActions
+          aside={
+            <>
+              <BookmarkButton
+                bookmarked={post.bookmarked}
+                onBookmark={onBookmark === undefined ? undefined : () => onBookmark(post.id)}
+                onUndoBookmark={onUndoBookmark === undefined ? undefined : () => onUndoBookmark(post.id)}
+              />
+              <PostMenu items={menuItems} />
+            </>
+          }
+        >
+          {onReply && (
+            <ActionButton
+              label='返信'
+              title='返信 (p)'
+              count={post.replies_count}
+              onClick={() => onReply(post.id, post.account.acct, post.visibility, post)}
+            >
+              <ReplyIcon />
+            </ActionButton>
           )}
-        </div>
+          {!(onRepost || onUndoRepost) && post.reblogs_count > 0 && (
+            <ActionCount label='リポスト' count={post.reblogs_count} active={post.reblogged === true}>
+              <RepostIcon filled={post.reblogged === true} />
+            </ActionCount>
+          )}
+          {(onRepost || onUndoRepost) && (
+            <ActionButton
+              label={post.reblogged ? 'リポストを取り消す' : 'リポスト'}
+              title={isReposting
+                ? 'リポスト中...'
+                : isUndoingRepost
+                ? 'リポスト取り消し中...'
+                : post.reblogged
+                ? 'リポストを取り消す'
+                : 'リポスト'}
+              count={post.reblogs_count}
+              tone={post.reblogged ? 'active' : isReposting || isUndoingRepost ? 'pending' : 'idle'}
+              disabled={isReposting || isUndoingRepost}
+              onClick={handleRepostClick}
+            >
+              <RepostIcon filled={post.reblogged === true} />
+            </ActionButton>
+          )}
+          {canQuote && (
+            <ActionButton
+              label='引用'
+              onClick={(e) => {
+                e.stopPropagation();
+                onQuote?.(post);
+              }}
+            >
+              <QuoteIcon />
+            </ActionButton>
+          )}
+          {!(onLike || onUndoLike) && post.favourites_count > 0 && (
+            <ActionCount label='いいね' count={post.favourites_count} active={post.favourited === true}>
+              <HeartIcon filled={post.favourited === true} />
+            </ActionCount>
+          )}
+          {(onLike || onUndoLike) && (
+            <ActionButton
+              label={post.favourited ? 'いいねを取り消す' : 'いいね'}
+              title={isLiking
+                ? 'いいね中...'
+                : isUndoingLike
+                ? 'いいね取り消し中...'
+                : post.favourited
+                ? 'いいねを取り消す'
+                : 'いいね'}
+              count={post.favourites_count}
+              tone={post.favourited ? 'active' : isLiking || isUndoingLike ? 'pending' : 'idle'}
+              disabled={isLiking || isUndoingLike}
+              onClick={handleLikeClick}
+            >
+              <HeartIcon filled={post.favourited === true} />
+            </ActionButton>
+          )}
+          {onEmojiReact && (
+            <span class={actionSlotClass}>
+              <button
+                ref={reactionButtonRef}
+                type='button'
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleEmojiPicker?.();
+                }}
+                class={actionButtonClass(isEmojiReacting ? 'pending' : 'idle')}
+                title={isEmojiReacting ? 'リアクション中...' : 'リアクション (e)'}
+                aria-label='リアクション'
+                aria-expanded={isEmojiPickerOpen ? 'true' : 'false'}
+                disabled={isEmojiReacting}
+              >
+                <SmileIcon />
+              </button>
+              <EmojiPicker
+                isOpen={isEmojiPickerOpen ?? false}
+                anchor={reactionButtonRef}
+                onClose={() => onToggleEmojiPicker?.()}
+                onSelect={(emoji) => {
+                  onEmojiReact(post.id, emoji);
+                  onToggleEmojiPicker?.();
+                }}
+                isLoading={isEmojiReacting}
+              />
+            </span>
+          )}
+        </PostActions>
+        {translationError !== '' && <Notice tone='error'>{translationError}</Notice>}
       </div>
     </article>
   );

@@ -31,12 +31,13 @@ import { FollowToggleButton } from '../components/FollowToggleButton.tsx';
 import { MessageButton } from '../components/MessageButton.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { PagedList } from '../components/PagedList.tsx';
+import { PostMenu, type PostMenuItem } from '../components/PostMenu.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { ProfileHeader } from '../components/ProfileHeader.tsx';
 import type { ReportCategory } from '../components/ReportModal.tsx';
 import { ReportModal } from '../components/ReportModal.tsx';
 import { statusActionProps, type StatusActions } from '../components/statusActionProps.ts';
-import { iconButtonClass, postContentClass, secondaryButtonClass } from '../components/styles.ts';
+import { postContentClass, primaryButtonClass } from '../components/styles.ts';
 import { TabList } from '../components/Tabs.tsx';
 import { appendUniqueById } from '../hooks/appendUnique.ts';
 import { fediverseChatPath, fediverseErrorMessageOf } from '../hooks/fediverseConversation.ts';
@@ -135,6 +136,29 @@ export const RemoteUserPage = ({
   const logoUrl = safeUrl(account.avatar);
   const headerUrl = profileHeaderUrl(account.header);
   const profileUrl = safeUrl(account.url);
+  const menuItems: readonly PostMenuItem[] = [
+    ...(isLoggedIn
+      ? [
+        {
+          key: 'mute',
+          label: isMuted ? 'ミュート解除' : 'ミュート',
+          kind: 'action',
+          onSelect: () => isMuting ? undefined : isMuted ? onUnmute() : onMute(),
+        } as const,
+        {
+          key: 'block',
+          label: isBlocked ? 'ブロック解除' : 'ブロック',
+          kind: 'action',
+          danger: !isBlocked,
+          onSelect: () => isBlocking ? undefined : isBlocked ? onUnblock() : onBlock(),
+        } as const,
+        { key: 'report', label: '通報', kind: 'action', danger: true, onSelect: onReportOpen } as const,
+      ]
+      : []),
+    ...(profileUrl
+      ? [{ key: 'open-original', label: '元のプロフィールを表示', kind: 'link', href: profileUrl } as const]
+      : []),
+  ];
 
   return (
     <>
@@ -144,12 +168,36 @@ export const RemoteUserPage = ({
         initial={displayName.charAt(0).toUpperCase()}
         name={<CustomEmojiText text={displayName} emojis={account.emojis} />}
         handle={`@${handle}`}
-        marks={(account.bot || account.locked) && (
-          <p class='flex gap-2 text-xs text-muted'>
+        marks={(account.bot || account.locked || isMuted || isBlocked) && (
+          <p class='flex flex-wrap gap-2 text-xs text-muted'>
             {account.bot && <span>bot</span>}
             {account.locked && <span>承認制</span>}
+            {isMuted && <span class='font-bold text-danger'>ミュート中</span>}
+            {isBlocked && <span class='font-bold text-danger'>ブロック中</span>}
           </p>
         )}
+        actions={
+          <>
+            <PostMenu items={menuItems} />
+            {isLoggedIn
+              ? (
+                <>
+                  {onMessage !== undefined && (
+                    <MessageButton
+                      disabled={isOpeningMessage === true}
+                      onClick={onMessage}
+                    />
+                  )}
+                  <FollowToggleButton
+                    following={isFollowing}
+                    disabled={isTogglingFollow}
+                    onClick={isFollowing ? onUnfollow : onFollow}
+                  />
+                </>
+              )
+              : <a href='/sign-in' class={primaryButtonClass}>ログインしてフォロー</a>}
+          </>
+        }
       >
         {account.note !== '' && (
           <div
@@ -161,17 +209,17 @@ export const RemoteUserPage = ({
 
         {account.fields.length > 0 && (
           <table class='w-full table-fixed text-sm'>
-            <tbody class='divide-y divide-line'>
+            <tbody>
               {account.fields.map((field) => (
                 <tr>
                   <th
                     scope='row'
-                    class='w-1/3 py-2 pr-4 text-left align-top font-bold text-muted [overflow-wrap:anywhere]'
+                    class='w-1/3 py-1 pr-4 text-left align-top font-bold text-muted [overflow-wrap:anywhere]'
                   >
                     <CustomEmojiText text={field.name} emojis={account.emojis} />
                   </th>
                   <td
-                    class='py-2 align-top text-ink [&_a]:text-accent hover:[&_a]:underline [overflow-wrap:anywhere] [&_.invisible]:visible'
+                    class='py-1 align-top text-ink [&_a]:text-accent hover:[&_a]:underline [overflow-wrap:anywhere] [&_.invisible]:visible'
                     dangerouslySetInnerHTML={{ __html: field.value }}
                   />
                 </tr>
@@ -179,186 +227,7 @@ export const RemoteUserPage = ({
             </tbody>
           </table>
         )}
-
-        <div class='flex flex-wrap items-center gap-1'>
-          {isLoggedIn
-            ? (
-              <>
-                <FollowToggleButton
-                  following={isFollowing}
-                  disabled={isTogglingFollow}
-                  onClick={isFollowing ? onUnfollow : onFollow}
-                />
-                {isMuted
-                  ? (
-                    <button
-                      type='button'
-                      onClick={onUnmute}
-                      disabled={isMuting}
-                      class={iconButtonClass(true)}
-                      title='ミュート解除'
-                      aria-label='ミュート解除'
-                    >
-                      <svg
-                        xmlns='http://www.w3.org/2000/svg'
-                        class='h-5 w-5'
-                        fill='none'
-                        viewBox='0 0 24 24'
-                        stroke='currentColor'
-                        stroke-width='2'
-                      >
-                        <path
-                          stroke-linecap='round'
-                          stroke-linejoin='round'
-                          d='M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z'
-                        />
-                        <path
-                          stroke-linecap='round'
-                          stroke-linejoin='round'
-                          d='M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2'
-                        />
-                      </svg>
-                    </button>
-                  )
-                  : (
-                    <button
-                      type='button'
-                      onClick={onMute}
-                      disabled={isMuting}
-                      class={iconButtonClass(false)}
-                      title='ミュート'
-                      aria-label='ミュート'
-                    >
-                      <svg
-                        xmlns='http://www.w3.org/2000/svg'
-                        class='h-5 w-5'
-                        fill='none'
-                        viewBox='0 0 24 24'
-                        stroke='currentColor'
-                        stroke-width='2'
-                      >
-                        <path
-                          stroke-linecap='round'
-                          stroke-linejoin='round'
-                          d='M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z'
-                        />
-                        <path
-                          stroke-linecap='round'
-                          stroke-linejoin='round'
-                          d='M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2'
-                        />
-                      </svg>
-                    </button>
-                  )}
-                {isBlocked
-                  ? (
-                    <button
-                      type='button'
-                      onClick={onUnblock}
-                      disabled={isBlocking}
-                      class={iconButtonClass(true)}
-                      title='ブロック解除'
-                      aria-label='ブロック解除'
-                    >
-                      <svg
-                        xmlns='http://www.w3.org/2000/svg'
-                        class='h-5 w-5'
-                        fill='none'
-                        viewBox='0 0 24 24'
-                        stroke='currentColor'
-                        stroke-width='2'
-                      >
-                        <path
-                          stroke-linecap='round'
-                          stroke-linejoin='round'
-                          d='M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636'
-                        />
-                      </svg>
-                    </button>
-                  )
-                  : (
-                    <button
-                      type='button'
-                      onClick={onBlock}
-                      disabled={isBlocking}
-                      class={iconButtonClass(false)}
-                      title='ブロック'
-                      aria-label='ブロック'
-                    >
-                      <svg
-                        xmlns='http://www.w3.org/2000/svg'
-                        class='h-5 w-5'
-                        fill='none'
-                        viewBox='0 0 24 24'
-                        stroke='currentColor'
-                        stroke-width='2'
-                      >
-                        <path
-                          stroke-linecap='round'
-                          stroke-linejoin='round'
-                          d='M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636'
-                        />
-                      </svg>
-                    </button>
-                  )}
-                <button
-                  type='button'
-                  onClick={onReportOpen}
-                  class={iconButtonClass(false)}
-                  title='通報'
-                  aria-label='通報'
-                >
-                  <svg
-                    xmlns='http://www.w3.org/2000/svg'
-                    class='h-5 w-5'
-                    fill='none'
-                    viewBox='0 0 24 24'
-                    stroke='currentColor'
-                    stroke-width='2'
-                  >
-                    <path
-                      stroke-linecap='round'
-                      stroke-linejoin='round'
-                      d='M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9'
-                    />
-                  </svg>
-                </button>
-                {onMessage !== undefined && (
-                  <MessageButton
-                    disabled={isOpeningMessage === true}
-                    onClick={onMessage}
-                  />
-                )}
-                {isReported && <span role='status' class='text-sm text-ink'>通報しました</span>}
-              </>
-            )
-            : <a href='/sign-in' class={secondaryButtonClass}>ログインしてフォロー</a>}
-          {profileUrl && (
-            <a
-              href={profileUrl}
-              target='_blank'
-              rel='noopener noreferrer'
-              class={iconButtonClass(false)}
-              title='元のプロフィールを表示'
-              aria-label='元のプロフィールを表示'
-            >
-              <svg
-                xmlns='http://www.w3.org/2000/svg'
-                class='h-5 w-5'
-                fill='none'
-                viewBox='0 0 24 24'
-                stroke='currentColor'
-                stroke-width='2'
-              >
-                <path
-                  stroke-linecap='round'
-                  stroke-linejoin='round'
-                  d='M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14'
-                />
-              </svg>
-            </a>
-          )}
-        </div>
+        {isReported && <p role='status' class='text-sm text-ink'>通報しました</p>}
         {messageError !== undefined && <Notice tone='error'>{messageError}</Notice>}
       </ProfileHeader>
 
@@ -373,7 +242,7 @@ export const RemoteUserPage = ({
       )}
 
       {isRemoteFollowListTab(tab)
-        ? <section class='py-2' aria-label={FOLLOW_LIST_HEADINGS[tab]}>{children}</section>
+        ? <section aria-label={FOLLOW_LIST_HEADINGS[tab]}>{children}</section>
         : (
           <section aria-label='投稿'>
             {reply !== undefined && <FediverseReplyModal dialog={reply} />}
@@ -519,7 +388,7 @@ const App = () => {
       } catch (error) {
         setData({
           error: isNotFoundError(error)
-            ? `Remote actor with ID "${actorId}" was not found.`
+            ? 'このアカウントは見つかりません'
             : error instanceof Error
             ? error.message
             : String(error),

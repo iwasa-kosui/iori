@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'hono/jsx';
+import { type RefObject, useEffect, useRef } from 'hono/jsx';
 
 import { LOCAL_CUSTOM_EMOJIS } from '../../domain/emojiReact/localCustomEmoji.ts';
+import { menuPosition } from './menuPosition.ts';
 
 const UNICODE_EMOJI_LIST = ['👍', '❤️', '😂', '🎉', '🔥', '👀', '🤔', '😢', '😱', '🥹', '✨', '👏'] as const;
 
@@ -17,24 +18,44 @@ type Props = Readonly<{
   onClose: () => void;
   onSelect: (emoji: string) => void;
   isLoading?: boolean;
+  /** 開いたボタン。位置の基準にする */
+  anchor?: RefObject<HTMLElement | null>;
 }>;
 
-export const EmojiPicker = ({ isOpen, onClose, onSelect, isLoading }: Props) => {
+export const EmojiPicker = ({ isOpen, onClose, onSelect, isLoading, anchor }: Props) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
 
+    // 最前面の層に出すので、ダイアログやスクロール枠の中でも切れない
+    const picker = containerRef.current;
+    const button = anchor?.current;
+    if (picker?.matches(':popover-open') === false) picker.showPopover();
+    if (picker !== null && button !== null && button !== undefined) {
+      const { top, left } = menuPosition(
+        button.getBoundingClientRect(),
+        { width: picker.offsetWidth, height: picker.offsetHeight },
+        { width: window.innerWidth, height: window.innerHeight },
+      );
+      picker.style.top = `${top}px`;
+      picker.style.left = `${left}px`;
+    }
+
     const handleClickOutside = (e: MouseEvent) => {
+      if (anchor?.current?.contains(e.target as Node) === true) return;
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         onClose();
       }
     };
+    const handleScroll = () => onClose();
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
+        anchor?.current?.focus();
       }
       // Number keys 1-9 for quick selection
       const num = parseInt(e.key, 10);
@@ -45,10 +66,13 @@ export const EmojiPicker = ({ isOpen, onClose, onSelect, isLoading }: Props) => 
     };
 
     document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
+    // ダイアログの Escape より先に受け取る
+    document.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('scroll', handleScroll, { capture: true, passive: true });
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('scroll', handleScroll, { capture: true });
     };
   }, [isOpen, onClose, onSelect]);
 
@@ -57,7 +81,11 @@ export const EmojiPicker = ({ isOpen, onClose, onSelect, isLoading }: Props) => 
   return (
     <div
       ref={containerRef}
-      class='fade-in absolute bottom-full left-0 z-50 mb-2 w-max rounded-md border border-line bg-canvas p-2 shadow-overlay'
+      popover='manual'
+      role='group'
+      aria-label='リアクション'
+      class='popup glass w-max rounded-[18px] p-1.5'
+      onClick={(e: Event) => e.stopPropagation()}
     >
       {isLoading
         ? (
@@ -66,7 +94,7 @@ export const EmojiPicker = ({ isOpen, onClose, onSelect, isLoading }: Props) => 
           </div>
         )
         : (
-          <div class='grid grid-cols-7 gap-1'>
+          <div class='grid grid-cols-6 gap-0.5 md:grid-cols-7'>
             {EMOJI_LIST.map((emoji, index) => {
               const imagePath = customEmojiPath(emoji);
               return (
@@ -74,7 +102,7 @@ export const EmojiPicker = ({ isOpen, onClose, onSelect, isLoading }: Props) => 
                   key={emoji}
                   type='button'
                   onClick={() => onSelect(emoji)}
-                  class='w-9 h-9 flex items-center justify-center text-xl hover:bg-surface rounded-md transition-colors relative group'
+                  class='w-10 h-10 flex items-center justify-center text-xl hover:bg-ink/10 rounded-xl relative group'
                   title={`${emoji} (${index + 1})`}
                 >
                   {imagePath === undefined ? emoji : <img src={imagePath} alt={emoji} class='w-6 h-6 object-contain' />}

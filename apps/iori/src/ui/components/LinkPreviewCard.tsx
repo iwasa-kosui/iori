@@ -1,5 +1,6 @@
 import type { IoriStatusExtension } from '../../adaptor/mastodon/entities.ts';
 import { safeUrl } from '../../helper/safeUrl.ts';
+import { quoteBoxClass } from './styles.ts';
 
 type LinkPreview = IoriStatusExtension['link_previews'][number];
 
@@ -27,7 +28,7 @@ export const LinkPreviewCard = ({ preview }: Props) => {
       href={previewUrl}
       target='_blank'
       rel='noopener noreferrer'
-      class='block rounded-lg border border-line overflow-hidden hover:bg-surface transition-colors'
+      class={`${quoteBoxClass} hover:bg-field`}
     >
       <div class='flex'>
         {imageUrl && (

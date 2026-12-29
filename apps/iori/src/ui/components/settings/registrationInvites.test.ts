@@ -2,13 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createTranslator } from '../../../i18n/translator.ts';
 import { toApiError } from '../../api/mastodonClient.ts';
-import {
-  canRevokeInvite,
-  classifyInviteFailure,
-  formatInviteDate,
-  inviteStatusLabel,
-  shouldNoteInviteUnavailable,
-} from './registrationInvites.ts';
+import { canRevokeInvite, classifyInviteFailure, formatInviteDate, inviteStatusLabel } from './registrationInvites.ts';
 
 const t = createTranslator('ja');
 
@@ -61,17 +55,6 @@ describe('canRevokeInvite', () => {
     expect(
       (['active', 'used', 'expired', 'revoked'] as const).map((status) => canRevokeInvite(status)),
     ).toEqual([true, false, false, false]);
-  });
-});
-
-describe('shouldNoteInviteUnavailable', () => {
-  it('登録方式が分かっていて招待制でないときだけ、注意を出す', () => {
-    expect([
-      shouldNoteInviteUnavailable(undefined),
-      shouldNoteInviteUnavailable('invite'),
-      shouldNoteInviteUnavailable('open'),
-      shouldNoteInviteUnavailable('admin_created'),
-    ]).toEqual([false, false, true, true]);
   });
 });
 

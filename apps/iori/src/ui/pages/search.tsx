@@ -23,15 +23,17 @@ import {
 import { BlueskyActorSearchResults, BlueskyPostSearchResults } from '../components/BlueskySearchResults.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import { PageHeader } from '../components/PageHeader.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { statusActionProps } from '../components/statusActionProps.ts';
 import {
+  cardClass,
   hintClass,
   inputClass,
   labelClass,
-  pageTitleClass,
   primaryButtonClass,
   secondaryButtonClass,
+  sectionHeadingClass,
   textButtonClass,
 } from '../components/styles.ts';
 import { SummaryText } from '../components/SummaryText.tsx';
@@ -227,12 +229,12 @@ const SearchPage = () => {
 
   return (
     <section class='mb-8'>
-      <h1 class={pageTitleClass}>検索</h1>
+      <PageHeader title='検索' />
 
-      <form class='mb-2 flex gap-2' onSubmit={handleSubmit}>
+      <form class='mb-3 flex gap-2' onSubmit={handleSubmit}>
         <input
           type='search'
-          class={inputClass}
+          class={`${inputClass} !bg-paper shadow-card`}
           placeholder='検索語'
           aria-label='検索語'
           maxLength={300}
@@ -256,7 +258,7 @@ const SearchPage = () => {
       {source === 'iori' && (
         <>
           <FediverseReplyModal dialog={reply} />
-          <section class='space-y-3 border-b border-line py-4'>
+          <section class={`${cardClass} mb-3 space-y-3 p-4`}>
             <h2 class='text-base font-bold text-ink'>要約</h2>
             <div class='grid grid-cols-1 gap-3 sm:grid-cols-2'>
               <label class={labelClass}>
@@ -307,7 +309,7 @@ const SearchPage = () => {
                   </p>
                 )}
                 {summary.result.citations.length > 0 && (
-                  <ol>
+                  <ol class='[&_article]:bg-field [&_article]:shadow-none'>
                     {summary.result.citations.map((citation) => (
                       <li key={citation.n}>
                         <p class={noticeClass}>[{citation.n}]</p>
@@ -339,7 +341,7 @@ const SearchPage = () => {
           )}
           {remoteStatuses.length > 0 && (
             <div>
-              <h2 class='pt-4 font-bold text-ink'>相手のサーバーの投稿</h2>
+              <h2 class={sectionHeadingClass}>相手のサーバーの投稿</h2>
               {remoteStatuses.map((status) => (
                 <PostView
                   key={status.id}
@@ -353,7 +355,7 @@ const SearchPage = () => {
           )}
           {searched !== null && !isSearching && (
             <div>
-              <div class={`${noticeClass} border-b border-line py-3`}>
+              <div class={`${noticeClass} mb-3 px-1`}>
                 <p>使った語: {[...searched.terms.original, ...searched.terms.expanded].join(' / ')}</p>
                 {searched.expansion === 'failed' && <p>検索語の展開に失敗したため、入力した語だけで検索しました</p>}
               </div>

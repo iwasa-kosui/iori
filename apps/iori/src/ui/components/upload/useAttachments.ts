@@ -1,56 +1,53 @@
 import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
 
-import { uploadMedia } from '../../api/mastodonClient.ts';
+import { isMastodonApiError, uploadMedia } from '../../api/mastodonClient.ts';
 import { downscaleImageForUpload } from '../imageDownscale.ts';
-import { attachmentBlockReason, Attachments, planSelection, uploadedMediaOf } from './attachment.ts';
-import { attachmentProblem } from './imageRules.ts';
+import { attachmentBlockReason, Attachments, planSelection, selectionMessage, uploadedMediaOf } from './attachment.ts';
+import { attachmentProblem, GIF_MAX_BYTES } from './imageRules.ts';
 
 export const MAX_ATTACHMENTS = 4;
 
-export const useAttachments = (max: number = MAX_ATTACHMENTS) => {
+export const useAttachments = (
+  { max = MAX_ATTACHMENTS, gifMaxBytes = GIF_MAX_BYTES }: Readonly<{ max?: number; gifMaxBytes?: number }> = {},
+) => {
   const [state, setState] = useState<Attachments>(Attachments.empty);
   const stateRef = useRef(state);
   const nextKey = useRef(0);
-  const previewUrls = useRef(new Set<string>());
 
   const apply = useCallback((change: (current: Attachments) => Attachments) => {
-    stateRef.current = change(stateRef.current!);
+    const before = stateRef.current!;
+    stateRef.current = change(before);
+    Attachments.releasedPreviewUrls(before, stateRef.current).forEach((url) => URL.revokeObjectURL(url));
     setState(stateRef.current);
   }, []);
 
-  // 外した画像と、閉じた画面の画像の Object URL を解放する
-  useEffect(() => {
-    const inUse = new Set(state.items.map((item) => item.previewUrl));
-    for (const url of previewUrls.current!) {
-      if (!inUse.has(url)) {
-        URL.revokeObjectURL(url);
-        previewUrls.current!.delete(url);
-      }
-    }
-  }, [state]);
-  useEffect(() => () => previewUrls.current!.forEach((url) => URL.revokeObjectURL(url)), []);
+  useEffect(() => () => stateRef.current!.items.forEach((item) => URL.revokeObjectURL(item.previewUrl)), []);
 
   const upload = useCallback(async (key: string, file: File) => {
     try {
       const media = await uploadMedia(await downscaleImageForUpload(file));
       apply((current) => Attachments.succeed(current, key, { id: media.id, url: media.url }));
     } catch (error) {
-      apply((current) => Attachments.fail(current, key, (error as Error).message));
+      console.error('Failed to upload the image:', error);
+      const failure = isMastodonApiError(error) && error.status === 422 ? 'rejected' : 'unreachable';
+      apply((current) => Attachments.fail(current, key, failure));
     }
   }, []);
 
   const addFiles = useCallback((files: readonly File[]) => {
     if (files.length === 0) return;
-    const plan = planSelection(files, Math.max(0, max - stateRef.current!.items.length), max, attachmentProblem);
+    const plan = planSelection(
+      files,
+      Math.max(0, max - stateRef.current!.items.length),
+      (file) => attachmentProblem(file, gifMaxBytes),
+    );
     const added = plan.accepted.map((file) => {
       nextKey.current = nextKey.current! + 1;
-      const previewUrl = URL.createObjectURL(file);
-      previewUrls.current!.add(previewUrl);
-      return { key: `attachment-${nextKey.current}`, file, previewUrl };
+      return { key: `attachment-${nextKey.current}`, file, previewUrl: URL.createObjectURL(file) };
     });
-    apply((current) => Attachments.add(current, added, plan.problems));
+    apply((current) => Attachments.add(current, added, plan.notice));
     for (const entry of added) void upload(entry.key, entry.file);
-  }, [max, upload]);
+  }, [max, gifMaxBytes, upload]);
 
   const retry = useCallback((key: string) => {
     const item = stateRef.current!.items.find((candidate) => candidate.key === key);
@@ -59,12 +56,10 @@ export const useAttachments = (max: number = MAX_ATTACHMENTS) => {
     void upload(key, item.file);
   }, [upload]);
 
-  const uploaded = uploadedMediaOf(state);
-
   return {
     items: state.items,
-    problems: state.problems,
-    uploaded,
+    problem: selectionMessage(state.notice, { max, gifMaxBytes }),
+    uploaded: uploadedMediaOf(state),
     hasImages: state.items.length > 0,
     isUploading: state.items.some((item) => item.kind === 'uploading'),
     blockReason: attachmentBlockReason(state),

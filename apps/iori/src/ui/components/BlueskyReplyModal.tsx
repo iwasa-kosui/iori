@@ -2,7 +2,7 @@ import { blueskyReplyExcerpt, blueskyReplyRemaining, canSendBlueskyPost } from '
 import type { UseBlueskyPostDialogReturn } from '../hooks/useBlueskyPostDialog.ts';
 import { BlueskyInteractionSettings } from './BlueskyInteractionSettings.tsx';
 import { ReplyDialogShell } from './ReplyDialogShell.tsx';
-import { inputClass } from './styles.ts';
+import { inputClass, quoteBoxClass } from './styles.ts';
 
 type Props = Readonly<{
   dialog: UseBlueskyPostDialogReturn;
@@ -12,7 +12,7 @@ type Props = Readonly<{
 }>;
 
 export const BlueskyReplyModal = (
-  { dialog, title, submitLabel, placeholder = '返信を入力（⌘+Enter で送信）' }: Props,
+  { dialog, title, submitLabel, placeholder = '返信を入力' }: Props,
 ) => {
   const {
     target,
@@ -48,7 +48,7 @@ export const BlueskyReplyModal = (
       canSubmit={canSubmit}
       errorText={errorText}
       target={
-        <div class='mb-3 rounded-md border border-line p-3 text-sm'>
+        <div class={`mb-3 ${quoteBoxClass} px-3 py-2.5 text-sm`}>
           <div class='flex flex-wrap items-baseline gap-x-2 min-w-0'>
             <span class='truncate font-semibold text-ink'>
               {target.authorDisplayName ?? target.authorHandle}
@@ -63,7 +63,7 @@ export const BlueskyReplyModal = (
       media={media}
       counter={
         <span
-          class={`mr-auto self-center text-sm ${remaining < 0 ? 'text-accent font-medium' : 'text-muted'}`}
+          class={`mr-auto self-center text-sm ${remaining < 0 ? 'text-danger font-bold' : 'text-muted'}`}
         >
           {remaining}
         </span>
@@ -100,6 +100,6 @@ export const BlueskyQuoteModal = ({ dialog }: Readonly<{ dialog: UseBlueskyPostD
     dialog={dialog}
     title='引用'
     submitLabel='引用して投稿'
-    placeholder='コメントを入力（⌘+Enter で送信）'
+    placeholder='コメントを入力'
   />
 );

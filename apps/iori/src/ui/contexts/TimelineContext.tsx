@@ -87,6 +87,8 @@ export const TimelineProvider: FC<PropsWithChildren> = ({ children }) => {
   const actions = usePostActions({
     updateTimelineItem: timeline.updateTimelineItem,
     updateThreadPost: thread.updateThreadPost,
+    updateRepostedItem: timeline.updateTimelineItem,
+    onRepostUndone: timeline.undoOwnRepost,
     removePost: timeline.removePost,
     removeAccountPosts: timeline.removeAccountPosts,
     refreshTimeline: async () => {
@@ -150,22 +152,10 @@ export const TimelineProvider: FC<PropsWithChildren> = ({ children }) => {
     scrollToSelected: ui.scrollToSelected,
     emojiPickerOpenForIndex: ui.emojiPickerOpenForIndex,
     setEmojiPickerOpenForIndex: ui.setEmojiPickerOpenForIndex,
-    replyingToPostId: reply.replyingToPostId ?? blueskyReply.target?.feedItemId ?? blueskyQuote.target?.feedItemId
-      ?? quote.target?.id ?? edit.target?.id ?? null,
-    isSendingReply: reply.isSendingReply,
-    threadModalPostId: thread.threadModalPostId,
     onLike: actions.like,
     onUndoLike: actions.undoLike,
     onReply: reply.openReplyDialog,
     onBlueskyReply: blueskyReply.open,
-    onCancelReply: () => {
-      reply.closeReplyDialog();
-      blueskyReply.close();
-      blueskyQuote.close();
-      quote.close();
-      edit.close();
-    },
-    onCloseThread: thread.closeThread,
   });
 
   const value = useMemo(

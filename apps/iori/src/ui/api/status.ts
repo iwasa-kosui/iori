@@ -80,3 +80,18 @@ export const removeStatusesByAccountId = (
   accountId: string,
 ): readonly Status[] =>
   statuses.filter((status) => status.account.id !== accountId && displayStatus(status).account.id !== accountId);
+
+/** 同じ投稿の行がほかにあれば自分のリポストの行を外し、無ければ元の投稿の行にする */
+export const withRepostUndone = (
+  statuses: readonly Status[],
+  viewerAccountId: string,
+  original: Status,
+): readonly Status[] => {
+  const isOwnRepost = (status: Status): boolean =>
+    status.reblog?.id === original.id && status.account.id === viewerAccountId;
+  const isShownElsewhere = statuses.some((status) => !isOwnRepost(status) && displayStatus(status).id === original.id);
+  return statuses.flatMap((status) => {
+    if (isOwnRepost(status)) return isShownElsewhere ? [] : [original];
+    return displayStatus(status).id === original.id ? [withUpdatedStatus(status, original)] : [status];
+  });
+};

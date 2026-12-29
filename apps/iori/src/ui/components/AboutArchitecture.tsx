@@ -1,9 +1,11 @@
 import type { Child } from 'hono/jsx';
 
+import { cardClass } from './styles.ts';
+
 type Lang = 'ja' | 'en';
 type Tone = 'worker' | 'fedi' | 'bsky' | 'store' | 'plain';
 
-export const sectionClass = 'border-t border-line py-6';
+export const sectionClass = `${cardClass} mb-3 p-4 md:p-6`;
 export const bodyClass = 'text-muted';
 export const listClass = 'list-disc pl-5 space-y-1 text-muted';
 
@@ -113,7 +115,19 @@ const content = {
         '新しい手がかりほど重くなるように、時間の経過で重みを減らします。',
       ],
     },
-    stack: { title: '使っている技術', items: stack },
+    stack: {
+      title: '使っている技術',
+      items: [
+        { name: '実行環境', value: 'Cloudflare Workers' },
+        { name: 'フレームワーク', value: 'Hono' },
+        { name: '連合', value: 'Fedify' },
+        { name: 'データベース', value: 'Cloudflare D1 + Drizzle ORM' },
+        { name: 'ストレージとキュー', value: 'Cloudflare R2, KV, Queues' },
+        { name: 'AI', value: 'Workers AI' },
+        { name: '検証', value: 'Zod' },
+        { name: 'ビルド', value: 'Vite' },
+      ],
+    },
   },
   en: {
     title: 'How it works',
@@ -215,7 +229,7 @@ const content = {
 type Content = (typeof content)[Lang];
 
 const figureStyle = `
-.ifig{--fig-ink:rgb(var(--ink));--fig-sub:rgb(var(--muted));--fig-line:rgb(var(--line));--fig-card:rgb(var(--canvas));--fig-fill:rgb(var(--surface));--fig-accent:rgb(var(--accent))}
+.ifig{--fig-ink:rgb(var(--ink));--fig-sub:rgb(var(--muted));--fig-line:rgb(var(--line));--fig-card:rgb(var(--paper));--fig-fill:rgb(var(--field));--fig-accent:rgb(var(--accent))}
 .ifig .t{fill:var(--fig-ink);font-size:13.5px;font-weight:700}
 .ifig .m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
 .ifig .s{fill:var(--fig-sub);font-size:11.5px}
@@ -322,7 +336,7 @@ const Packet = (
 const Diagram = (
   { id, height, label, children }: { id: string; height: number; label: string; children: Child },
 ) => (
-  <figure class='my-5'>
+  <figure class='-mx-2 my-5 md:mx-0'>
     <svg
       xmlns='http://www.w3.org/2000/svg'
       viewBox={`0 0 400 ${height}`}
@@ -655,9 +669,9 @@ const Digest = ({ t }: { t: Content['digest'] }) => {
 const Stack = ({ t }: { t: Content['stack'] }) => (
   <section class={sectionClass}>
     <h3 class={h3Class}>{t.title}</h3>
-    <dl class='divide-y divide-line'>
+    <dl>
       {t.items.map((item) => (
-        <div key={item.name} class='flex flex-wrap justify-between gap-x-4 py-2'>
+        <div key={item.name} class='flex flex-wrap justify-between gap-x-4 py-1'>
           <dt class='text-sm text-muted'>{item.name}</dt>
           <dd class='text-sm font-medium text-ink'>{item.value}</dd>
         </div>
@@ -671,7 +685,7 @@ export const AboutArchitecture = ({ lang }: { lang: Lang }) => {
   return (
     <div>
       <style>{figureStyle}</style>
-      <h2 class='border-t border-line pt-6 pb-2 text-xl font-bold text-ink'>{t.title}</h2>
+      <h2 class='px-1 pb-3 pt-4 text-xl font-bold text-ink'>{t.title}</h2>
       <Section title={t.serverless.title} description={t.serverless.description} notes={t.serverless.notes}>
         <Serverless t={t.serverless} />
       </Section>

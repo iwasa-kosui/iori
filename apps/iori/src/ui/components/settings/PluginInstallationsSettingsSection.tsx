@@ -14,11 +14,15 @@ import {
 } from '../../api/mastodonClient.ts';
 import { Notice } from '../Notice.tsx';
 import { hintClass, textButtonClass } from '../styles.ts';
+import { showToast } from '../toast.ts';
+import { rememberFocus } from './focus.ts';
 import { describePluginCapabilities } from './pluginCapabilities.ts';
 import { PluginInstanceSecretsPanel } from './PluginCredentials.tsx';
 import { PluginEventHandlersPanel, type PluginEventHandlersState } from './PluginEventHandlersPanel.tsx';
 import { pluginEventOperationTexts } from './pluginEventOperations.ts';
 import { PluginSettingsEditor } from './PluginSettingsForm.tsx';
+import { rowPaddingClass } from './SettingRow.tsx';
+import { notifySettingsChanged } from './settingsChanged.ts';
 import { SettingsSection } from './SettingsSection.tsx';
 
 type Props = Readonly<{
@@ -58,12 +62,12 @@ export const PluginInstallationsSettingsView = (
   if (plugins === undefined && !loadFailed) return null;
   if (plugins !== undefined && plugins.length === 0 && rejected.length === 0) return null;
   return (
-    <SettingsSection id='plugin-installations' title='プラグインの管理'>
-      <div class='space-y-3'>
+    <SettingsSection id='plugin-installations'>
+      <div class={`space-y-3 py-2 ${rowPaddingClass}`}>
         <p class={hintClass}>無効にしたプラグインは、どのユーザーも使えなくなります。</p>
         {loadFailed && <Notice tone='error'>プラグインを読み込めませんでした</Notice>}
         {errorText !== undefined && <Notice tone='error'>{errorText}</Notice>}
-        <ul class='divide-y divide-line border-b border-line'>
+        <ul class='space-y-2'>
           {(plugins ?? []).map((plugin) => (
             <li key={plugin.id} class='space-y-1 py-3'>
               <label class='flex min-h-9 cursor-pointer items-center justify-between gap-6 text-sm font-medium text-ink touch:min-h-11'>
@@ -77,7 +81,7 @@ export const PluginInstallationsSettingsView = (
                 />
               </label>
               {describePluginCapabilities(plugin.capabilities) !== undefined && (
-                <span class='block text-xs text-faint'>
+                <span class='block text-xs text-muted'>
                   {describePluginCapabilities(plugin.capabilities)}
                 </span>
               )}
@@ -96,7 +100,7 @@ export const PluginInstallationsSettingsView = (
                   </button>
                 </div>
               )}
-              <span class='block text-xs text-faint'>
+              <span class='block text-xs text-muted'>
                 {`${pluginEventOperationTexts.pluginConsecutiveFailures}: ${plugin.consecutiveFailures}`}
               </span>
               {plugin.hasInstanceSettings && !plugin.instanceSettingsValid && (
@@ -144,7 +148,7 @@ export const PluginInstallationsSettingsView = (
               {rejected.map((plugin) => (
                 <li key={plugin.id} class='space-y-0.5'>
                   <span class='block text-sm text-ink'>{plugin.id}</span>
-                  {plugin.reasons.map((reason) => <span key={reason} class='block text-xs text-faint'>{reason}</span>)}
+                  {plugin.reasons.map((reason) => <span key={reason} class='block text-xs text-muted'>{reason}</span>)}
                 </li>
               ))}
             </ul>
@@ -206,21 +210,28 @@ export const PluginInstallationsSettingsSection = () => {
 
   const handleToggle = async (plugin: InstancePluginBody) => {
     if (togglingIds.includes(plugin.id)) return;
+    const restoreFocus = rememberFocus();
+    const setEnabled = (enabled: boolean) =>
+      setPlugins((current) => current?.map((item) => item.id === plugin.id ? { ...item, enabled } : item));
     setTogglingIds((ids) => [...ids, plugin.id]);
     setErrorText(undefined);
+    // 先に画面へ反映して、失敗したら元の値に戻す
+    setEnabled(!plugin.enabled);
     try {
       const saved = await setInstancePluginEnabled(plugin.id, !plugin.enabled);
-      setPlugins((current) =>
-        current?.map((item) => item.id === saved.id ? { ...item, enabled: saved.enabled } : item)
-      );
+      setEnabled(saved.enabled);
+      showToast('保存しました');
+      notifySettingsChanged();
       if (plugin.hasEventHandlers) void loadEventHandlers(plugin.id);
     } catch (error) {
       if (isUnauthorizedError(error)) {
         window.location.href = '/sign-in';
         return;
       }
+      setEnabled(plugin.enabled);
       setErrorText(error instanceof Error ? error.message : String(error));
     } finally {
+      restoreFocus();
       setTogglingIds((ids) => ids.filter((id) => id !== plugin.id));
     }
   };

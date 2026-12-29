@@ -15,6 +15,7 @@ import { accountHref, displayStatus, isLocalAccount } from '../api/status.ts';
 import { EditPostModal } from '../components/EditPostModal.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { Loading, Notice } from '../components/Notice.tsx';
+import { PageHeader } from '../components/PageHeader.tsx';
 import { PostInteractionsView } from '../components/PostInteractionsView.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { QuoteModal } from '../components/QuoteModal.tsx';
@@ -221,24 +222,17 @@ const LocalPostPage = () => {
 
   return (
     <div class='flex flex-col h-full'>
-      {/* Header */}
-      <div class='flex flex-shrink-0 items-center justify-between gap-3 border-b border-line'>
-        {focusedPost && (
-          <a
-            href={accountHref(focusedPost.account)}
-            class='flex min-h-11 min-w-0 items-center gap-2 font-bold text-ink'
-          >
-            <svg class='h-5 w-5 flex-shrink-0' aria-hidden='true' fill='none' viewBox='0 0 24 24' stroke='currentColor'>
-              <path stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M15 19l-7-7 7-7' />
-            </svg>
-            <span class='truncate'>@{focusedPost.account.acct}</span>
-          </a>
-        )}
-        <a href='/' class={`${textButtonClass} ml-auto`}>ホーム</a>
-      </div>
+      <PageHeader
+        title='投稿'
+        back={focusedPost === undefined
+          ? { href: '/', label: 'ホーム' }
+          : { href: accountHref(focusedPost.account), label: `@${focusedPost.account.acct}` }}
+      >
+        {!isLoggedIn && <a href='/' class={textButtonClass}>ホーム</a>}
+      </PageHeader>
 
       {/* Thread Content */}
-      <div class='flex-1 min-h-0 overflow-y-auto'>
+      <div class='flex-1'>
         <div>
           {threadData.ancestors.length > 0 && (
             <>
@@ -278,7 +272,7 @@ const LocalPostPage = () => {
                   href={originalPostUrl}
                   target='_blank'
                   rel='noopener noreferrer'
-                  class={`${textButtonClass} pl-[3.25rem]`}
+                  class={`${textButtonClass} mb-3 px-4`}
                 >
                   元の投稿を開く
                 </a>

@@ -13,6 +13,7 @@ import {
   withBookmarked,
   withFavourited,
   withPoll,
+  withRepostUndone,
   withUpdatedStatus,
 } from './status.ts';
 
@@ -182,5 +183,28 @@ describe('status updates', () => {
 
       expect(removeStatusesByAccountId([boostByTheirs, other], 'actor-2').map((s) => s.id)).toEqual(['p2']);
     });
+  });
+});
+
+describe('withRepostUndone', () => {
+  const original = status('p1', { account: remoteAccount });
+  const ownRepost = status('r1', { reblog: { ...original, reblogged: true } });
+
+  it('元の投稿の行があれば、自分のリポストの行を外して取り消し後の内容にする', () => {
+    const result = withRepostUndone([ownRepost, { ...original, reblogged: true }], localAccount.id, original);
+
+    expect(result).toEqual([original]);
+  });
+
+  it('元の投稿の行が無ければ、自分のリポストの行を元の投稿にする', () => {
+    expect(withRepostUndone([ownRepost], localAccount.id, original)).toEqual([original]);
+  });
+
+  it('ほかの人のリポストの行は残し、中の投稿だけを取り消し後の内容にする', () => {
+    const otherRepost = status('r2', { account: blueskyAccount, reblog: { ...original, reblogged: true } });
+
+    const result = withRepostUndone([ownRepost, otherRepost], localAccount.id, original);
+
+    expect(result.map((item) => [item.id, item.reblog?.reblogged])).toEqual([['r2', false]]);
   });
 });

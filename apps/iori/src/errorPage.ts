@@ -20,13 +20,19 @@ export const renderErrorPage = (siteName: string, locale: InstanceLocale): strin
     <script>${tailwindConfigScript}</script>
   </head>
   <body>
-    <main class="mx-auto max-w-2xl px-6 py-8">
-      <h1>${t('errorPage.title')}</h1>
-      <p>${t('errorPage.retryHint')}</p>
-      <p>
-        <a href="">${t('errorPage.reload')}</a>
-        <a href="/">${t('errorPage.home')}</a>
-      </p>
+    <main class="mx-auto max-w-[440px] px-3 py-12">
+      <div class="rounded-card bg-paper p-6 shadow-card">
+        <h1 class="mb-2 text-xl font-bold text-ink">${t('errorPage.title')}</h1>
+        <p class="text-muted">${t('errorPage.retryHint')}</p>
+        <p class="mt-5 flex flex-wrap justify-end gap-2">
+          <a href="/" class="inline-flex h-11 items-center rounded-xl bg-field px-5 font-semibold text-ink">${
+    t('errorPage.home')
+  }</a>
+          <a href="" class="inline-flex h-11 items-center rounded-xl bg-accent px-5 font-semibold text-white hover:bg-accent-hover">${
+    t('errorPage.reload')
+  }</a>
+        </p>
+      </div>
     </main>
   </body>
 </html>`;

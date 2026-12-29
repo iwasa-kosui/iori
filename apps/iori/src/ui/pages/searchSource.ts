@@ -3,7 +3,7 @@ export type SearchSource = 'iori' | 'bluesky-posts' | 'bluesky-actors';
 export const SEARCH_SOURCE_TABS: readonly Readonly<{ source: SearchSource; label: string }>[] = [
   { source: 'iori', label: 'iori' },
   { source: 'bluesky-posts', label: 'Bluesky の投稿' },
-  { source: 'bluesky-actors', label: 'Bluesky の人' },
+  { source: 'bluesky-actors', label: 'Bluesky のユーザー' },
 ];
 
 export const parseSearchSource = (search: string): SearchSource => {

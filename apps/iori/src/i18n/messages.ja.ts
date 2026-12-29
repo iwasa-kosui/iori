@@ -16,7 +16,6 @@ export const jaMessages = {
   'pageTitle.notifications': '通知',
   'pageTitle.search': '検索',
   'pageTitle.settings': '設定',
-  'pageTitle.settingsPasskeys': 'パスキー',
   'pageTitle.signIn': 'ログイン',
   'pageTitle.signUp': 'アカウント登録',
   'pageTitle.profile': 'プロフィール',
@@ -50,9 +49,8 @@ export const jaMessages = {
 
   'settingsView.title': '設定',
 
-  'profileSettings.title': 'プロフィール',
   'profileSettings.loadFailed': 'プロフィールを読み込めませんでした',
-  'profileSettings.blueskySync': 'Bluesky のプロフィールにも同じ内容を保存する',
+  'profileSettings.blueskySync': 'Bluesky のプロフィールにも反映',
   'profileSettings.saved': 'プロフィールを保存しました',
   'profileSettings.savedWithBluesky': 'プロフィールを保存し、Bluesky にも反映しました',
   'profileSettings.blueskyAvatarName': 'Bluesky のアバター',
@@ -60,15 +58,9 @@ export const jaMessages = {
   'profileSettings.blueskySyncFailed':
     'こちらのプロフィールは保存しましたが、Bluesky には反映できませんでした（{reason}）',
 
-  'notificationsSettings.title': '通知',
-
-  'postingSettings.title': '投稿',
   'postingSettings.visibilityLabel': '公開範囲の初期値',
   'postingSettings.blueskyNotice': '公開以外の投稿は Bluesky に送信されません',
 
-  'blueskySettings.title': 'Bluesky の連携',
-
-  'blueskyProfileSettings.title': 'Bluesky のプロフィール',
   'blueskyProfileSettings.loadFailed': 'Bluesky のプロフィールを読み込めませんでした',
   'blueskyProfileSettings.retry': 'もう一度読み込む',
   'blueskyProfileSettings.displayName': '表示名',
@@ -82,9 +74,7 @@ export const jaMessages = {
   'blueskyProfileSettings.currentBannerAlt': '現在のバナー',
   'blueskyProfileSettings.removeBanner': 'バナーを削除',
   'blueskyProfileSettings.reloadAfterConflict': '読み込み直す',
-  'blueskyProfileSettings.saved': 'Bluesky のプロフィールを保存しました',
 
-  'instanceSettings.title': 'インスタンス',
   'instanceSettings.siteName': 'サイト名',
   'instanceSettings.siteDescription': 'サイトの説明',
   'instanceSettings.aboutText': 'About の本文',
@@ -100,7 +90,6 @@ export const jaMessages = {
   'instanceSettings.saveFailed': '設定を保存できませんでした',
   'instanceSettings.networkFailed': '通信に失敗しました。もう一度お試しください',
 
-  'digestSettings.title': 'ダイジェスト',
   'digestSettings.enabled': '毎日のダイジェストを受け取る',
   'digestSettings.deliveryHour': '配信時刻',
   'digestSettings.timeZone': 'タイムゾーン',
@@ -123,15 +112,19 @@ export const jaMessages = {
   'digestSettings.topicNotFound': 'トピックが見つかりません。ページを読み込み直してください',
   'digestSettings.changeTopicFailed': 'トピックを変更できませんでした',
 
-  'registrationSettings.title': '登録',
   'registrationSettings.modeLabel': '登録方式',
   'registrationSettings.modeInvite': '招待制',
   'registrationSettings.modeAdminCreated': '管理者が作成',
   'registrationSettings.modeAdminCreatedDescription': '登録画面は無効になります',
+  'registrationSettings.modeInviteDescription': '招待リンクを持つ人が登録できます',
+  'registrationSettings.modeOpenDescription': 'リンクがなくても登録できます',
+  'registrationSettings.confirmOpenTitle': '誰でも登録できるようにしますか',
+  'registrationSettings.confirmOpen': '変更する',
+  'registrationSettings.invitesTab': '招待',
+  'registrationSettings.issueHint': '7日間有効・1回限り',
   'registrationSettings.modeOpen': '誰でも',
   'registrationSettings.saveFailed': '保存できませんでした',
-  'registrationSettings.createAccountTitle': 'アカウントの作成',
-  'registrationSettings.openCreateForm': 'アカウントを追加',
+  'registrationSettings.createAccountTitle': 'アカウント作成',
   'registrationSettings.username': 'ユーザー名',
   'registrationSettings.password': 'パスワード',
   'registrationSettings.create': '作成',
@@ -141,16 +134,14 @@ export const jaMessages = {
   'registrationSettings.invalidAccountInput':
     'ユーザー名またはパスワードの形式が正しくありません（パスワードは16文字以上）',
   'registrationSettings.createFailed': '作成できませんでした',
-  'registrationSettings.invitesTitle': '招待リンク',
-  'registrationSettings.invitesUnavailable': '招待リンクは、登録方式が招待制のときだけ使えます。',
   'registrationSettings.invitesLoadFailed': '招待リンクの一覧を読み込めませんでした',
-  'registrationSettings.issue': '招待リンクを発行',
+  'registrationSettings.issue': '発行',
   'registrationSettings.issuing': '発行中...',
   'registrationSettings.inviteLinkLabel': '招待リンク',
   'registrationSettings.copy': 'コピー',
   'registrationSettings.copied': 'コピーしました',
   'registrationSettings.copyFailed': 'コピーできませんでした',
-  'registrationSettings.issuedNote': '今だけ表示されます。7日間有効で、1回だけ使えます。',
+  'registrationSettings.issuedNote': 'このリンクは今だけ表示されます',
   'registrationSettings.issuedAt': '発行 {date}',
   'registrationSettings.expiresAt': '期限 {date}',
   'registrationSettings.revoke': '取り消す',
@@ -164,7 +155,6 @@ export const jaMessages = {
   'registrationSettings.inviteForbidden': '管理者だけが操作できます',
   'registrationSettings.inviteFailed': '操作できませんでした',
 
-  'blockedInboxDomainsSettings.title': '受信を拒否するドメイン',
   'blockedInboxDomainsSettings.description': 'サブドメインも対象です。保存済みの投稿やアカウントは削除されません。',
   'blockedInboxDomainsSettings.loadFailed': '受信を拒否するドメインの一覧を読み込めませんでした',
   'blockedInboxDomainsSettings.empty': '受信を拒否しているドメインはありません',
@@ -179,7 +169,6 @@ export const jaMessages = {
   'blockedInboxDomainsSettings.forbidden': '管理者だけが操作できます',
   'blockedInboxDomainsSettings.failed': '操作できませんでした',
 
-  'relaysSettings.title': 'リレー',
   'relaysSettings.loadFailed': 'リレーを読み込めませんでした',
   'relaysSettings.empty': '接続しているリレーはありません',
   'relaysSettings.statusAccepted': '接続済み',
@@ -187,11 +176,7 @@ export const jaMessages = {
   'relaysSettings.actorUri': 'リレーの Actor URI',
   'relaysSettings.add': '追加',
   'relaysSettings.adding': '追加中...',
-  'relaysSettings.requested': '購読の申請を送りました。リレーの承認を待っています。',
+  'relaysSettings.requested': 'リレーに購読を申請しました',
 
-  'securitySettings.title': 'セキュリティ',
-  'securitySettings.passkeys': 'パスキー',
-  'securitySettings.manage': '管理',
-  'securitySettings.managePasskeys': 'パスキーを管理する',
   'securitySettings.signOut': 'ログアウト',
 } as const;

@@ -5,14 +5,20 @@ import { Instant } from '../../domain/instant/instant.ts';
 import { BLUESKY_STATUS_ID_PREFIX } from '../../helper/blueskyUrl.ts';
 import { safeUrl } from '../../helper/safeUrl.ts';
 import { accountHandle, accountHref, detailHref } from '../api/status.ts';
+import { HeartIcon, ReplyIcon, RepostIcon } from './ActionIcons.tsx';
 import { DirectMark, isDirectStatus } from './DirectMark.tsx';
+import { NavIcon } from './NavIcon.tsx';
 import { blueskyNotificationPostHref } from './notificationPostHref.ts';
+import { QuoteIcon } from './QuoteIcon.tsx';
 import { postTimeClass } from './styles.ts';
 
 type Props = Readonly<{
   notification: Notification;
   recipientUsername: string;
+  isUnread?: boolean;
 }>;
+
+type ItemProps = Readonly<Required<Props>>;
 
 const ioriStatusOf = (notification: Notification): Status | undefined =>
   notification.status?.id.startsWith(BLUESKY_STATUS_ID_PREFIX) ? undefined : notification.status;
@@ -27,11 +33,11 @@ const PostQuote = ({
   text?: string;
 }) => {
   if (text !== undefined && text !== '') {
-    return <div class='mt-1 line-clamp-2 whitespace-pre-wrap break-words text-sm text-muted'>{text}</div>;
+    return <div class='mt-0.5 line-clamp-2 whitespace-pre-wrap break-words text-muted'>{text}</div>;
   }
   if (status === undefined) return null;
   return (
-    <div class='mt-1 text-sm text-muted'>
+    <div class='mt-0.5 text-muted'>
       {isDirectStatus(status) && <DirectMark />}
       {status.spoiler_text !== ''
         ? <div class='line-clamp-2'>CW: {status.spoiler_text}</div>
@@ -51,6 +57,7 @@ const NotificationRow = ({
   label,
   createdAt,
   postUrl,
+  isUnread,
   children,
 }: {
   icon: Child;
@@ -58,65 +65,75 @@ const NotificationRow = ({
   label: string;
   createdAt: Instant;
   postUrl?: string;
+  isUnread: boolean;
   children?: Child;
 }) => {
   const handle = accountHandle(account);
+  const name = (account.display_name ?? '').trim() === '' ? handle : account.display_name;
   const logoUrl = safeUrl(account.avatar);
+  const href = accountHref(account);
   const time = (
     <time dateTime={new Date(createdAt).toISOString()}>
       {Instant.formatRelative(createdAt)}
     </time>
   );
   return (
-    <article class='flex gap-3 border-b border-line py-4'>
-      <div class='flex h-10 w-10 flex-shrink-0 items-center justify-center text-muted'>{icon}</div>
-      <div class='min-w-0 flex-1'>
-        <div class='flex items-center gap-2'>
-          <a href={accountHref(account)} class='flex min-w-0 items-center gap-2 hover:underline'>
-            <span class='flex h-6 w-6 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface text-xs font-semibold text-ink'>
-              {logoUrl
-                ? <img src={logoUrl} alt='' class='h-6 w-6 object-cover' />
-                : handle.charAt(0).toUpperCase()}
-            </span>
-            <span class='truncate text-sm font-semibold text-ink'>{handle}</span>
-          </a>
+    <article
+      data-unread={isUnread ? 'true' : undefined}
+      class={`grid grid-cols-[20px_40px_minmax(0,1fr)] gap-x-2.5 rounded-xl px-2.5 py-3 ${isUnread ? 'bg-field' : ''}`}
+    >
+      <div class='flex h-10 items-center justify-center text-muted'>{icon}</div>
+      <a
+        href={href}
+        tabIndex={-1}
+        aria-hidden='true'
+        class='flex h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-line font-semibold text-ink'
+      >
+        {logoUrl
+          ? <img src={logoUrl} alt='' class='h-10 w-10 object-cover' />
+          : handle.charAt(0).toUpperCase()}
+      </a>
+      <div class='min-w-0'>
+        {isUnread && <span class='sr-only'>未読</span>}
+        <div class='flex items-start gap-x-2'>
+          <p class='min-w-0 break-words text-ink'>
+            <a href={href} title={`@${handle}`} class='font-bold hover:underline'>{name}</a>
+            <span class='ml-1'>{label}</span>
+          </p>
           {postUrl === undefined
             ? <span class={postTimeClass} title={new Date(createdAt).toLocaleString()}>{time}</span>
             : (
-              <a href={postUrl} class={`${postTimeClass} hover:underline`} title={new Date(createdAt).toLocaleString()}>
+              <a
+                href={postUrl}
+                class={`${postTimeClass} -my-2 py-2 hover:underline`}
+                title={new Date(createdAt).toLocaleString()}
+              >
                 {time}
               </a>
             )}
         </div>
-        <div class='text-sm text-ink'>{label}</div>
         {children}
       </div>
     </article>
   );
 };
 
-const TypeIcon = ({ path, class: className }: { path: string; class?: string }) => (
-  <svg class={`h-5 w-5 ${className ?? ''}`} aria-hidden='true' fill='currentColor' viewBox='0 0 20 20'>
-    <path fill-rule='evenodd' clip-rule='evenodd' d={path} />
-  </svg>
-);
+const typeIconClass = 'h-5 w-5';
 
-const LIKE_PATH =
-  'M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z';
-const REBLOG_PATH =
-  'M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z';
-const FOLLOW_PATH =
-  'M8 9a3 3 0 100-6 3 3 0 000 6zM8 11a6 6 0 016 6H2a6 6 0 016-6zM16 7a1 1 0 10-2 0v1h-1a1 1 0 100 2h1v1a1 1 0 102 0v-1h1a1 1 0 100-2h-1V7z';
-const MENTION_PATH =
-  'M18 10c0 3.866-3.582 7-8 7a8.841 8.841 0 01-4.083-.98L2 17l1.338-3.123C2.493 12.767 2 11.434 2 10c0-3.866 3.582-7 8-7s8 3.134 8 7zM7 9H5v2h2V9zm8 0h-2v2h2V9zM9 9h2v2H9V9z';
+const FOLLOW_PATH = 'M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM2 20c1-4 3.5-6 7-6s6 2 7 6M19 8v6M16 11h6';
 
-const LikeNotificationItem = ({ notification, recipientUsername }: Props) => {
+const LikeNotificationItem = ({ notification, recipientUsername, isUnread }: ItemProps) => {
   const status = ioriStatusOf(notification);
   const postUrl = blueskyNotificationPostHref(notification.iori?.bluesky)
     ?? `/users/${recipientUsername}/posts/${status?.id ?? ''}`;
   return (
     <NotificationRow
-      icon={<TypeIcon path={LIKE_PATH} class='text-accent' />}
+      isUnread={isUnread}
+      icon={
+        <span class='text-like'>
+          <HeartIcon filled class={typeIconClass} />
+        </span>
+      }
       account={notification.account}
       label={notification.iori?.bluesky?.reason === 'like-via-repost' ? 'リポストにいいねしました' : 'いいねしました'}
       createdAt={createdAtOf(notification)}
@@ -127,13 +144,14 @@ const LikeNotificationItem = ({ notification, recipientUsername }: Props) => {
   );
 };
 
-const ReblogNotificationItem = ({ notification, recipientUsername }: Props) => {
+const ReblogNotificationItem = ({ notification, recipientUsername, isUnread }: ItemProps) => {
   const status = ioriStatusOf(notification);
   const postUrl = blueskyNotificationPostHref(notification.iori?.bluesky)
     ?? `/users/${recipientUsername}/posts/${status?.id ?? ''}`;
   return (
     <NotificationRow
-      icon={<TypeIcon path={REBLOG_PATH} />}
+      isUnread={isUnread}
+      icon={<RepostIcon filled={false} class={typeIconClass} />}
       account={notification.account}
       label={notification.iori?.bluesky?.reason === 'repost-via-repost'
         ? 'あなたのリポストをリポストしました'
@@ -146,23 +164,25 @@ const ReblogNotificationItem = ({ notification, recipientUsername }: Props) => {
   );
 };
 
-const FollowNotificationItem = ({ notification }: Pick<Props, 'notification'>) => (
+const FollowNotificationItem = ({ notification, isUnread }: Omit<ItemProps, 'recipientUsername'>) => (
   <NotificationRow
-    icon={<TypeIcon path={FOLLOW_PATH} />}
+    isUnread={isUnread}
+    icon={<NavIcon paths={[FOLLOW_PATH]} class={typeIconClass} />}
     account={notification.account}
     label='フォローしました'
     createdAt={createdAtOf(notification)}
   />
 );
 
-const EmojiReactNotificationItem = ({ notification, recipientUsername }: Props) => {
+const EmojiReactNotificationItem = ({ notification, recipientUsername, isUnread }: ItemProps) => {
   const { status, iori } = notification;
   const emoji = iori?.emoji ?? '';
   const safeEmojiImageUrl = safeUrl(iori?.url);
   return (
     <NotificationRow
+      isUnread={isUnread}
       icon={safeEmojiImageUrl
-        ? <img src={safeEmojiImageUrl} alt={emoji} class='h-6 w-6 object-contain' />
+        ? <img src={safeEmojiImageUrl} alt={emoji} class='h-5 w-5 object-contain' />
         : <span class='text-lg'>{emoji}</span>}
       account={notification.account}
       label='リアクションしました'
@@ -187,13 +207,16 @@ const mentionLabelOf = (notification: Notification): string => {
   }
 };
 
-const MentionNotificationItem = ({ notification }: Props) => {
+const MentionNotificationItem = ({ notification, isUnread }: ItemProps) => {
   const status = ioriStatusOf(notification);
   const postUrl = blueskyNotificationPostHref(notification.iori?.bluesky)
     ?? (status === undefined ? '' : detailHref(status));
   return (
     <NotificationRow
-      icon={<TypeIcon path={MENTION_PATH} />}
+      isUnread={isUnread}
+      icon={(notification.iori?.bluesky?.reason ?? notification.iori?.fediverse?.reason) === 'quote'
+        ? <QuoteIcon class={typeIconClass} />
+        : <ReplyIcon class={typeIconClass} />}
       account={notification.account}
       label={mentionLabelOf(notification)}
       createdAt={createdAtOf(notification)}
@@ -204,19 +227,20 @@ const MentionNotificationItem = ({ notification }: Props) => {
   );
 };
 
-export const NotificationItem = ({ notification, recipientUsername }: Props) => {
+export const NotificationItem = ({ notification, recipientUsername, isUnread = false }: Props) => {
+  const props = { notification, recipientUsername, isUnread };
   switch (notification.type) {
     case 'favourite':
-      return <LikeNotificationItem notification={notification} recipientUsername={recipientUsername} />;
+      return <LikeNotificationItem {...props} />;
     case 'reblog':
-      return <ReblogNotificationItem notification={notification} recipientUsername={recipientUsername} />;
+      return <ReblogNotificationItem {...props} />;
     case 'follow':
-      return <FollowNotificationItem notification={notification} />;
+      return <FollowNotificationItem notification={notification} isUnread={isUnread} />;
     case IORI_EMOJI_REACTION_TYPE:
-      return <EmojiReactNotificationItem notification={notification} recipientUsername={recipientUsername} />;
+      return <EmojiReactNotificationItem {...props} />;
     case 'mention':
     case 'status':
-      return <MentionNotificationItem notification={notification} recipientUsername={recipientUsername} />;
+      return <MentionNotificationItem {...props} />;
     default:
       return null;
   }

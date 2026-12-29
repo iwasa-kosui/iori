@@ -1,6 +1,7 @@
 import type { Child } from 'hono/jsx';
 
 import { ProfileImagesFrame } from './ProfileImagesFrame.tsx';
+import { cardClass } from './styles.ts';
 
 type Props = Readonly<{
   bannerUrl: string | undefined;
@@ -9,28 +10,41 @@ type Props = Readonly<{
   name: Child;
   handle: string;
   marks?: Child;
+  /** アイコンの右に並べる、フォローなどのボタン */
+  actions?: Child;
   children?: Child;
 }>;
 
-export const ProfileHeader = ({ bannerUrl, avatarUrl, initial, name, handle, marks, children }: Props) => (
-  <header class='space-y-3 pb-6'>
+export const ProfileHeader = (
+  { bannerUrl, avatarUrl, initial, name, handle, marks, actions, children }: Props,
+) => (
+  <header class={`${cardClass} mb-3 overflow-hidden pb-4`}>
     <ProfileImagesFrame
       banner={bannerUrl !== undefined && (
-        <a href={bannerUrl} target='_blank' rel='noopener noreferrer' class='block h-full w-full'>
-          <img src={bannerUrl} alt='ヘッダー画像' class='h-full w-full rounded-lg object-cover' />
+        <a
+          href={bannerUrl}
+          target='_blank'
+          rel='noopener noreferrer'
+          aria-label='ヘッダー画像を開く'
+          class='block h-full w-full focus-visible:outline-offset-[-4px]'
+        >
+          <img src={bannerUrl} alt='' class='h-full w-full object-cover' />
         </a>
       )}
       avatar={
-        <div class='flex h-20 w-20 items-center justify-center overflow-hidden rounded-full text-2xl font-bold text-ink'>
-          {avatarUrl === undefined ? initial : <img src={avatarUrl} alt='' class='h-20 w-20 object-cover' />}
+        <div class='relative flex h-full w-full items-center justify-center overflow-hidden rounded-full text-2xl font-bold text-ink'>
+          {avatarUrl === undefined ? initial : <img src={avatarUrl} alt='' class='h-full w-full object-cover' />}
         </div>
       }
+      aside={actions !== undefined && <div class='flex flex-wrap items-center justify-end gap-1.5'>{actions}</div>}
     />
-    <div class='min-w-0'>
-      <h1 class='break-words text-xl font-bold text-ink'>{name}</h1>
-      <p class='truncate text-sm text-muted'>{handle}</p>
-      {marks}
+    <div class='mt-2 space-y-3 px-4 md:px-5'>
+      <div class='min-w-0'>
+        <h1 class='break-words text-xl font-bold text-ink'>{name}</h1>
+        <p class='truncate text-sm text-muted'>{handle}</p>
+        {marks}
+      </div>
+      {children}
     </div>
-    {children}
   </header>
 );

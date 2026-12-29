@@ -141,7 +141,7 @@ const detectLanguage = (): 'ja' | 'en' => {
   return 'en';
 };
 
-const h2Class = 'text-xl font-bold text-ink mb-4';
+const h2Class = 'text-lg font-bold text-ink mb-3';
 const h3Class = 'font-bold text-ink mb-2';
 
 type AboutViewProps = Readonly<{
@@ -155,8 +155,8 @@ const AboutView = ({ lang, siteName, siteDescription, aboutText }: AboutViewProp
   const t = content[lang];
   return (
     <div>
-      <header class='pb-6'>
-        <h1 class='text-2xl font-bold text-ink'>{t.title(siteName)}</h1>
+      <header class='mb-4 px-1'>
+        <h1 class='text-xl font-bold text-ink'>{t.title(siteName)}</h1>
         {siteDescription.trim() !== '' && <p class='mt-2 text-muted'>{siteDescription}</p>}
       </header>
 
@@ -169,7 +169,7 @@ const AboutView = ({ lang, siteName, siteDescription, aboutText }: AboutViewProp
 
       <section class={sectionClass}>
         <h2 class={h2Class}>{t.about.title}</h2>
-        <blockquote class='my-4 pl-4 text-lg text-ink'>
+        <blockquote class='my-3 text-lg font-bold text-ink'>
           {t.about.quote}
         </blockquote>
         <p class={`${bodyClass} mb-3`}>{t.about.description}</p>
@@ -177,9 +177,9 @@ const AboutView = ({ lang, siteName, siteDescription, aboutText }: AboutViewProp
           {t.about.goals.map((goal) => <li key={goal}>{goal}</li>)}
         </ul>
         <h3 class={h3Class}>{t.about.unitsTitle}</h3>
-        <dl class='divide-y divide-line'>
+        <dl class='space-y-2'>
           {t.about.units.map((unit) => (
-            <div key={unit.name} class='py-2'>
+            <div key={unit.name}>
               <dt class='font-medium text-ink'>{unit.name}</dt>
               <dd class='text-sm text-muted'>{unit.description}</dd>
             </div>

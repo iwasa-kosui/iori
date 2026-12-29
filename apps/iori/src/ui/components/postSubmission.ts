@@ -39,8 +39,10 @@ type SubmitPostDeps = Readonly<{
   onPosted: (status: Status) => void;
 }>;
 
-export const canSubmitPost = (content: string, isUploading: boolean, isPosting: boolean): boolean =>
-  content.trim() !== '' && !isUploading && !isPosting;
+export const hasPostBody = (content: string, imageCount: number): boolean => content.trim() !== '' || imageCount > 0;
+
+export const canSubmitPost = (content: string, isUploading: boolean, isPosting: boolean, imageCount = 0): boolean =>
+  hasPostBody(content, imageCount) && !isUploading && !isPosting;
 
 export const saveMediaDescriptions = async (
   uploaded: readonly UploadedMedia[],

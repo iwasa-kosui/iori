@@ -1,15 +1,8 @@
 import { useEffect, useState } from 'hono/jsx';
 
 import { CloseButton } from './CloseButton.tsx';
-import {
-  checkRowClass,
-  dialogClass,
-  dialogOverlayClass,
-  inputClass,
-  labelClass,
-  primaryButtonClass,
-  secondaryButtonClass,
-} from './styles.ts';
+import { Dialog } from './Dialog.tsx';
+import { checkRowClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from './styles.ts';
 
 export type ReportCategory = 'spam' | 'offensive' | 'other';
 
@@ -49,57 +42,54 @@ export const ReportModal = ({ targetLabel, isOpen, isSubmitting, error, onSubmit
   };
 
   return (
-    <div class={dialogOverlayClass} onClick={onClose}>
-      <div
-        role='dialog'
-        aria-modal='true'
-        aria-labelledby='report-modal-title'
-        class={dialogClass}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div class='mb-3 flex items-center justify-between gap-2'>
-          <h2 id='report-modal-title' class='min-w-0 truncate text-lg font-bold text-ink'>
-            {`${targetLabel} を通報`}
-          </h2>
-          <CloseButton onClick={onClose} />
-        </div>
-
-        <fieldset class='mb-4' disabled={isSubmitting}>
-          <legend class={labelClass}>通報の理由</legend>
-          {CATEGORY_OPTIONS.map((option) => (
-            <label key={option.value} class={`${checkRowClass} cursor-pointer`}>
-              <input
-                type='radio'
-                name='report-category'
-                value={option.value}
-                checked={category === option.value}
-                onChange={() => setCategory(option.value)}
-              />
-              {option.label}
-            </label>
-          ))}
-        </fieldset>
-
-        <label class={labelClass} for='report-modal-comment'>コメント（任意）</label>
-        <textarea
-          id='report-modal-comment'
-          value={comment}
-          onInput={(e: Event) => setComment((e.target as HTMLTextAreaElement).value)}
-          class={`${inputClass} min-h-[120px] resize-none`}
-          disabled={isSubmitting}
-        />
-
-        {error !== undefined && error !== '' && <p role='alert' class='mt-3 text-sm text-danger'>{error}</p>}
-
-        <div class='mt-4 flex justify-end gap-3'>
-          <button type='button' onClick={onClose} class={secondaryButtonClass} disabled={isSubmitting}>
-            キャンセル
-          </button>
-          <button type='button' onClick={handleSubmit} class={primaryButtonClass} disabled={!canSubmit}>
-            通報する
-          </button>
-        </div>
+    <Dialog
+      labelledBy='report-modal-title'
+      canClose={!isSubmitting}
+      onClose={onClose}
+      class='w-[calc(100%-32px)] max-w-[440px] overflow-y-auto rounded-dialog p-5'
+    >
+      <div class='mb-3 flex items-center justify-between gap-2'>
+        <h2 id='report-modal-title' class='min-w-0 truncate text-lg font-bold text-ink'>
+          {`${targetLabel} を通報`}
+        </h2>
+        <CloseButton onClick={onClose} />
       </div>
-    </div>
+
+      <fieldset class='mb-4' disabled={isSubmitting}>
+        <legend class={labelClass}>通報の理由</legend>
+        {CATEGORY_OPTIONS.map((option) => (
+          <label key={option.value} class={`${checkRowClass} cursor-pointer`}>
+            <input
+              type='radio'
+              name='report-category'
+              value={option.value}
+              checked={category === option.value}
+              onChange={() => setCategory(option.value)}
+            />
+            {option.label}
+          </label>
+        ))}
+      </fieldset>
+
+      <label class={labelClass} for='report-modal-comment'>コメント（任意）</label>
+      <textarea
+        id='report-modal-comment'
+        value={comment}
+        onInput={(e: Event) => setComment((e.target as HTMLTextAreaElement).value)}
+        class={`${inputClass} min-h-[120px] resize-none`}
+        disabled={isSubmitting}
+      />
+
+      {error !== undefined && error !== '' && <p role='alert' class='mt-3 text-sm text-danger'>{error}</p>}
+
+      <div class='mt-4 flex justify-end gap-3'>
+        <button type='button' onClick={onClose} class={secondaryButtonClass} disabled={isSubmitting}>
+          キャンセル
+        </button>
+        <button type='button' onClick={handleSubmit} class={primaryButtonClass} disabled={!canSubmit}>
+          通報する
+        </button>
+      </div>
+    </Dialog>
   );
 };

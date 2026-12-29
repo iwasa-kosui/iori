@@ -2,6 +2,7 @@ import type { Account } from '../../adaptor/mastodon/entities.ts';
 import { safeAbsoluteUrl } from '../../helper/safeUrl.ts';
 import { accountHandle, accountHref } from '../api/status.ts';
 import { CustomEmojiText } from './CustomEmojiText.tsx';
+import { listRowClass, listRowHoverClass, postAvatarClass } from './styles.ts';
 
 const NOTE_MAX_LENGTH = 120;
 
@@ -38,7 +39,7 @@ type Props = Readonly<{
   disabled?: boolean;
 }>;
 
-const ROW_CLASS = 'flex items-start gap-3 border-b border-line py-3 hover:bg-surface';
+const ROW_CLASS = `${listRowClass} ${listRowHoverClass}`;
 
 export const FediverseAccountRow = ({ account, onSelect, disabled }: Props) => {
   const avatar = safeAbsoluteUrl(account.avatar);
@@ -47,14 +48,14 @@ export const FediverseAccountRow = ({ account, onSelect, disabled }: Props) => {
   const excerpt = accountNoteExcerpt(account.note);
   const content = (
     <>
-      <span class='w-10 h-10 rounded-full bg-surface flex items-center justify-center text-ink font-semibold text-sm flex-shrink-0 overflow-hidden'>
+      <span class={postAvatarClass}>
         {avatar === undefined
           ? handle.charAt(0).toUpperCase()
-          : <img src={avatar} alt='' class='w-10 h-10 rounded-full object-cover' loading='lazy' />}
+          : <img src={avatar} alt='' class='h-11 w-11 rounded-full object-cover' loading='lazy' />}
       </span>
       <span class='min-w-0 flex-1'>
         <span class='flex flex-wrap items-baseline gap-x-2'>
-          <span class='font-semibold text-ink truncate'>
+          <span class='truncate font-bold text-ink'>
             <CustomEmojiText text={displayName} emojis={account.emojis} />
           </span>
           <span class='text-sm text-muted truncate'>@{handle}</span>

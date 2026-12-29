@@ -39,6 +39,11 @@ describe('canSubmitPost', () => {
     expect(canSubmitPost('hello', true, false)).toBe(false);
     expect(canSubmitPost('hello', false, true)).toBe(false);
   });
+
+  it('画像があれば、本文が空でも送れる', () => {
+    expect(canSubmitPost('', false, false, 1)).toBe(true);
+    expect(canSubmitPost('', true, false, 1)).toBe(false);
+  });
 });
 
 describe('saveMediaDescriptions', () => {

@@ -13,33 +13,45 @@ import {
   saveRegistrationMode,
 } from '../../api/mastodonClient.ts';
 import { Notice } from '../Notice.tsx';
-import { SegmentedRadio } from '../Segmented.tsx';
-import {
-  dangerTextButtonClass,
-  hintClass,
-  inputClass,
-  primaryButtonClass,
-  secondaryButtonClass,
-  textButtonClass,
-} from '../styles.ts';
+import { dangerButtonClass, hintClass, inputClass, primaryButtonClass, secondaryButtonClass } from '../styles.ts';
+import { TabList, TabPanel, useTabParam } from '../Tabs.tsx';
+import { showToast } from '../toast.ts';
 import { type AccountCreationFailure, classifyAccountCreationFailure } from './accountCreationFailure.ts';
-import { hasChanges } from './hasChanges.ts';
+import { needsRegistrationConfirmation, type RegistrationTabId, registrationTabIds } from './catalog.ts';
+import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { focusTitleIfLost, rememberFocus } from './focus.ts';
 import {
   canRevokeInvite,
   classifyInviteFailure,
   formatInviteDate,
   type InviteFailure,
   inviteStatusLabel,
-  shouldNoteInviteUnavailable,
 } from './registrationInvites.ts';
-import { sectionActionClass, SettingRow } from './SettingRow.tsx';
+import { radioRowClass, rowPaddingClass, sectionActionClass, SettingRow } from './SettingRow.tsx';
 import { SettingsSection } from './SettingsSection.tsx';
+import { useAutoSave } from './useAutoSave.ts';
 
-const registrationModes: readonly Readonly<{ value: RegistrationMode; label: PlainMessageKey }>[] = [
-  { value: 'invite', label: 'registrationSettings.modeInvite' },
-  { value: 'admin_created', label: 'registrationSettings.modeAdminCreated' },
-  { value: 'open', label: 'registrationSettings.modeOpen' },
+const registrationModes: readonly Readonly<
+  { value: RegistrationMode; label: PlainMessageKey; description: PlainMessageKey }
+>[] = [
+  {
+    value: 'invite',
+    label: 'registrationSettings.modeInvite',
+    description: 'registrationSettings.modeInviteDescription',
+  },
+  {
+    value: 'admin_created',
+    label: 'registrationSettings.modeAdminCreated',
+    description: 'registrationSettings.modeAdminCreatedDescription',
+  },
+  { value: 'open', label: 'registrationSettings.modeOpen', description: 'registrationSettings.modeOpenDescription' },
 ];
+
+const TAB_LABELS: Readonly<Record<RegistrationTabId, PlainMessageKey>> = {
+  mode: 'registrationSettings.modeLabel',
+  invites: 'registrationSettings.invitesTab',
+  accounts: 'registrationSettings.createAccountTitle',
+};
 
 const accountCreationFailureKeys: Readonly<Record<AccountCreationFailure, PlainMessageKey>> = {
   usernameTaken: 'registrationSettings.usernameTaken',
@@ -58,329 +70,122 @@ const valueOf = (event: Event): string => (event.target as HTMLInputElement).val
 
 type ModeProps = Readonly<{
   t: Translator;
-  mode: RegistrationMode;
+  mode: RegistrationMode | undefined;
   loadFailed: boolean;
-  isSaving: boolean;
-  savedMessage: string | undefined;
   errorText: string | undefined;
-  isChanged: boolean;
   onChange: (mode: RegistrationMode) => void;
-  onSave: () => void;
 }>;
 
-type ModeSectionProps = Readonly<{ onModeSettled: (mode: RegistrationMode) => void }>;
-
-export const RegistrationModeSettingsView = (
-  { t, mode, loadFailed, isSaving, savedMessage, errorText, isChanged, onChange, onSave }: ModeProps,
-) => (
-  <SettingsSection id='registration' title={t('registrationSettings.title')}>
-    <div>
-      <SettingRow
-        label={t('registrationSettings.modeLabel')}
-        hint={mode === 'admin_created' && t('registrationSettings.modeAdminCreatedDescription')}
-      >
-        <SegmentedRadio
-          name='registrationMode'
-          label={t('registrationSettings.modeLabel')}
-          value={mode}
-          options={registrationModes.map((option) => ({ value: option.value, label: t(option.label) }))}
-          onChange={onChange}
-        />
-      </SettingRow>
-    </div>
-    {loadFailed && <Notice tone='error'>{t('common.settingsLoadFailed')}</Notice>}
-    {errorText !== undefined && <Notice tone='error'>{errorText}</Notice>}
-    {savedMessage !== undefined && <Notice tone='success'>{savedMessage}</Notice>}
-    {isChanged && (
-      <div class={sectionActionClass}>
-        <button type='button' disabled={isSaving} onClick={onSave} class={primaryButtonClass}>
-          {isSaving ? t('common.saving') : t('common.save')}
-        </button>
-      </div>
-    )}
-  </SettingsSection>
-);
-
-export const RegistrationModeSettingsSection = ({ onModeSettled }: ModeSectionProps) => {
-  const t = readTranslator(document);
-  const [mode, setMode] = useState<RegistrationMode>('invite');
-  const [savedMode, setSavedMode] = useState<RegistrationMode>('invite');
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [savedMessage, setSavedMessage] = useState<string | undefined>(undefined);
-  const [errorText, setErrorText] = useState<string | undefined>(undefined);
-
-  useEffect(() => {
-    fetchRegistrationMode().then((loaded) => {
-      setMode(loaded);
-      setSavedMode(loaded);
-      onModeSettled(loaded);
-    }, () => setLoadFailed(true));
-  }, []);
-
-  const handleChange = (next: RegistrationMode) => {
-    setMode(next);
-    setSavedMessage(undefined);
-    setErrorText(undefined);
-  };
-
-  const handleSave = async () => {
-    if (isSaving) return;
-    setIsSaving(true);
-    setSavedMessage(undefined);
-    setErrorText(undefined);
-    try {
-      const saved = await saveRegistrationMode(mode);
-      setMode(saved);
-      setSavedMode(saved);
-      setLoadFailed(false);
-      onModeSettled(saved);
-      setSavedMessage(t('common.saved'));
-    } catch {
-      setErrorText(t('registrationSettings.saveFailed'));
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
+export const RegistrationModeSettingsView = ({ t, mode, loadFailed, errorText, onChange }: ModeProps) => {
+  const [isConfirming, setIsConfirming] = useState(false);
   return (
-    <RegistrationModeSettingsView
-      t={t}
-      mode={mode}
-      loadFailed={loadFailed}
-      isSaving={isSaving}
-      savedMessage={savedMessage}
-      errorText={errorText}
-      isChanged={loadFailed || hasChanges(savedMode, mode)}
-      onChange={handleChange}
-      onSave={handleSave}
-    />
+    <div role='radiogroup' aria-label={t('registrationSettings.modeLabel')}>
+      {registrationModes.map((option) => (
+        <label key={option.value} class={radioRowClass}>
+          <input
+            type='radio'
+            name='registrationMode'
+            value={option.value}
+            class='h-5 w-5'
+            checked={mode === option.value}
+            disabled={mode === undefined && !loadFailed}
+            onClick={(event: Event) => {
+              if (!needsRegistrationConfirmation(option.value)) return;
+              // 確認するまでは選んだ状態にしない
+              event.preventDefault();
+              setIsConfirming(true);
+            }}
+            onChange={() => onChange(option.value)}
+          />
+          <span>{t(option.label)}</span>
+          <span class={`col-start-2 ${hintClass}`}>{t(option.description)}</span>
+        </label>
+      ))}
+      {loadFailed && <Notice tone='error' class={`pb-2 ${rowPaddingClass}`}>{t('common.settingsLoadFailed')}</Notice>}
+      {errorText !== undefined && <Notice tone='error' class={`pb-2 ${rowPaddingClass}`}>{errorText}</Notice>}
+      {isConfirming && (
+        <ConfirmDialog
+          title={t('registrationSettings.confirmOpenTitle')}
+          confirmLabel={t('registrationSettings.confirmOpen')}
+          onConfirm={() => {
+            setIsConfirming(false);
+            onChange('open');
+          }}
+          onCancel={() => setIsConfirming(false)}
+        >
+          {t('registrationSettings.modeOpenDescription')}
+        </ConfirmDialog>
+      )}
+    </div>
   );
 };
 
-type CreateAccountProps = Readonly<{
-  t: Translator;
-  username: string;
-  password: string;
-  isCreating: boolean;
-  createdMessage: string | undefined;
-  errorText: string | undefined;
-  onUsernameInput: (value: string) => void;
-  onPasswordInput: (value: string) => void;
-  onSubmit: (e: Event) => void;
-  isOpen: boolean;
-  onToggle: (open: boolean) => void;
-}>;
-
-export const CreateAccountSettingsView = (
-  {
-    t,
-    username,
-    password,
-    isCreating,
-    createdMessage,
-    errorText,
-    onUsernameInput,
-    onPasswordInput,
-    onSubmit,
-    isOpen,
-    onToggle,
-  }: CreateAccountProps,
-) => (
-  <SettingsSection id='create-account' title={t('registrationSettings.createAccountTitle')}>
-    <div class='space-y-3'>
-      {createdMessage !== undefined && <Notice tone='success'>{createdMessage}</Notice>}
-      {isOpen
-        ? (
-          <form onSubmit={onSubmit}>
-            <div>
-              <SettingRow label={t('registrationSettings.username')} htmlFor='settings-create-username' wide>
-                <input
-                  id='settings-create-username'
-                  type='text'
-                  autocomplete='off'
-                  value={username}
-                  onInput={(e: Event) => onUsernameInput(valueOf(e))}
-                  required
-                  class={inputClass}
-                />
-              </SettingRow>
-              <SettingRow label={t('registrationSettings.password')} htmlFor='settings-create-password' wide>
-                <input
-                  id='settings-create-password'
-                  type='password'
-                  autocomplete='new-password'
-                  value={password}
-                  onInput={(e: Event) => onPasswordInput(valueOf(e))}
-                  required
-                  class={inputClass}
-                />
-              </SettingRow>
-            </div>
-            {errorText !== undefined && <Notice tone='error'>{errorText}</Notice>}
-            <div class={sectionActionClass}>
-              <button type='button' class={textButtonClass} onClick={() => onToggle(false)}>キャンセル</button>
-              <button type='submit' disabled={isCreating} class={primaryButtonClass}>
-                {isCreating ? t('registrationSettings.creating') : t('registrationSettings.create')}
-              </button>
-            </div>
-          </form>
-        )
-        : (
-          <button type='button' class={secondaryButtonClass} onClick={() => onToggle(true)}>
-            {t('registrationSettings.openCreateForm')}
-          </button>
-        )}
-    </div>
-  </SettingsSection>
-);
-
-export const CreateAccountSettingsSection = () => {
+const CreateAccountSettings = () => {
   const t = readTranslator(document);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isCreating, setIsCreating] = useState(false);
-  const [isOpen, setIsOpen] = useState(false);
-  const [createdMessage, setCreatedMessage] = useState<string | undefined>(undefined);
   const [errorText, setErrorText] = useState<string | undefined>(undefined);
 
   const handleSubmit = async (e: Event) => {
     e.preventDefault();
     if (isCreating) return;
+    const restoreFocus = rememberFocus();
     setIsCreating(true);
-    setCreatedMessage(undefined);
     setErrorText(undefined);
     try {
       const created = await createAccountByAdmin({ username, password });
-      setCreatedMessage(t('registrationSettings.created', { username: created.username }));
+      showToast(t('registrationSettings.created', { username: created.username }));
       setUsername('');
       setPassword('');
-      setIsOpen(false);
     } catch (error) {
       setErrorText(t(accountCreationFailureKeys[classifyAccountCreationFailure(error)]));
     } finally {
       setIsCreating(false);
+      restoreFocus();
     }
   };
 
   return (
-    <CreateAccountSettingsView
-      t={t}
-      username={username}
-      password={password}
-      isCreating={isCreating}
-      createdMessage={createdMessage}
-      errorText={errorText}
-      onUsernameInput={setUsername}
-      onPasswordInput={setPassword}
-      onSubmit={handleSubmit}
-      isOpen={isOpen}
-      onToggle={setIsOpen}
-    />
+    <form onSubmit={handleSubmit}>
+      <SettingRow label={t('registrationSettings.username')} htmlFor='settings-create-username' wide>
+        <input
+          id='settings-create-username'
+          type='text'
+          autocomplete='off'
+          value={username}
+          onInput={(e: Event) => setUsername(valueOf(e))}
+          required
+          class={inputClass}
+        />
+      </SettingRow>
+      <SettingRow label={t('registrationSettings.password')} htmlFor='settings-create-password' wide>
+        <input
+          id='settings-create-password'
+          type='password'
+          autocomplete='new-password'
+          value={password}
+          onInput={(e: Event) => setPassword(valueOf(e))}
+          required
+          class={inputClass}
+        />
+      </SettingRow>
+      {errorText !== undefined && <Notice tone='error' class={rowPaddingClass}>{errorText}</Notice>}
+      <div class={sectionActionClass}>
+        <button type='submit' disabled={isCreating} class={primaryButtonClass}>
+          {isCreating ? t('registrationSettings.creating') : t('registrationSettings.create')}
+        </button>
+      </div>
+    </form>
   );
 };
 
-type InvitesProps = Readonly<{
-  t: Translator;
-  registrationMode: RegistrationMode | undefined;
-  invites: readonly RegistrationInvite[];
-  loadFailed: boolean;
-  isIssuing: boolean;
-  issuedUrl: string | undefined;
-  copyMessage: string | undefined;
-  errorText: string | undefined;
-  revokingId: string | undefined;
-  onIssue: () => void;
-  onCopy: () => void;
-  onRevoke: (id: string) => void;
-}>;
-
-export const InvitesSettingsView = (
-  {
-    t,
-    registrationMode,
-    invites,
-    loadFailed,
-    isIssuing,
-    issuedUrl,
-    copyMessage,
-    errorText,
-    revokingId,
-    onIssue,
-    onCopy,
-    onRevoke,
-  }: InvitesProps,
-) => (
-  <SettingsSection id='invites' title={t('registrationSettings.invitesTitle')}>
-    <div class='space-y-3'>
-      {shouldNoteInviteUnavailable(registrationMode) && (
-        <p class='text-sm text-muted'>{t('registrationSettings.invitesUnavailable')}</p>
-      )}
-      {loadFailed && <Notice tone='error'>{t('registrationSettings.invitesLoadFailed')}</Notice>}
-      {invites.length > 0 && (
-        <ul class='divide-y divide-line border-b border-line'>
-          {invites.map((invite) => (
-            <li key={invite.id} class='flex items-center justify-between gap-3 py-3'>
-              <span class='min-w-0'>
-                <span class='block text-sm text-ink'>
-                  {inviteStatusLabel(t, invite.status, invite.usedByUsername)}
-                </span>
-                <span class={`${hintClass} block`}>
-                  {t('registrationSettings.issuedAt', { date: formatInviteDate(invite.createdAt) })}
-                </span>
-                <span class={`${hintClass} block`}>
-                  {t('registrationSettings.expiresAt', { date: formatInviteDate(invite.expiresAt) })}
-                </span>
-              </span>
-              {canRevokeInvite(invite.status) && (
-                <button
-                  type='button'
-                  disabled={revokingId === invite.id}
-                  onClick={() => onRevoke(invite.id)}
-                  class={dangerTextButtonClass}
-                >
-                  {t('registrationSettings.revoke')}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {issuedUrl !== undefined && (
-        <div class='space-y-2'>
-          <div class='flex gap-2'>
-            <input
-              type='text'
-              readOnly
-              value={issuedUrl}
-              aria-label={t('registrationSettings.inviteLinkLabel')}
-              class={inputClass}
-            />
-            <button type='button' onClick={onCopy} class={secondaryButtonClass}>
-              {t('registrationSettings.copy')}
-            </button>
-          </div>
-          <p class={hintClass}>{t('registrationSettings.issuedNote')}</p>
-          {copyMessage !== undefined && <Notice tone='success'>{copyMessage}</Notice>}
-        </div>
-      )}
-      {errorText !== undefined && <Notice tone='error'>{errorText}</Notice>}
-      <button type='button' disabled={isIssuing} onClick={onIssue} class={secondaryButtonClass}>
-        {isIssuing ? t('registrationSettings.issuing') : t('registrationSettings.issue')}
-      </button>
-    </div>
-  </SettingsSection>
-);
-
-type InvitesSectionProps = Readonly<{ registrationMode: RegistrationMode | undefined }>;
-
-export const InvitesSettingsSection = ({ registrationMode }: InvitesSectionProps) => {
+const InvitesSettings = () => {
   const t = readTranslator(document);
   const [invites, setInvites] = useState<readonly RegistrationInvite[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [isIssuing, setIsIssuing] = useState(false);
   const [issuedUrl, setIssuedUrl] = useState<string | undefined>(undefined);
-  const [copyMessage, setCopyMessage] = useState<string | undefined>(undefined);
   const [errorText, setErrorText] = useState<string | undefined>(undefined);
   const [revokingId, setRevokingId] = useState<string | undefined>(undefined);
 
@@ -399,8 +204,8 @@ export const InvitesSettingsSection = ({ registrationMode }: InvitesSectionProps
 
   const handleIssue = async () => {
     if (isIssuing) return;
+    const restoreFocus = rememberFocus();
     setIsIssuing(true);
-    setCopyMessage(undefined);
     setErrorText(undefined);
     try {
       setIssuedUrl((await issueInvite()).url);
@@ -409,6 +214,7 @@ export const InvitesSettingsSection = ({ registrationMode }: InvitesSectionProps
       setErrorText(t(inviteFailureKeys[classifyInviteFailure(error)]));
     } finally {
       setIsIssuing(false);
+      restoreFocus();
     }
   };
 
@@ -416,9 +222,9 @@ export const InvitesSettingsSection = ({ registrationMode }: InvitesSectionProps
     if (issuedUrl === undefined) return;
     try {
       await navigator.clipboard.writeText(issuedUrl);
-      setCopyMessage(t('registrationSettings.copied'));
+      showToast(t('registrationSettings.copied'));
     } catch {
-      setCopyMessage(t('registrationSettings.copyFailed'));
+      showToast(t('registrationSettings.copyFailed'), 'error');
     }
   };
 
@@ -434,33 +240,118 @@ export const InvitesSettingsSection = ({ registrationMode }: InvitesSectionProps
       setRevokingId(undefined);
     }
     await reload();
+    focusTitleIfLost();
   };
 
   return (
-    <InvitesSettingsView
-      t={t}
-      registrationMode={registrationMode}
-      invites={invites}
-      loadFailed={loadFailed}
-      isIssuing={isIssuing}
-      issuedUrl={issuedUrl}
-      copyMessage={copyMessage}
-      errorText={errorText}
-      revokingId={revokingId}
-      onIssue={handleIssue}
-      onCopy={handleCopy}
-      onRevoke={handleRevoke}
-    />
+    <div>
+      <SettingRow label={t('registrationSettings.inviteLinkLabel')} hint={t('registrationSettings.issueHint')}>
+        <button type='button' disabled={isIssuing} onClick={handleIssue} class={secondaryButtonClass}>
+          {isIssuing ? t('registrationSettings.issuing') : t('registrationSettings.issue')}
+        </button>
+      </SettingRow>
+      {issuedUrl !== undefined && (
+        <div class={`space-y-1 py-2 ${rowPaddingClass}`}>
+          <div class='flex gap-2'>
+            <input
+              type='text'
+              readOnly
+              value={issuedUrl}
+              aria-label={t('registrationSettings.inviteLinkLabel')}
+              class={inputClass}
+            />
+            <button type='button' onClick={handleCopy} class={secondaryButtonClass}>
+              {t('registrationSettings.copy')}
+            </button>
+          </div>
+          <p class={hintClass}>{t('registrationSettings.issuedNote')}</p>
+        </div>
+      )}
+      {errorText !== undefined && <Notice tone='error' class={`py-2 ${rowPaddingClass}`}>{errorText}</Notice>}
+      {loadFailed && (
+        <Notice tone='error' class={`py-2 ${rowPaddingClass}`}>{t('registrationSettings.invitesLoadFailed')}</Notice>
+      )}
+      {invites.length > 0 && (
+        <ul>
+          {invites.map((invite) => (
+            <li key={invite.id}>
+              <SettingRow
+                label={inviteStatusLabel(t, invite.status, invite.usedByUsername)}
+                hint={
+                  <>
+                    <span class='block'>
+                      {t('registrationSettings.issuedAt', { date: formatInviteDate(invite.createdAt) })}
+                    </span>
+                    <span class='block'>
+                      {t('registrationSettings.expiresAt', { date: formatInviteDate(invite.expiresAt) })}
+                    </span>
+                  </>
+                }
+              >
+                {canRevokeInvite(invite.status) && (
+                  <button
+                    type='button'
+                    disabled={revokingId === invite.id}
+                    onClick={() => handleRevoke(invite.id)}
+                    class={dangerButtonClass}
+                  >
+                    {t('registrationSettings.revoke')}
+                  </button>
+                )}
+              </SettingRow>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 };
 
 export const RegistrationSettingsSection = () => {
-  const [registrationMode, setRegistrationMode] = useState<RegistrationMode | undefined>(undefined);
+  const t = readTranslator(document);
+  const autoSave = useAutoSave<RegistrationMode | undefined>(
+    undefined,
+    (mode) => saveRegistrationMode(mode!),
+    () => t('registrationSettings.saveFailed'),
+  );
+  const [loadFailed, setLoadFailed] = useState(false);
+  // 招待のタブは、保存できた登録方式に合わせて出し入れする
+  const ids = registrationTabIds(autoSave.saved);
+  const [tab, setTab] = useTabParam(ids);
+
+  useEffect(() => {
+    fetchRegistrationMode().then(autoSave.load, () => setLoadFailed(true));
+  }, []);
+
   return (
-    <>
-      <RegistrationModeSettingsSection onModeSettled={setRegistrationMode} />
-      <InvitesSettingsSection registrationMode={registrationMode} />
-      <CreateAccountSettingsSection />
-    </>
+    <SettingsSection id='users'>
+      <TabList
+        idPrefix='users'
+        label='ユーザー'
+        tabs={ids.map((id) => ({ id, label: t(TAB_LABELS[id]) }))}
+        selected={tab}
+        onSelect={setTab}
+        inCard
+        hasPanels
+        class='mx-3 my-1.5'
+      />
+      <TabPanel idPrefix='users' id='mode' selected={tab}>
+        <RegistrationModeSettingsView
+          t={t}
+          mode={autoSave.value}
+          loadFailed={loadFailed && autoSave.saved === undefined}
+          errorText={autoSave.notice?.kind === 'error' ? autoSave.notice.message : undefined}
+          onChange={autoSave.change}
+        />
+      </TabPanel>
+      {ids.includes('invites') && (
+        <TabPanel key='invites' idPrefix='users' id='invites' selected={tab}>
+          <InvitesSettings />
+        </TabPanel>
+      )}
+      <TabPanel key='accounts' idPrefix='users' id='accounts' selected={tab}>
+        <CreateAccountSettings />
+      </TabPanel>
+    </SettingsSection>
   );
 };

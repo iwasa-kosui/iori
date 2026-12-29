@@ -1,5 +1,7 @@
 import { type Child, useEffect, useRef } from 'hono/jsx';
 
+import { secondaryButtonClass } from './styles.ts';
+
 type Props = Readonly<{
   tone: 'success' | 'error';
   class?: string;
@@ -34,4 +36,11 @@ export const Loading = () => <p role='status' class='py-8 text-center text-sm te
 
 export const EmptyText = ({ children }: Readonly<{ children?: Child }>) => (
   <p class='py-8 text-center text-sm text-muted'>{children}</p>
+);
+
+export const LoadFailure = ({ message, onRetry }: Readonly<{ message: string | undefined; onRetry: () => void }>) => (
+  <div class='space-y-3 py-8 text-center'>
+    <Notice tone='error'>{message}</Notice>
+    <button type='button' class={secondaryButtonClass} onClick={onRetry}>もう一度読み込む</button>
+  </div>
 );

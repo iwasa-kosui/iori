@@ -3,25 +3,25 @@ import type { PostVisibility } from '../postVisibility.ts';
 
 export type SettingsPageId =
   | 'profile'
-  | 'bluesky'
+  | 'account'
   | 'posting'
-  | 'login'
   | 'my-plugins'
   | 'site'
-  | 'registration'
+  | 'users'
   | 'federation'
   | 'plugins';
 
 export type SettingsGroup = 'self' | 'server';
 
+export const SETTINGS_GROUP_TITLES: Readonly<Record<SettingsGroup, string>> = { self: '自分', server: 'サーバー' };
+
 export const SETTINGS_PAGES: Readonly<Record<SettingsPageId, Readonly<{ group: SettingsGroup; title: string }>>> = {
   profile: { group: 'self', title: 'プロフィール' },
-  bluesky: { group: 'self', title: 'Bluesky' },
+  account: { group: 'self', title: 'アカウント' },
   posting: { group: 'self', title: '投稿と通知' },
-  login: { group: 'self', title: 'ログイン' },
   'my-plugins': { group: 'self', title: 'プラグイン' },
   site: { group: 'server', title: 'サイト' },
-  registration: { group: 'server', title: 'ユーザー登録' },
+  users: { group: 'server', title: 'ユーザー' },
   federation: { group: 'server', title: '連合' },
   plugins: { group: 'server', title: 'プラグイン' },
 };
@@ -40,13 +40,13 @@ export type BlueskyFact =
   | Readonly<{ kind: 'unlinked' }>
   | Readonly<{ kind: 'unavailable' }>;
 
-/** 一覧に出す状態。取得できていないものは持たない */
+/** 一覧と画面の出し分けに使う状態。取得できていないものは持たない */
 export type SettingsFacts = Readonly<{
   displayName?: string;
   bluesky?: BlueskyFact;
   visibility?: PostVisibility;
-  passkeyCount?: number;
   actorPluginCount?: number;
+  aiAvailable?: boolean;
   siteName?: string;
   registrationMode?: RegistrationMode;
   relayCount?: number;
@@ -56,23 +56,20 @@ export type SettingsFacts = Readonly<{
 
 export type SettingsEntry = Readonly<{ id: SettingsPageId; title: string; state: string | undefined }>;
 
-const VISIBILITY_LABELS: Readonly<Record<PostVisibility, string>> = {
+export const VISIBILITY_LABELS: Readonly<Record<PostVisibility, string>> = {
   public: '公開',
   unlisted: '未収載',
   private: 'フォロワー限定',
 };
 
-export const REGISTRATION_MODE_LABELS: Readonly<Record<RegistrationMode, string>> = {
+const REGISTRATION_MODE_LABELS: Readonly<Record<RegistrationMode, string>> = {
   invite: '招待制',
   admin_created: '管理者が作成',
   open: '誰でも',
 };
 
 const blueskyState = (fact: BlueskyFact | undefined): string | undefined =>
-  fact?.kind === 'linked' ? `@${fact.handle}` : fact?.kind === 'unlinked' ? '未連携' : undefined;
-
-const passkeyState = (count: number | undefined): string | undefined =>
-  count === undefined ? undefined : count === 0 ? 'パスワードのみ' : `パスキー ${count}件`;
+  fact?.kind === 'linked' ? `@${fact.handle}` : fact?.kind === 'unlinked' ? 'Bluesky 未連携' : undefined;
 
 const federationState = (relays: number | undefined, blocked: number | undefined): string | undefined => {
   const parts = [
@@ -86,15 +83,13 @@ const stateOf = (id: SettingsPageId, facts: SettingsFacts): string | undefined =
   switch (id) {
     case 'profile':
       return facts.displayName;
-    case 'bluesky':
+    case 'account':
       return blueskyState(facts.bluesky);
     case 'posting':
       return facts.visibility === undefined ? undefined : VISIBILITY_LABELS[facts.visibility];
-    case 'login':
-      return passkeyState(facts.passkeyCount);
     case 'site':
       return facts.siteName;
-    case 'registration':
+    case 'users':
       return facts.registrationMode === undefined ? undefined : REGISTRATION_MODE_LABELS[facts.registrationMode];
     case 'federation':
       return federationState(facts.relayCount, facts.blockedDomainCount);
@@ -107,8 +102,6 @@ const stateOf = (id: SettingsPageId, facts: SettingsFacts): string | undefined =
 /** 使えない機能と、中身の無いプラグインの項目は出さない */
 const isShown = (id: SettingsPageId, facts: SettingsFacts): boolean => {
   switch (id) {
-    case 'bluesky':
-      return facts.bluesky?.kind !== 'unavailable';
     case 'my-plugins':
       return (facts.actorPluginCount ?? 0) > 0;
     case 'plugins':
@@ -123,8 +116,25 @@ export const settingsEntries = (group: SettingsGroup, facts: SettingsFacts): rea
     .filter((id) => SETTINGS_PAGES[id].group === group && isShown(id, facts))
     .map((id) => ({ id, title: SETTINGS_PAGES[id].title, state: stateOf(id, facts) }));
 
-export const postingTabIds = ['posting', 'notifications', 'digest'] as const;
-export const blueskyTabIds = ['connection', 'profile'] as const;
+export type SettingsAccess = 'allowed' | 'checking' | 'adminOnly';
+
+/** サーバーの画面は管理者にだけ中身を描く。権限の検査そのものは API が行う */
+export const settingsAccess = (
+  id: SettingsPageId,
+  admin: Readonly<{ isAdmin: boolean; isResolved: boolean }>,
+): SettingsAccess =>
+  SETTINGS_PAGES[id].group === 'self' || admin.isAdmin ? 'allowed' : admin.isResolved ? 'adminOnly' : 'checking';
+
+/** ダイジェストは AI が使えるサーバーだけに出す */
+export const showsDigest = (aiAvailable: boolean | undefined): boolean => aiAvailable === true;
+
+/** 連携できないサーバーで、未連携の利用者には連携の欄を出さない */
+export const showsBlueskyConnection = (fact: BlueskyFact | undefined): boolean => fact?.kind !== 'unavailable';
+
+/** Bluesky に送らない利用者には、送信の制限を伝えない */
+export const showsBlueskyVisibilityNote = (fact: BlueskyFact | undefined): boolean => fact?.kind === 'linked';
+
+export const profileTabIds = ['iori', 'bluesky'] as const;
 export const federationTabIds = ['relays', 'blocked'] as const;
 
 export type RegistrationTabId = 'mode' | 'invites' | 'accounts';
@@ -133,3 +143,6 @@ export const registrationTabIds = (mode: RegistrationMode | undefined): readonly
   RegistrationTabId,
   ...RegistrationTabId[],
 ] => mode === 'invite' ? ['mode', 'invites', 'accounts'] : ['mode', 'accounts'];
+
+/** 登録を誰にでも開く変更は、選び間違いの影響が大きいので確認する */
+export const needsRegistrationConfirmation = (next: RegistrationMode): boolean => next === 'open';

@@ -3,6 +3,7 @@ import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
 
+import { InstanceLocale } from '../../domain/instanceSettings/instanceSettings.ts';
 import { Instant } from '../../domain/instant/instant.ts';
 import type { OAuthError, OAuthErrorCode } from '../../domain/oauth/oauthError.ts';
 import { Scope } from '../../domain/oauth/scope.ts';
@@ -24,6 +25,8 @@ export type WorkerOAuthRouterDeps = Readonly<{
   exchangeTokenUseCase: ExchangeTokenUseCase;
   revokeTokenUseCase: RevokeTokenUseCase;
   sessionResolver: SessionResolver;
+  /** 画面の言語。省くと既定の言語で描く */
+  loadLocale?: () => Promise<InstanceLocale>;
 }>;
 
 const HTML_SECURITY_HEADERS = {
@@ -103,17 +106,18 @@ const redirectTo = (c: Context, redirectUri: string, params: Readonly<Record<str
   return c.redirect(url.toString(), 302);
 };
 
-const errorPage = (c: Context, message: string, status: 400 | 401 | 403) =>
-  c.html(renderErrorPage(message), status, HTML_SECURITY_HEADERS);
-
 export const createWorkerOAuthRouter = ({
   validateAuthorizationRequestUseCase,
   issueAuthorizationCodeUseCase,
   exchangeTokenUseCase,
   revokeTokenUseCase,
   sessionResolver,
-}: WorkerOAuthRouterDeps): Hono =>
-  new Hono()
+  loadLocale = async () => InstanceLocale.fallback,
+}: WorkerOAuthRouterDeps): Hono => {
+  const errorPage = async (c: Context, message: string, status: 400 | 401 | 403) =>
+    c.html(renderErrorPage(await loadLocale(), message), status, HTML_SECURITY_HEADERS);
+
+  return new Hono()
     .get('/oauth/authorize', async (c) => {
       const fields = authorizeFields((key) => c.req.query(key));
       const validated = await validateAuthorizationRequestUseCase.run({
@@ -152,6 +156,7 @@ export const createWorkerOAuthRouter = ({
       const csrfToken = await createAuthorizeCsrfToken(sessionId, fields);
       return c.html(
         renderConsentPage({
+          locale: await loadLocale(),
           application: validated.val.application,
           scopes: validated.val.scopes,
           redirectUri: validated.val.redirectUri,
@@ -225,7 +230,7 @@ export const createWorkerOAuthRouter = ({
         }
       }
       return issued.val.redirectUri === 'urn:ietf:wg:oauth:2.0:oob'
-        ? c.html(renderOobCodePage(issued.val.code), 200, HTML_SECURITY_HEADERS)
+        ? c.html(renderOobCodePage(await loadLocale(), issued.val.code), 200, HTML_SECURITY_HEADERS)
         : redirectTo(c, issued.val.redirectUri, { code: issued.val.code, state: fields.state });
     })
     .post('/oauth/token', async (c) => {
@@ -289,3 +294,4 @@ export const createWorkerOAuthRouter = ({
         token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post'],
       });
     });
+};

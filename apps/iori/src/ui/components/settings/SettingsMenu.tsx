@@ -1,8 +1,6 @@
-import { useState } from 'hono/jsx';
-
-import { searchWithTab, tabOfSearch } from '../tabKeys.ts';
-import { TabList, TabPanel } from '../Tabs.tsx';
+import { NavIcon } from '../NavIcon.tsx';
 import {
+  SETTINGS_GROUP_TITLES,
   settingsEntries,
   type SettingsEntry,
   type SettingsFacts,
@@ -10,65 +8,62 @@ import {
   type SettingsPageId,
   settingsPath,
 } from './catalog.ts';
-
-const GROUPS = ['self', 'server'] as const;
+import { SETTINGS_ICONS } from './settingsIcons.ts';
 
 type Props = Readonly<{
   facts: SettingsFacts;
   isAdmin: boolean;
   current: SettingsPageId;
-  currentGroup: SettingsGroup;
+  /** 入口では、本文を並べない幅で選択中の表示を出さない */
+  isRoot: boolean;
 }>;
 
-const Entries = ({ entries, current }: Readonly<{ entries: readonly SettingsEntry[]; current: SettingsPageId }>) => (
-  <ul class='space-y-0.5'>
+const entryClass = (selected: boolean, isRoot: boolean): string =>
+  `grid min-h-12 grid-cols-[22px_minmax(0,1fr)] items-center gap-x-3 rounded-xl px-3 py-2.5 leading-[1.4] hover:bg-paper/70 ${
+    !selected ? '' : isRoot ? 'md:bg-paper md:font-bold md:shadow-card' : 'bg-paper font-bold shadow-card'
+  }`;
+
+const Entries = (
+  { labelledBy, entries, current, isRoot }: Readonly<
+    { labelledBy: string; entries: readonly SettingsEntry[] } & Pick<Props, 'current' | 'isRoot'>
+  >,
+) => (
+  <ul aria-labelledby={labelledBy} class='space-y-0.5'>
     {entries.map((entry) => (
       <li key={entry.id}>
         <a
           href={settingsPath(entry.id)}
-          aria-current={entry.id === current ? 'page' : undefined}
-          class={`block min-h-11 rounded-nav px-2.5 py-2 ${
-            entry.id === current ? 'md:bg-surface' : ''
-          } hover:bg-surface`}
+          aria-current={entry.id === current && !isRoot ? 'page' : undefined}
+          class={entryClass(entry.id === current, isRoot)}
         >
-          <span class='block text-[14px] font-medium text-ink'>{entry.title}</span>
-          {entry.state !== undefined && <span class='block truncate text-xs text-faint'>{entry.state}</span>}
+          <NavIcon paths={SETTINGS_ICONS[entry.id]} class='row-span-2 h-5 w-5 text-muted' />
+          <span class={`min-w-0 truncate ${entry.state === undefined ? 'row-span-2' : ''}`}>{entry.title}</span>
+          {entry.state !== undefined && (
+            <span class='col-start-2 truncate text-sm font-normal text-muted'>{entry.state}</span>
+          )}
         </a>
       </li>
     ))}
   </ul>
 );
 
-export const SettingsMenu = ({ facts, isAdmin, current, currentGroup }: Props) => {
-  // 一覧のタブは開いている画面の分類に合わせ、切り替えた場合は URL の list に残す
-  const [search, setSearch] = useState(() => window.location.search);
-  const requested = new URLSearchParams(search).get('list');
-  const group = requested === null ? currentGroup : tabOfSearch(GROUPS, search, 'list');
-
-  if (!isAdmin) return <Entries entries={settingsEntries('self', facts)} current={current} />;
-
-  const select = (next: SettingsGroup) => {
-    const params = searchWithTab(window.location.search, currentGroup, next, 'list');
-    window.history.replaceState(null, '', `${window.location.pathname}${params}`);
-    setSearch(params);
-  };
-
+export const SettingsMenu = ({ facts, isAdmin, current, isRoot }: Props) => {
+  const groups: readonly SettingsGroup[] = isAdmin ? ['self', 'server'] : ['self'];
   return (
-    <div>
-      <TabList
-        idPrefix='settings-list'
-        label='設定の分類'
-        tabs={[{ id: 'self', label: '自分' }, { id: 'server', label: 'サーバー' }]}
-        selected={group}
-        onSelect={select}
-        hasPanels
-        class='mb-2'
-      />
-      {GROUPS.map((id) => (
-        <TabPanel key={id} idPrefix='settings-list' id={id} selected={group}>
-          <Entries entries={settingsEntries(id, facts)} current={current} />
-        </TabPanel>
+    <nav aria-label='設定' class='space-y-4'>
+      {groups.map((group) => (
+        <div key={group}>
+          <h2 id={`settings-group-${group}`} class='px-3 pb-1 text-sm font-bold text-muted'>
+            {SETTINGS_GROUP_TITLES[group]}
+          </h2>
+          <Entries
+            labelledBy={`settings-group-${group}`}
+            entries={settingsEntries(group, facts)}
+            current={current}
+            isRoot={isRoot}
+          />
+        </div>
       ))}
-    </div>
+    </nav>
   );
 };

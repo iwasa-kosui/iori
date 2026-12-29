@@ -55,6 +55,7 @@ type UsePostActionsProps = Readonly<{
   updateTimelineItem: StatusUpdater;
   updateThreadPost?: StatusUpdater;
   updateRepostedItem?: StatusUpdater;
+  onRepostUndone?: (original: Status) => void;
   removePost: (postId: string) => void;
   removeAccountPosts: (accountId: string) => void;
   refreshTimeline: () => Promise<void>;
@@ -65,6 +66,7 @@ export const usePostActions = ({
   updateTimelineItem,
   updateThreadPost,
   updateRepostedItem,
+  onRepostUndone,
   removePost,
   removeAccountPosts,
   refreshTimeline,
@@ -187,9 +189,6 @@ export const usePostActions = ({
 
   const undoRepost = useCallback(
     async (postId: string) => {
-      if (!confirm('リポストを取り消しますか？')) {
-        return;
-      }
       setUndoingRepostPostId(postId);
       try {
         const original = await unreblog(postId);
@@ -197,6 +196,7 @@ export const usePostActions = ({
         const applyUndo = (status: Status) => withUpdatedStatus(status, original);
         updateRepostedItem?.(postId, applyUndo);
         updateThreadPost?.(postId, applyUndo);
+        onRepostUndone?.(original);
       } catch (error) {
         console.error('Failed to undo repost:', error);
         alert(failureMessage('リポストの取り消し', error));
@@ -204,7 +204,7 @@ export const usePostActions = ({
         setUndoingRepostPostId(null);
       }
     },
-    [refreshTimeline, updateThreadPost, updateRepostedItem],
+    [refreshTimeline, updateThreadPost, updateRepostedItem, onRepostUndone],
   );
 
   const deletePost = useCallback(

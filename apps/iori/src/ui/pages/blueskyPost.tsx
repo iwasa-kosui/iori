@@ -9,7 +9,8 @@ import { BlueskyQuoteModal, BlueskyReplyModal } from '../components/BlueskyReply
 import { BlueskyReportPostModal } from '../components/BlueskyReportPostModal.tsx';
 import { BlueskyTimelineItemView } from '../components/BlueskyTimelineItemView.tsx';
 import { Loading, Notice } from '../components/Notice.tsx';
-import { textButtonClass } from '../components/styles.ts';
+import { PageHeader } from '../components/PageHeader.tsx';
+import { cardClass, textButtonClass } from '../components/styles.ts';
 import type { BlueskyItemsUpdater } from '../hooks/optimisticBlueskyLike.ts';
 import { useBlueskyQuoteDialog } from '../hooks/useBlueskyQuoteDialog.ts';
 import { useBlueskyUriActions } from '../hooks/useBlueskyUriActions.ts';
@@ -39,7 +40,7 @@ const errorMessageOf = (error: unknown): string => {
 };
 
 const Placeholder = ({ text }: Readonly<{ text: string }>) => (
-  <div class='border-b border-line py-4 text-sm text-muted'>
+  <div class={`${cardClass} mb-3 p-4 text-sm text-muted`}>
     {text}
   </div>
 );
@@ -130,19 +131,12 @@ const BlueskyPostPage = () => {
 
   return (
     <div class='flex flex-col h-full'>
-      <div class='flex flex-shrink-0 items-center border-b border-line'>
-        <a href='/' class='flex min-h-11 items-center gap-2 font-bold text-ink'>
-          <svg class='h-5 w-5' aria-hidden='true' fill='none' viewBox='0 0 24 24' stroke='currentColor'>
-            <path stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M15 19l-7-7 7-7' />
-          </svg>
-          ホーム
-        </a>
-      </div>
+      <PageHeader title='投稿' back={{ href: '/', label: 'ホーム' }} />
 
       {error !== null && <Notice tone='error' class='py-8 text-center'>{error}</Notice>}
 
       {thread !== null && (
-        <div class='flex-1 min-h-0 overflow-y-auto'>
+        <div>
           <div>
             {thread.ancestors.map((node) => (
               <ThreadNodeView key={node.kind === 'post' ? node.item.uri : node.uri} node={node} actions={actions} />
@@ -150,7 +144,7 @@ const BlueskyPostPage = () => {
             <div ref={focusRef}>
               <ThreadNodeView node={{ kind: 'post', item: thread.post }} isFocused actions={actions} />
               {openOnBluesky !== undefined && (
-                <div class='pl-[3.25rem]'>
+                <div class='mb-3 px-4'>
                   <a
                     href={openOnBluesky}
                     target='_blank'

@@ -67,7 +67,7 @@ export const PostVisibilitySelect = (
         disabled={disabled}
       />
       {/* 公開とフォロワー限定は名前で分かるので、未収載だけ説明を見せる */}
-      <p id={descriptionId} class={value === 'unlisted' ? 'text-xs text-faint' : 'sr-only'}>
+      <p id={descriptionId} class={value === 'unlisted' ? 'text-xs text-muted' : 'sr-only'}>
         {selected?.description}
       </p>
     </div>

@@ -8,6 +8,7 @@ export const useAutoSave = <T>(
   initial: T,
   save: (value: T) => Promise<T>,
   errorMessage: (error: unknown) => string,
+  onSaved?: (saved: T, sent: T) => void,
 ) => {
   const [state, setState] = useState<AutoSave<T>>(() => AutoSave.init(initial));
   const ref = useRef(state);
@@ -22,10 +23,12 @@ export const useAutoSave = <T>(
     const started = AutoSave.start(current);
     if (started === current || started.sending === undefined) return;
     apply(started);
+    const sent = started.sending.value;
     try {
-      const saved = await save(started.sending.value);
+      const saved = await save(sent);
       const next = AutoSave.succeed(ref.current!, saved);
       apply(next);
+      onSaved?.(saved, sent);
       if (next.notice?.kind === 'saved') showToast('保存しました');
       notifySettingsChanged();
     } catch (error) {
@@ -34,14 +37,19 @@ export const useAutoSave = <T>(
     await flush();
   };
 
+  const change = (value: T) => {
+    apply(AutoSave.change(ref.current!, value));
+    void flush();
+  };
+
   return {
     value: state.desired,
     saved: state.saved,
+    isSaving: state.sending !== undefined,
     notice: state.notice,
     load: (value: T) => apply(AutoSave.init(value)),
-    change: (value: T) => {
-      apply(AutoSave.change(ref.current!, value));
-      void flush();
-    },
+    change,
+    /** 描画を待たずに続けて操作しても、直前の選択の上に重ねる */
+    update: (next: (desired: T) => T) => change(next(ref.current!.desired)),
   } as const;
 };

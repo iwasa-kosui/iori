@@ -2,39 +2,74 @@ export type UploadedRef = Readonly<{ id: string; url: string }>;
 
 type Base = Readonly<{ key: string; previewUrl: string; description: string }>;
 
+export type UploadFailure = 'rejected' | 'unreachable';
+
 export type Attachment =
   | (Base & Readonly<{ kind: 'uploading'; file: File }>)
-  | (Base & Readonly<{ kind: 'failed'; file: File; reason: string }>)
+  | (Base & Readonly<{ kind: 'failed'; file: File; failure: UploadFailure }>)
   | (Base & Readonly<{ kind: 'uploaded'; media: UploadedRef; savedDescription: string }>);
+
+export type FileProblem = 'unsupportedType' | 'tooLarge';
+
+export type SelectionNotice =
+  | Readonly<{ kind: 'none' }>
+  | Readonly<{ kind: 'rejected'; fileName: string; problem: FileProblem }>
+  | Readonly<{ kind: 'overLimit'; skipped: number }>
+  | Readonly<{ kind: 'several' }>;
 
 export type Attachments = Readonly<{
   items: readonly Attachment[];
-  problems: readonly string[];
+  notice: SelectionNotice;
 }>;
+
+export type AttachmentLimits = Readonly<{ max: number; gifMaxBytes: number }>;
 
 export type Selection = Readonly<{
   accepted: readonly File[];
-  problems: readonly string[];
+  notice: SelectionNotice;
 }>;
+
+const none: SelectionNotice = { kind: 'none' };
 
 /** 選んだファイルのうち、追加できるものと、できない理由を分ける */
 export const planSelection = (
   files: readonly File[],
   slotsLeft: number,
-  max: number,
-  problemOf: (file: File) => string | undefined,
+  problemOf: (file: File) => FileProblem | undefined,
 ): Selection => {
   const checked = files.map((file) => ({ file, problem: problemOf(file) }));
   const acceptable = checked.filter((entry) => entry.problem === undefined).map((entry) => entry.file);
-  const rejected = checked.flatMap((entry) => entry.problem === undefined ? [] : [entry.problem]);
-  const overflow = acceptable.length - slotsLeft;
+  const rejected = checked.flatMap(({ file, problem }) =>
+    problem === undefined ? [] : [{ fileName: file.name, problem }]
+  );
+  const skipped = Math.max(0, acceptable.length - slotsLeft);
+  const accepted = acceptable.slice(0, slotsLeft);
+  const [first] = rejected;
+  if (first === undefined) {
+    return { accepted, notice: skipped === 0 ? none : { kind: 'overLimit', skipped } };
+  }
   return {
-    accepted: acceptable.slice(0, slotsLeft),
-    problems: overflow > 0 ? [...rejected, `画像は${max}枚までです。${overflow}枚は追加しませんでした。`] : rejected,
+    accepted,
+    notice: rejected.length === 1 && skipped === 0 ? { kind: 'rejected', ...first } : { kind: 'several' },
   };
 };
 
-const empty: Attachments = { items: [], problems: [] };
+export const selectionMessage = (notice: SelectionNotice, limits: AttachmentLimits): string | undefined => {
+  switch (notice.kind) {
+    case 'none':
+      return undefined;
+    case 'overLimit':
+      return `画像は${limits.max}枚までのため、${notice.skipped}枚は追加していません。`;
+    case 'several':
+      return `追加できるのはJPEG、PNG、GIF、WebPの画像で、${limits.max}枚までです。`;
+    case 'rejected':
+      return notice.problem === 'unsupportedType'
+        ? `「${notice.fileName}」はJPEG、PNG、GIF、WebPではないため追加できません。`
+        : `「${notice.fileName}」は${Math.round(limits.gifMaxBytes / 1_000_000)}MBを超えるGIFのため追加できません。`;
+  }
+};
+
+const empty: Attachments = { items: [], notice: none };
 
 const update = (state: Attachments, key: string, change: (item: Attachment) => Attachment): Attachments => ({
   ...state,
@@ -44,13 +79,13 @@ const update = (state: Attachments, key: string, change: (item: Attachment) => A
 const add = (
   state: Attachments,
   added: ReadonlyArray<Readonly<{ key: string; file: File; previewUrl: string }>>,
-  problems: readonly string[],
+  notice: SelectionNotice,
 ): Attachments => ({
   items: [
     ...state.items,
     ...added.map((entry): Attachment => ({ ...entry, kind: 'uploading', description: '' })),
   ],
-  problems,
+  notice,
 });
 
 const succeed = (state: Attachments, key: string, media: UploadedRef): Attachments =>
@@ -66,8 +101,8 @@ const succeed = (state: Attachments, key: string, media: UploadedRef): Attachmen
         savedDescription: '',
       });
 
-const fail = (state: Attachments, key: string, reason: string): Attachments =>
-  update(state, key, (item) => item.kind !== 'uploading' ? item : { ...item, kind: 'failed', reason });
+const fail = (state: Attachments, key: string, failure: UploadFailure): Attachments =>
+  update(state, key, (item) => item.kind !== 'uploading' ? item : { ...item, kind: 'failed', failure });
 
 const retry = (state: Attachments, key: string): Attachments =>
   update(state, key, (item) =>
@@ -83,11 +118,11 @@ const retry = (state: Attachments, key: string): Attachments =>
 
 const remove = (state: Attachments, key: string): Attachments => ({
   items: state.items.filter((item) => item.key !== key),
-  problems: [],
+  notice: none,
 });
 
 const describe = (state: Attachments, key: string, description: string): Attachments =>
-  update(state, key, (item) => ({ ...item, description }));
+  update(state, key, (item) => ({ ...item, description: description.trim() }));
 
 const markDescriptionSaved = (state: Attachments, mediaId: string, savedDescription: string): Attachments => ({
   ...state,
@@ -96,7 +131,22 @@ const markDescriptionSaved = (state: Attachments, mediaId: string, savedDescript
   ),
 });
 
-export const Attachments = { empty, add, succeed, fail, retry, remove, describe, markDescriptionSaved } as const;
+const releasedPreviewUrls = (before: Attachments, after: Attachments): readonly string[] => {
+  const inUse = new Set(after.items.map((item) => item.previewUrl));
+  return before.items.map((item) => item.previewUrl).filter((url) => !inUse.has(url));
+};
+
+export const Attachments = {
+  empty,
+  add,
+  succeed,
+  fail,
+  retry,
+  remove,
+  describe,
+  markDescriptionSaved,
+  releasedPreviewUrls,
+} as const;
 
 export const uploadedMediaOf = (state: Attachments) =>
   state.items.flatMap((item) =>
@@ -113,6 +163,9 @@ export const uploadedMediaOf = (state: Attachments) =>
 /** 投稿できないときは、その理由を返す */
 export const attachmentBlockReason = (state: Attachments): string | undefined => {
   if (state.items.some((item) => item.kind === 'uploading')) return '画像のアップロードが終わると投稿できます。';
-  if (state.items.some((item) => item.kind === 'failed')) return '失敗した画像を再試行するか、外してください。';
+  if (state.items.some((item) => item.kind === 'failed' && item.failure === 'unreachable')) {
+    return '失敗した画像を再試行するか、外してください。';
+  }
+  if (state.items.some((item) => item.kind === 'failed')) return '使用できない画像を外してください。';
   return undefined;
 };

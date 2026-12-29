@@ -7,6 +7,7 @@ import {
   blueskyCrosspostNotice,
   blueskyEditNotice,
   postedMessage,
+  sendsTextToBluesky,
   toBlueskyCrosspostMark,
 } from './blueskyCrosspostMark.ts';
 
@@ -164,5 +165,19 @@ describe('blueskyEditNotice', () => {
   it('bluesky_crosspost が無いか iori が無ければ伝えない', () => {
     expect(blueskyEditNotice({ iori: { reactions: [], link_previews: [] } })).toBeUndefined();
     expect(blueskyEditNotice({})).toBeUndefined();
+  });
+});
+
+describe('sendsTextToBluesky', () => {
+  it.each(
+    [
+      ['bluesky', false, 'public', true],
+      ['both', true, 'public', true],
+      ['both', false, 'public', false],
+      ['both', true, 'unlisted', false],
+      ['fediverse', true, 'public', false],
+    ] as const,
+  )('送り先 %s、連携 %s、公開範囲 %s なら %s', (destination, linked, visibility, expected) => {
+    expect(sendsTextToBluesky(destination, linked, visibility)).toBe(expected);
   });
 });

@@ -1,7 +1,8 @@
 import type { Child } from 'hono/jsx';
 
 import { CloseButton } from './CloseButton.tsx';
-import { dialogOverlayClass, primaryButtonClass, secondaryButtonClass } from './styles.ts';
+import { Dialog } from './Dialog.tsx';
+import { primaryButtonClass, secondaryButtonClass } from './styles.ts';
 import { AttachButton, AttachmentDropZone, AttachmentList } from './upload/AttachmentViews.tsx';
 import type { UseAttachmentsReturn } from './upload/useAttachments.ts';
 
@@ -34,13 +35,10 @@ export const ReplyDialogShell = ({
   leadingActions,
   media,
   children,
-}: Props) => (
-  <div class={dialogOverlayClass} onClick={onClose}>
-    <div
-      class='flex h-full w-full flex-col overflow-y-auto bg-paper p-4 [--in:var(--field)] [--soft:var(--field)] md:h-auto md:max-h-full md:max-w-lg md:rounded-dialog md:p-5'
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div class='mb-2 flex items-center justify-between gap-2'>
+}: Props) => {
+  const content = (
+    <>
+      <div class='mb-2 flex flex-shrink-0 items-center justify-between gap-2'>
         <h2 class='min-w-0 truncate text-lg font-bold text-ink'>{title}</h2>
         <CloseButton onClick={onClose} />
       </div>
@@ -50,10 +48,11 @@ export const ReplyDialogShell = ({
       {media === undefined
         ? children
         : (
-          <AttachmentDropZone media={media} disabled={isSending}>
+          // 添付がある画面では、本文欄を画面の高さまで伸ばさない
+          <div class='flex-shrink-0'>
             {children}
             <AttachmentList media={media} disabled={isSending} />
-          </AttachmentDropZone>
+          </div>
         )}
 
       {errorText !== undefined && <p role='alert' class='mt-3 text-sm text-danger'>{errorText}</p>}
@@ -68,17 +67,40 @@ export const ReplyDialogShell = ({
             {counter}
           </div>
         )}
-        <button type='button' onClick={onClose} class={secondaryButtonClass} disabled={isSending}>キャンセル</button>
-        <button
-          type='button'
-          onClick={onSubmit}
-          class={primaryButtonClass}
-          disabled={!canSubmit || media?.blockReason !== undefined}
-          title={media?.blockReason}
-        >
-          {isSending ? '送信中...' : submitLabel}
-        </button>
+        <div class='flex gap-2'>
+          <button type='button' onClick={onClose} class={secondaryButtonClass} disabled={isSending}>キャンセル</button>
+          <button
+            type='button'
+            onClick={onSubmit}
+            class={primaryButtonClass}
+            disabled={!canSubmit || media?.blockReason !== undefined}
+            title={media?.blockReason}
+          >
+            {isSending ? '送信中...' : submitLabel}
+          </button>
+        </div>
       </div>
-    </div>
-  </div>
-);
+    </>
+  );
+
+  return (
+    <Dialog
+      label={title}
+      canClose={!isSending}
+      onClose={onClose}
+      class='h-full w-full overflow-y-auto p-4 md:h-auto md:max-w-lg md:rounded-dialog md:p-5'
+    >
+      {media === undefined
+        ? content
+        : (
+          <AttachmentDropZone
+            media={media}
+            disabled={isSending}
+            class='-m-4 flex flex-[1_0_auto] flex-col p-4 md:-m-5 md:p-5'
+          >
+            {content}
+          </AttachmentDropZone>
+        )}
+    </Dialog>
+  );
+};

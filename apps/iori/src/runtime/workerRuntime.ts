@@ -308,6 +308,7 @@ import { ValidateAuthorizationRequestUseCase } from '../useCase/validateAuthoriz
 import { VerifyAccessTokenUseCase } from '../useCase/verifyAccessToken.ts';
 import { VotePollUseCase } from '../useCase/votePoll.ts';
 import type { IoriWorkerEnv } from '../workerEnv.ts';
+import { resolveAiAgentBotRunner } from './aiAgentBot.ts';
 import { createBlueskyBookmarkRuntimePorts } from './blueskyBookmark.ts';
 import {
   createBlueskyAccounts,
@@ -1044,6 +1045,7 @@ export const createWorkerRuntimePorts = async (
       isInstanceAdmin,
     },
     instanceSettings: {
+      aiAvailable: resolveAiAgentBotRunner(env) !== undefined,
       isInstanceAdmin,
       getInstanceSettingsUseCase,
       updateInstanceSettingsUseCase: UpdateInstanceSettingsUseCase.create({

@@ -7,9 +7,11 @@ import type { PostWithAuthor } from '../../domain/post/post.ts';
 import { updateStatusesByPostId } from '../api/status.ts';
 import { MarkdownEditor } from '../components/MarkdownEditor.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import { PageHeader } from '../components/PageHeader.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { likeRepostActionProps } from '../components/statusActionProps.ts';
 import {
+  cardClass,
   inputClass,
   linkClass,
   postContentClass,
@@ -216,55 +218,48 @@ const ArticleDetailPage = () => {
 
   if (isEditing) {
     return (
-      <div class='flex h-full flex-col'>
-        <div class='mb-3 flex flex-shrink-0 flex-wrap items-center justify-between gap-3'>
-          <h1 class='text-xl font-bold text-ink'>記事を編集</h1>
-          <div class='flex items-center gap-3'>
-            <button type='button' onClick={() => setIsEditing(false)} disabled={isSaving} class={textButtonClass}>
-              キャンセル
-            </button>
-            <button
-              type='button'
-              onClick={handleSave}
-              disabled={isSaving || editTitle.trim() === '' || editMarkdown.trim() === ''}
-              class={primaryButtonClass}
-            >
-              {isSaving ? '保存中...' : '保存'}
-            </button>
-          </div>
+      <div>
+        <PageHeader title='記事を編集'>
+          <button type='button' onClick={() => setIsEditing(false)} disabled={isSaving} class={textButtonClass}>
+            キャンセル
+          </button>
+          <button
+            type='button'
+            onClick={handleSave}
+            disabled={isSaving || editTitle.trim() === '' || editMarkdown.trim() === ''}
+            class={primaryButtonClass}
+          >
+            {isSaving ? '保存中...' : '保存'}
+          </button>
+        </PageHeader>
+        <div class={`${cardClass} space-y-3 p-3 md:p-4`}>
+          <input
+            type='text'
+            value={editTitle}
+            maxLength={200}
+            disabled={isSaving}
+            aria-label='タイトル'
+            placeholder='タイトル'
+            onInput={(e) => setEditTitle((e.target as HTMLInputElement).value)}
+            class={`${inputClass} font-bold`}
+          />
+          <MarkdownEditor
+            value={editMarkdown}
+            onChange={setEditMarkdown}
+            disabled={isSaving}
+            placeholder='本文（Markdown）'
+            minHeight='400px'
+          />
         </div>
-        <input
-          type='text'
-          value={editTitle}
-          maxLength={200}
-          disabled={isSaving}
-          aria-label='タイトル'
-          placeholder='タイトル'
-          onInput={(e) => setEditTitle((e.target as HTMLInputElement).value)}
-          class={`${inputClass} mb-3 font-bold`}
-        />
-        <MarkdownEditor
-          value={editMarkdown}
-          onChange={setEditMarkdown}
-          disabled={isSaving}
-          placeholder='本文（Markdown）'
-          minHeight='400px'
-        />
       </div>
     );
   }
 
   return (
-    <div class='flex h-full flex-col'>
-      <div class='flex flex-shrink-0 items-center justify-between gap-3 border-b border-line'>
-        <a href='/articles' class={textButtonClass}>
-          <svg class='h-5 w-5' aria-hidden='true' fill='none' viewBox='0 0 24 24' stroke='currentColor'>
-            <path stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M15 19l-7-7 7-7' />
-          </svg>
-          記事一覧
-        </a>
+    <div>
+      <PageHeader title='記事' back={{ href: '/articles', label: '記事一覧' }}>
         {isLoggedIn && (
-          <div class='flex items-center gap-3'>
+          <>
             {canEdit && (
               <button type='button' onClick={handleStartEdit} disabled={isLoadingEdit} class={secondaryButtonClass}>
                 {isLoadingEdit ? '読み込み中...' : '編集'}
@@ -281,24 +276,24 @@ const ArticleDetailPage = () => {
                   {isUnpublishing ? '処理中...' : '非公開にする'}
                 </button>
               )}
-          </div>
+          </>
         )}
-      </div>
+      </PageHeader>
 
-      <header class='py-6'>
-        <h1 class='text-2xl font-bold text-ink'>{article.title}</h1>
-        <p class='mt-1 text-sm text-muted'>
-          {article.publishedAt ? formatDate(article.publishedAt) : formatDate(article.createdAt)}
-        </p>
-      </header>
+      <article class={body !== undefined ? `${cardClass} p-4 md:p-6` : ''}>
+        <header class={`mb-4 ${body !== undefined ? '' : 'px-1'}`}>
+          <h2 class='break-words text-2xl font-bold text-ink'>{article.title}</h2>
+          <p class='mt-1 text-sm text-muted'>
+            {article.publishedAt ? formatDate(article.publishedAt) : formatDate(article.createdAt)}
+          </p>
+        </header>
 
-      <div class='flex-1'>
         {body !== undefined
           ? <div class={postContentClass} dangerouslySetInnerHTML={{ __html: body.html }} />
           : thread.length === 0
           ? <EmptyText>スレッドが見つかりませんでした</EmptyText>
           : (
-            <div class='border-t border-line'>
+            <div>
               {threadStatuses.map((status) => (
                 <PostView
                   key={status.id}
@@ -308,7 +303,7 @@ const ArticleDetailPage = () => {
               ))}
             </div>
           )}
-      </div>
+      </article>
     </div>
   );
 };

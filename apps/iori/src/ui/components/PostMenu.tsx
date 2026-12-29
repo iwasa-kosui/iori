@@ -1,6 +1,8 @@
 import { useId, useRef, useState } from 'hono/jsx';
 
+import { MoreIcon } from './ActionIcons.tsx';
 import { Menu, menuItemClass } from './Menu.tsx';
+import { NavIcon } from './NavIcon.tsx';
 import { actionButtonClass } from './styles.ts';
 import { showToast } from './toast.ts';
 
@@ -22,6 +24,38 @@ type Props = Readonly<{
 }>;
 
 const itemClass = (danger: boolean): string => `${menuItemClass} ${danger ? '!text-danger' : ''}`;
+
+const EXTERNAL = 'M14 5h5v5M19 5l-8 8M11 6H5v13h13v-6';
+const BOOKMARK = 'M6 4h12v17l-6-5-6 5z';
+const SPEAKER = 'M5 9h4l5-4v14l-5-4H5z';
+const MUTE = `${SPEAKER}M18 9l4 6M22 9l-4 6`;
+
+const iconPaths: Readonly<Record<string, string>> = {
+  edit: 'M4 20l1-5L16 4l4 4L9 19z',
+  'open-original': EXTERNAL,
+  'open-bluesky': EXTERNAL,
+  bookmark: BOOKMARK,
+  unbookmark: BOOKMARK,
+  'copy-link': 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
+  mute: MUTE,
+  'mute-thread': MUTE,
+  'unmute-thread': `${SPEAKER}M18 9c1.5 2 1.5 4 0 6`,
+  block: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM6 6l12 12',
+  report: 'M6 21V4h12l-2 4 2 4H6',
+  delete: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+  publish: 'M12 16V4M7 9l5-5 5 5M5 20h14',
+  unpublish: 'M12 4v12M7 11l5 5 5-5M5 20h14',
+};
+
+const ItemContent = ({ item }: Readonly<{ item: PostMenuItem }>) => {
+  const path = iconPaths[item.key];
+  return (
+    <>
+      {path !== undefined && <NavIcon paths={[path]} class='h-5 w-5' />}
+      <span class='truncate'>{item.label}</span>
+    </>
+  );
+};
 
 export const PostMenu = ({ items, label = 'その他の操作', defaultOpen = false }: Props) => {
   const [isOpen, setIsOpen] = useState(defaultOpen);
@@ -56,7 +90,7 @@ export const PostMenu = ({ items, label = 'その他の操作', defaultOpen = fa
 
   return (
     <div
-      class='relative flex min-w-0 flex-[0_1_2.75rem] items-center'
+      class='relative flex flex-shrink-0 items-center'
       onClick={(e: Event) => e.stopPropagation()}
       onKeyDown={handleKeyDown}
     >
@@ -70,20 +104,7 @@ export const PostMenu = ({ items, label = 'その他の操作', defaultOpen = fa
         onClick={() => setIsOpen(!isOpen)}
         class={actionButtonClass('idle')}
       >
-        <svg
-          xmlns='http://www.w3.org/2000/svg'
-          class='h-5 w-5'
-          fill='none'
-          viewBox='0 0 24 24'
-          stroke='currentColor'
-          stroke-width='2'
-        >
-          <path
-            stroke-linecap='round'
-            stroke-linejoin='round'
-            d='M6.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM12.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM18.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0z'
-          />
-        </svg>
+        <MoreIcon />
       </button>
       {isOpen && (
         <Menu id={menuId} label={label} anchor={triggerRef} onClose={() => setIsOpen(false)}>
@@ -99,7 +120,7 @@ export const PostMenu = ({ items, label = 'その他の操作', defaultOpen = fa
                   onClick={closeAndFocusTrigger}
                   class={itemClass(false)}
                 >
-                  <span class='truncate'>{item.label}</span>
+                  <ItemContent item={item} />
                 </a>
               )
               : (
@@ -117,7 +138,7 @@ export const PostMenu = ({ items, label = 'その他の操作', defaultOpen = fa
                   }}
                   class={itemClass(item.kind === 'action' && item.danger === true)}
                 >
-                  <span class='truncate'>{item.label}</span>
+                  <ItemContent item={item} />
                 </button>
               )
           )}

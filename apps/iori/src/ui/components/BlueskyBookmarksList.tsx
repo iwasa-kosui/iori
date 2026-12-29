@@ -5,9 +5,8 @@ import { blueskyItemActionProps } from './blueskyPostActions.ts';
 import { BlueskyReplyModal } from './BlueskyReplyModal.tsx';
 import { BlueskyReportPostModal } from './BlueskyReportPostModal.tsx';
 import { BlueskyTimelineItemView } from './BlueskyTimelineItemView.tsx';
+import { EmptyText, LoadFailure, Loading } from './Notice.tsx';
 import { secondaryButtonClass } from './styles.ts';
-
-const mutedTextClass = 'py-8 text-center text-sm text-muted';
 
 const EMPTY_MESSAGE = 'Bluesky でブックマークした投稿はまだありません';
 
@@ -15,19 +14,14 @@ export const BlueskyBookmarksList = () => {
   const { state, reload, retryLoadMore, updateItems } = useBlueskyBookmarksList();
   const { actions, replyDialog, reportDialog, notice } = useBlueskyUriActions(updateItems);
 
-  if (state.kind === 'loading') return <p class={mutedTextClass}>読み込んでいます</p>;
+  if (state.kind === 'loading') return <Loading />;
   if (state.kind === 'error') {
-    return (
-      <div class='space-y-3 text-center'>
-        <p class={mutedTextClass}>{blueskyBookmarksLoadErrorMessage(state.error)}</p>
-        <button type='button' class={secondaryButtonClass} onClick={reload}>もう一度読み込む</button>
-      </div>
-    );
+    return <LoadFailure message={blueskyBookmarksLoadErrorMessage(state.error)} onRetry={reload} />;
   }
   return (
     <>
       {state.items.length === 0
-        ? <p class={mutedTextClass}>{EMPTY_MESSAGE}</p>
+        ? <EmptyText>{EMPTY_MESSAGE}</EmptyText>
         : (
           <div>
             {state.items.map((item) => (
@@ -37,7 +31,7 @@ export const BlueskyBookmarksList = () => {
         )}
       {state.loadMoreFailure !== undefined && (
         <div class='space-y-3 py-4 text-center'>
-          <p class='text-sm text-muted'>
+          <p class='text-sm text-danger'>
             {blueskyBookmarksLoadErrorMessage(state.loadMoreFailure.error)}
           </p>
           <button type='button' class={secondaryButtonClass} disabled={state.isLoadingMore} onClick={retryLoadMore}>

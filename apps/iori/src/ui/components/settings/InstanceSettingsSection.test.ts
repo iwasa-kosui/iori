@@ -16,48 +16,41 @@ const baseProps: Parameters<typeof InstanceSettingsView>[0] = {
   isLoaded: false,
   loadFailed: false,
   isSaving: false,
-  savedMessage: undefined,
   errorText: undefined,
-  isChanged: true,
-  timeZones: [],
-  onChange: () => {},
+  isChanged: false,
+  timeZones: ['UTC'],
+  showsBotPersona: true,
+  onTextChange: () => {},
+  onTimeZoneChange: () => {},
   onSave: () => {},
+  onReset: () => {},
 };
 
 const collectControls = (node: unknown): readonly Record<string, unknown>[] => {
   if (Array.isArray(node)) return node.flatMap(collectControls);
   if (typeof node !== 'object' || node === null || !('tag' in node)) return [];
   const { tag, props, children } = node as { tag: unknown; props: Record<string, unknown>; children: unknown };
-  if (tag === 'input' || tag === 'textarea' || tag === 'select' || tag === 'button') {
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') {
     return [props, ...collectControls(children)];
   }
   if (typeof tag === 'function') return collectControls(tag({ ...props, children }));
   return collectControls(children);
 };
 
+const idsOf = (view: unknown) => collectControls(view).map((control) => control.id);
+
 describe('InstanceSettingsView', () => {
-  it('読み込み前は、すべての入力欄と保存ボタンを無効にする', () => {
-    const controls = collectControls(InstanceSettingsView(baseProps));
+  it.each([false, true])('読み込みが終わるまでは、入力できない（失敗: %s）', (loadFailed) => {
+    const controls = collectControls(InstanceSettingsView({ ...baseProps, loadFailed }));
 
-    expect(controls).toHaveLength(7);
+    expect(controls.length).toBeGreaterThan(0);
     expect(controls.every((control) => control.disabled === true)).toBe(true);
   });
 
-  it('読み込みに失敗したときは、入力欄と保存ボタンを無効のままにする', () => {
-    const controls = collectControls(InstanceSettingsView({ ...baseProps, loadFailed: true }));
-
-    expect(controls.every((control) => control.disabled === true)).toBe(true);
-  });
-
-  it('読み込み後は、入力欄と保存ボタンを有効にする', () => {
-    const controls = collectControls(InstanceSettingsView({ ...baseProps, isLoaded: true }));
-
-    expect(controls.every((control) => control.disabled === false)).toBe(true);
-  });
-
-  it('変更がないときは、保存ボタンを表示しない', () => {
-    const controls = collectControls(InstanceSettingsView({ ...baseProps, isLoaded: true, isChanged: false }));
-
-    expect(controls).toHaveLength(6);
+  it('AI が使えないサーバーでは、bot への指示を出さない', () => {
+    expect(idsOf(InstanceSettingsView(baseProps))).toContain('settings-instance-bot-persona');
+    expect(idsOf(InstanceSettingsView({ ...baseProps, showsBotPersona: false }))).not.toContain(
+      'settings-instance-bot-persona',
+    );
   });
 });

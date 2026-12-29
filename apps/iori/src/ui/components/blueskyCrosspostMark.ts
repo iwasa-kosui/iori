@@ -95,6 +95,13 @@ export const BLUESKY_ONLY_POSTED_MESSAGE = 'Bluesky に投稿しました';
 export const BLUESKY_CONTENT_WARNING_NOTICE = 'Bluesky には CW の文と投稿へのリンクだけを送ります';
 export const BLUESKY_SENSITIVE_NOTICE = 'Bluesky には画像に注意のラベルを付けて送ります';
 
+/** Bluesky に本文が届く投稿かどうか。残りの文字数を出す条件に使う */
+export const sendsTextToBluesky = (
+  destination: PostDestination,
+  blueskyLinked: boolean,
+  visibility: PostVisibility,
+): boolean => destination === 'bluesky' || (destination === 'both' && blueskyLinked && visibility === 'public');
+
 export const blueskyCrosspostNotice = (
   destination: PostDestination,
   cw: string,

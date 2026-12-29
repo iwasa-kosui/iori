@@ -10,7 +10,9 @@ export type InstanceSettingsBody = Readonly<{
   botPersona: string;
 }>;
 
-export type FetchedInstanceSettings = Readonly<Omit<InstanceSettingsBody, 'botPersona'> & { botPersona?: string }>;
+export type FetchedInstanceSettings = Readonly<
+  Omit<InstanceSettingsBody, 'botPersona'> & { botPersona?: string; aiAvailable?: boolean }
+>;
 
 export type SaveInstanceSettingsOutcome =
   | Readonly<{ ok: true; settings: InstanceSettingsBody }>

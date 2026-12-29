@@ -9,9 +9,9 @@ import { updateStatusesByPostId } from '../api/status.ts';
 import { BlueskyBookmarksList } from '../components/BlueskyBookmarksList.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import { PageHeader } from '../components/PageHeader.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { statusActionProps } from '../components/statusActionProps.ts';
-import { pageTitleClass } from '../components/styles.ts';
 import { TabList } from '../components/Tabs.tsx';
 import { appendUniqueById } from '../hooks/appendUnique.ts';
 import { canStartPageLoadMore } from '../hooks/loadMoreGuard.ts';
@@ -162,7 +162,7 @@ const BookmarksPage = () => {
 
   return (
     <section class='mb-8'>
-      <h1 class={pageTitleClass}>ブックマーク</h1>
+      <PageHeader title='ブックマーク' />
       {blueskyEnabled === true && (
         <TabList
           idPrefix='bookmarks'

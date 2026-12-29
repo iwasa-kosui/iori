@@ -147,7 +147,7 @@ export const blueskyCredentialSourceLabel = (source: BlueskyCredentialStatus['so
 };
 
 export const blueskyCredentialChatLabel = (chatPermitted: boolean | null): string => {
-  if (chatPermitted === true) return '使えます';
+  if (chatPermitted === true) return '利用できます';
   if (chatPermitted === false) return '利用できません';
   return '未確認';
 };

@@ -1,35 +1,40 @@
-export const RepostIcon = ({ filled }: Readonly<{ filled: boolean }>) => (
-  <svg
-    xmlns='http://www.w3.org/2000/svg'
-    aria-hidden='true'
-    class='h-5 w-5'
-    fill={filled ? 'currentColor' : 'none'}
-    viewBox='0 0 24 24'
-    stroke='currentColor'
-    stroke-width='2'
-  >
-    <path
-      stroke-linecap='round'
-      stroke-linejoin='round'
-      d='M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15'
-    />
-  </svg>
+import { NavIcon } from './NavIcon.tsx';
+
+const iconClass = 'h-[19px] w-[19px]';
+
+export const ReplyIcon = ({ class: className = iconClass }: Readonly<{ class?: string }>) => (
+  <NavIcon paths={['M20 12a8 7 0 0 1-11.5 6.2L4 20l1.3-4A7 7 0 0 1 4 12a8 7 0 0 1 16 0z']} class={className} />
 );
 
-export const HeartIcon = ({ filled }: Readonly<{ filled: boolean }>) => (
-  <svg
-    xmlns='http://www.w3.org/2000/svg'
-    aria-hidden='true'
-    class='h-5 w-5'
-    fill={filled ? 'currentColor' : 'none'}
-    viewBox='0 0 24 24'
-    stroke='currentColor'
-    stroke-width='2'
-  >
-    <path
-      stroke-linecap='round'
-      stroke-linejoin='round'
-      d='M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z'
-    />
-  </svg>
+export const RepostIcon = (
+  { filled, class: className = iconClass }: Readonly<{ filled: boolean; class?: string }>,
+) => (
+  <NavIcon
+    paths={['M5 13V8h12l-3-3M19 11v5H7l3 3']}
+    class={`${className} ${filled ? '[stroke-width:2.3]' : ''}`}
+  />
+);
+
+export const HeartIcon = ({ filled, class: className = iconClass }: Readonly<{ filled: boolean; class?: string }>) => (
+  <NavIcon
+    paths={[
+      'M12 20.5s-8.5-5.3-8.5-11A4.7 4.7 0 0 1 12 6.8a4.7 4.7 0 0 1 8.5 2.7c0 5.7-8.5 11-8.5 11z',
+    ]}
+    class={`${className} ${filled ? 'fill-current' : ''}`}
+  />
+);
+
+export const SmileIcon = () => (
+  <NavIcon
+    paths={['M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM8.5 14c1.5 3 5.5 3 7 0M9 9.5h.01M15 9.5h.01']}
+    class={iconClass}
+  />
+);
+
+export const BookmarkIcon = ({ filled }: Readonly<{ filled: boolean }>) => (
+  <NavIcon paths={['M6 4h12v17l-6-5-6 5z']} class={`${iconClass} ${filled ? 'fill-current' : ''}`} />
+);
+
+export const MoreIcon = () => (
+  <NavIcon paths={['M5 12h.01M12 12h.01M19 12h.01']} class={`${iconClass} [stroke-width:3]`} />
 );

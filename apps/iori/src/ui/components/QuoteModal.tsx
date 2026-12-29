@@ -32,7 +32,7 @@ export const QuoteModal = ({
   onDestinationChange,
   media,
 }: Props) => {
-  const canSubmit = canSendQuote(content, isSending);
+  const canSubmit = canSendQuote(content, isSending, media?.uploaded.length);
 
   return (
     <ReplyDialogShell
@@ -69,7 +69,7 @@ export const QuoteModal = ({
             if (canSubmit) onSubmit();
           }
         }}
-        placeholder='コメントを入力（⌘+Enter で送信）'
+        placeholder='コメントを入力'
         minHeight='150px'
         disabled={isSending}
       />

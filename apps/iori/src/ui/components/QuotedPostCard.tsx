@@ -3,9 +3,7 @@ import { safeUrl } from '../../helper/safeUrl.ts';
 import type { QuoteView } from '../api/quote.ts';
 import { withoutAnchors } from '../api/quote.ts';
 import { accountHandle, detailHref } from '../api/status.ts';
-import { postContentClass } from './styles.ts';
-
-const cardClass = 'block rounded-lg border border-line overflow-hidden';
+import { postContentClass, quoteBoxClass } from './styles.ts';
 
 const QuotedStatus = ({ status }: Readonly<{ status: Status }>) => {
   const avatarUrl = safeUrl(status.account.avatar);
@@ -18,13 +16,13 @@ const QuotedStatus = ({ status }: Readonly<{ status: Status }>) => {
   const images = status.media_attachments.filter((attachment) => attachment.type === 'image');
 
   return (
-    <div class={`${cardClass} p-3`}>
+    <div class={`${quoteBoxClass} px-3 py-2.5`}>
       <a
         href={detailHref(status)}
-        class='block hover:bg-surface transition-colors rounded-md'
+        class='block rounded-md hover:bg-field'
       >
         <div class='flex items-center gap-2'>
-          <span class='w-5 h-5 rounded-full bg-surface flex items-center justify-center text-ink text-xs flex-shrink-0'>
+          <span class='w-5 h-5 rounded-full bg-line flex items-center justify-center text-ink text-xs flex-shrink-0'>
             {avatarUrl
               ? <img src={avatarUrl} alt='' class='w-5 h-5 rounded-full object-cover' loading='lazy' />
               : status.account.username.charAt(0).toUpperCase()}
@@ -46,7 +44,7 @@ const QuotedStatus = ({ status }: Readonly<{ status: Status }>) => {
           : <p class='mt-1 text-sm text-ink break-words'>{concealmentLabel}</p>}
       </a>
       {concealmentLabel === undefined && images.length > 0 && (
-        <div class='mt-2 grid grid-cols-2 gap-2'>
+        <div class='mt-2 grid grid-cols-2 gap-1 overflow-hidden rounded-xl'>
           {images.map((image, index) => {
             const imageUrl = safeUrl(image.preview_url ?? image.url);
             const linkUrl = safeUrl(image.url);
@@ -57,7 +55,7 @@ const QuotedStatus = ({ status }: Readonly<{ status: Status }>) => {
                 href={linkUrl}
                 target='_blank'
                 rel='noopener noreferrer'
-                class='block overflow-hidden rounded-lg border border-line'
+                class='block overflow-hidden'
               >
                 <img
                   src={imageUrl}
@@ -90,7 +88,7 @@ const QuoteLink = ({ url }: Readonly<{ url: string }>) => {
       href={href}
       target='_blank'
       rel='noopener noreferrer'
-      class={`${cardClass} p-3 hover:bg-surface transition-colors`}
+      class={`${quoteBoxClass} px-3 py-2.5 hover:bg-field`}
     >
       <span class='block text-sm font-medium text-ink'>引用元の投稿を開く</span>
       <span class='block text-xs text-muted truncate'>{host}</span>

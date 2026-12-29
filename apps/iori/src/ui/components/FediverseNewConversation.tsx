@@ -16,7 +16,7 @@ import {
 } from '../hooks/fediverseRecipient.ts';
 import { FediverseAccountRow } from './FediverseAccountRow.tsx';
 import { Loading, Notice } from './Notice.tsx';
-import { inputClass } from './styles.ts';
+import { cardClass, inputClass } from './styles.ts';
 
 const SEARCH_DELAY_MS = 500;
 const SEARCH_FAILED_MESSAGE = '宛先を検索できませんでした。時間をおいてもう一度お試しください。';
@@ -111,8 +111,8 @@ export const FediverseNewConversation = () => {
   const candidates = result === null ? [] : recipientCandidates({ ...result, selfAccountId });
 
   return (
-    <div class='space-y-3'>
-      <h3 class='text-sm font-bold text-ink'>新しい会話</h3>
+    <div class={`${cardClass} space-y-2 p-3`}>
+      <h3 class='px-1 text-sm font-bold text-ink'>新しい会話</h3>
       {error !== null && <Notice tone='error'>{error}</Notice>}
       <input
         type='text'

@@ -5,16 +5,15 @@ import { fetchPublicTimeline, isUnauthorizedError } from '../api/mastodonClient.
 import { addRelay, fetchRelays, type Relay } from '../api/relays.ts';
 import { clearAllCache } from '../api/responseCache.ts';
 import { CloseButton } from '../components/CloseButton.tsx';
+import { Dialog } from '../components/Dialog.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import { PageHeader } from '../components/PageHeader.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { statusActionProps } from '../components/statusActionProps.ts';
 import {
-  dialogClass,
-  dialogOverlayClass,
   inputClass,
   labelClass,
-  pageTitleClass,
   primaryButtonClass,
   secondaryButtonClass,
   textButtonClass,
@@ -89,7 +88,7 @@ const FederatedTimelinePage = () => {
   if (isLoading) {
     return (
       <section>
-        <h1 class={pageTitleClass}>連合タイムライン</h1>
+        <PageHeader title='連合タイムライン' />
         <Loading />
       </section>
     );
@@ -107,16 +106,12 @@ const FederatedTimelinePage = () => {
   return (
     <section>
       <FediverseReplyModal dialog={reply} />
-      <div class='flex items-center justify-between gap-3 border-b border-line'>
-        <h1 class='py-2 text-xl font-bold text-ink'>連合タイムライン</h1>
-        <div class='flex flex-shrink-0 items-center gap-4'>
-          <a href='/' class={textButtonClass}>ホーム</a>
-          <button type='button' onClick={openRelayModal} class={secondaryButtonClass}>リレーを追加</button>
-        </div>
-      </div>
+      <PageHeader title='連合タイムライン'>
+        <button type='button' onClick={openRelayModal} class={secondaryButtonClass}>リレーを追加</button>
+      </PageHeader>
 
       {relays.length > 0 && (
-        <ul aria-label='接続中のリレー' class='flex flex-wrap gap-x-4 border-b border-line py-3 text-xs text-muted'>
+        <ul aria-label='接続中のリレー' class='mb-3 flex flex-wrap gap-x-4 px-1 text-xs text-muted'>
           {relays.map((relay) => (
             <li key={relay.relayId}>
               {new URL(relay.actorUri).host}（{relay.status === 'accepted' ? '接続済み' : '承認待ち'}）
@@ -140,39 +135,42 @@ const FederatedTimelinePage = () => {
         : <EmptyText>リレーから届いた投稿はまだありません</EmptyText>}
 
       {showRelayModal && (
-        <div class={dialogOverlayClass} onClick={closeRelayModal}>
-          <div class={dialogClass} onClick={(e) => e.stopPropagation()}>
-            <div class='mb-3 flex items-center justify-between'>
-              <h2 class='text-lg font-bold text-ink'>リレーを追加</h2>
-              <CloseButton onClick={closeRelayModal} />
+        <Dialog
+          labelledBy='relay-dialog-title'
+          canClose={!isSubscribing}
+          onClose={closeRelayModal}
+          class='w-[calc(100%-32px)] max-w-[440px] overflow-y-auto rounded-dialog p-5'
+        >
+          <div class='mb-3 flex items-center justify-between'>
+            <h2 id='relay-dialog-title' class='text-lg font-bold text-ink'>リレーを追加</h2>
+            <CloseButton onClick={closeRelayModal} />
+          </div>
+
+          <form onSubmit={handleRelaySubmit} class='space-y-4'>
+            <div>
+              <label for='federated-relay-uri' class={labelClass}>リレーの Actor URI</label>
+              <input
+                id='federated-relay-uri'
+                type='url'
+                value={relayUri}
+                onInput={(e) => setRelayUri((e.target as HTMLInputElement).value)}
+                placeholder='https://relay.example.com/actor'
+                required
+                class={inputClass}
+              />
             </div>
 
-            <form onSubmit={handleRelaySubmit} class='space-y-4'>
-              <div>
-                <label for='federated-relay-uri' class={labelClass}>リレーの Actor URI</label>
-                <input
-                  id='federated-relay-uri'
-                  type='url'
-                  value={relayUri}
-                  onInput={(e) => setRelayUri((e.target as HTMLInputElement).value)}
-                  placeholder='https://relay.example.com/actor'
-                  required
-                  class={inputClass}
-                />
-              </div>
+            {relayError && <Notice tone='error'>{relayError}</Notice>}
+            {relaySuccess && <Notice tone='success'>購読の申請を送りました。リレーの承認を待っています。</Notice>}
 
-              {relayError && <Notice tone='error'>{relayError}</Notice>}
-              {relaySuccess && <Notice tone='success'>購読の申請を送りました。リレーの承認を待っています。</Notice>}
-
-              <div class='flex justify-end gap-3'>
-                <button type='button' onClick={closeRelayModal} class={textButtonClass}>キャンセル</button>
-                <button type='submit' disabled={isSubscribing} class={primaryButtonClass}>
-                  {isSubscribing ? '追加中...' : '追加'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div class='flex justify-end gap-3'>
+              <button type='button' onClick={closeRelayModal} class={textButtonClass}>キャンセル</button>
+              <button type='submit' disabled={isSubscribing} class={primaryButtonClass}>
+                {isSubscribing ? '追加中...' : '追加'}
+              </button>
+            </div>
+          </form>
+        </Dialog>
       )}
     </section>
   );

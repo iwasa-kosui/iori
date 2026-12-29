@@ -1,8 +1,7 @@
-import { useEffect } from 'hono/jsx';
-
 import type { UseReplyDialogReturn } from '../hooks/useReplyDialog.ts';
 import { MarkdownEditor } from './MarkdownEditor.tsx';
 import { PostDestinationSelect } from './PostDestinationSelect.tsx';
+import { hasPostBody } from './postSubmission.ts';
 import { ReplyDialogShell } from './ReplyDialogShell.tsx';
 import { ReplyTargetCard } from './ReplyTargetCard.tsx';
 import { ReplyVisibilityControl } from './ReplyVisibilityField.tsx';
@@ -10,8 +9,6 @@ import { ReplyVisibilityControl } from './ReplyVisibilityField.tsx';
 type Props = Readonly<{
   dialog: UseReplyDialogReturn;
 }>;
-
-export const shouldCloseReplyModalOnKey = (key: string, isSending: boolean): boolean => key === 'Escape' && !isSending;
 
 export const FediverseReplyModal = ({ dialog }: Props) => {
   const {
@@ -31,23 +28,14 @@ export const FediverseReplyModal = ({ dialog }: Props) => {
     media,
   } = dialog;
 
-  useEffect(() => {
-    if (!replyingToPostId) return;
-    const handleEscape = (e: KeyboardEvent) => {
-      if (shouldCloseReplyModalOnKey(e.key, isSendingReply)) {
-        closeReplyDialog();
-      }
-    };
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [replyingToPostId, isSendingReply, closeReplyDialog]);
-
   if (!replyingToPostId) {
     return null;
   }
 
+  const hasBody = hasPostBody(replyContent, media.uploaded.length);
+
   const submit = () => {
-    if (replyContent.trim() && media.blockReason === undefined) {
+    if (hasBody && media.blockReason === undefined) {
       sendReply(replyingToPostId, replyContent);
     }
   };
@@ -66,7 +54,7 @@ export const FediverseReplyModal = ({ dialog }: Props) => {
       onClose={closeReplyDialog}
       onSubmit={submit}
       isSending={isSendingReply}
-      canSubmit={!isSendingReply && replyContent.trim() !== ''}
+      canSubmit={!isSendingReply && hasBody}
       target={replyingToStatus === null ? undefined : <ReplyTargetCard status={replyingToStatus} />}
       leadingActions={
         <>
@@ -91,7 +79,7 @@ export const FediverseReplyModal = ({ dialog }: Props) => {
         value={replyContent}
         onChange={setReplyContent}
         onKeyDown={handleKeyDown}
-        placeholder='返信を入力（⌘+Enter で送信）'
+        placeholder='返信を入力'
         minHeight='150px'
         disabled={isSendingReply}
       />

@@ -1,6 +1,8 @@
 import { isMastodonApiError } from '../api/mastodonClient.ts';
+import { hasPostBody } from '../components/postSubmission.ts';
 
-export const canSendQuote = (content: string, isSending: boolean): boolean => !isSending && content.trim() !== '';
+export const canSendQuote = (content: string, isSending: boolean, imageCount = 0): boolean =>
+  !isSending && hasPostBody(content, imageCount);
 
 export const quoteErrorMessage = (error: unknown): string => {
   if (isMastodonApiError(error)) {

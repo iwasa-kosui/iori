@@ -11,6 +11,7 @@ import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { blueskyItemActionProps, type BlueskyPostActions } from './blueskyPostActions.ts';
 import { BlueskyQuoteModal, BlueskyReplyModal } from './BlueskyReplyModal.tsx';
 import { BlueskyTimelineItemView } from './BlueskyTimelineItemView.tsx';
+import { EmptyText, LoadFailure, Loading } from './Notice.tsx';
 import { secondaryButtonClass } from './styles.ts';
 
 type PostListState =
@@ -22,8 +23,6 @@ type PostListState =
     cursor: string | undefined;
     loadMoreFailed: string | null;
   }>;
-
-const mutedTextClass = 'py-8 text-center text-sm text-muted';
 
 const itemKey = (item: IoriBlueskyTimelineItemBody): string => item.feedItemId;
 
@@ -111,18 +110,9 @@ export const BlueskyPostList = ({ load, emptyMessage, failureMessage }: Props) =
     isFirstPageSettled: state.kind !== 'loading',
   });
 
-  if (state.kind === 'loading') return <p class={mutedTextClass}>読み込んでいます</p>;
-  if (state.kind === 'error') {
-    return (
-      <div class='space-y-3 text-center'>
-        <p class={mutedTextClass}>{state.message}</p>
-        <button type='button' class={secondaryButtonClass} onClick={loadFirstPage}>もう一度読み込む</button>
-      </div>
-    );
-  }
-  if (state.items.length === 0) {
-    return <p class={mutedTextClass}>{emptyMessage}</p>;
-  }
+  if (state.kind === 'loading') return <Loading />;
+  if (state.kind === 'error') return <LoadFailure message={state.message} onRetry={loadFirstPage} />;
+  if (state.items.length === 0) return <EmptyText>{emptyMessage}</EmptyText>;
   const retryCursor = state.loadMoreFailed === null ? undefined : state.cursor;
   return (
     <>
@@ -133,7 +123,7 @@ export const BlueskyPostList = ({ load, emptyMessage, failureMessage }: Props) =
       </div>
       {retryCursor !== undefined && (
         <div class='space-y-3 py-4 text-center'>
-          <p class='text-sm text-muted'>{state.loadMoreFailed}</p>
+          <p class='text-sm text-danger'>{state.loadMoreFailed}</p>
           <button type='button' class={secondaryButtonClass} onClick={() => void loadMore(retryCursor)}>
             もう一度読み込む
           </button>

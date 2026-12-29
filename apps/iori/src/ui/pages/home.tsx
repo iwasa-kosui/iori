@@ -13,6 +13,7 @@ import { BlueskyReportPostModal } from '../components/BlueskyReportPostModal.tsx
 import { BlueskyStatusNotice } from '../components/BlueskyStatusNotice.tsx';
 import { BlueskyTimelineItemView } from '../components/BlueskyTimelineItemView.tsx';
 import { CloseButton } from '../components/CloseButton.tsx';
+import { Dialog } from '../components/Dialog.tsx';
 import { EditPostModal } from '../components/EditPostModal.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { MarkdownEditor } from '../components/MarkdownEditor.tsx';
@@ -22,18 +23,13 @@ import { OtherScreensMenu } from '../components/OtherScreensMenu.tsx';
 import { DEFAULT_POST_DESTINATION } from '../components/postDestination.ts';
 import { PostDestinationSelect } from '../components/PostDestinationSelect.tsx';
 import { PostForm } from '../components/PostForm.tsx';
+import { hasPostBody } from '../components/postSubmission.ts';
 import { PostView } from '../components/PostView.tsx';
 import { QuoteModal } from '../components/QuoteModal.tsx';
 import { ReplyVisibilityControl } from '../components/ReplyVisibilityField.tsx';
 import { ReportModal } from '../components/ReportModal.tsx';
 import { statusActionProps } from '../components/statusActionProps.ts';
-import {
-  dialogOverlayClass,
-  postAvatarClass,
-  primaryButtonClass,
-  secondaryButtonClass,
-  textButtonClass,
-} from '../components/styles.ts';
+import { postAvatarClass, primaryButtonClass, secondaryButtonClass, textButtonClass } from '../components/styles.ts';
 import { showToast } from '../components/toast.ts';
 import { AttachButton, AttachmentDropZone, AttachmentList } from '../components/upload/AttachmentViews.tsx';
 import { useAttachments } from '../components/upload/useAttachments.ts';
@@ -170,7 +166,7 @@ const NewPostsPill = () => {
         onClick={reading.scrollToTop}
         tabIndex={isVisible ? 0 : -1}
         aria-hidden={!isVisible}
-        class='flex min-h-11 items-center gap-2 rounded-md bg-ink pl-3 pr-4 text-sm font-medium text-canvas shadow-overlay'
+        class='flex h-10 items-center gap-2 rounded-full bg-accent pl-3.5 pr-4 font-semibold text-white touch:h-11 hover:bg-accent-hover'
         style={{
           pointerEvents: isVisible ? 'auto' : 'none',
           opacity: isVisible ? 1 : 0,
@@ -187,7 +183,7 @@ const NewPostsPill = () => {
                 key={account.id}
                 src={account.avatar}
                 alt=''
-                class='h-5 w-5 rounded-full border border-canvas object-cover'
+                class='h-5 w-5 rounded-full object-cover'
               />
             ))}
           </span>
@@ -284,8 +280,10 @@ const ThreadModal = () => {
     setThreadEmojiPickerPostId((prev) => (prev === postId ? null : postId));
   };
 
+  const hasThreadReplyBody = hasPostBody(replyContent, threadMedia.uploaded.length);
+
   const submitThreadReply = async () => {
-    if (!replyContent.trim() || !threadModalPostId || threadMedia.blockReason !== undefined) return;
+    if (!hasThreadReplyBody || !threadModalPostId || threadMedia.blockReason !== undefined) return;
     const sent = await sendReply(threadModalPostId, replyContent, {
       visibility: threadReplyVisibility.visibility,
       parentVisibility: threadReplyVisibility.parentVisibility,
@@ -309,18 +307,24 @@ const ThreadModal = () => {
   };
 
   return (
-    <div class={dialogOverlayClass} onClick={closeThread}>
-      <div
-        class='flex h-full w-full flex-col rounded-panel border border-line bg-canvas p-4 shadow-overlay md:h-auto md:max-h-[90vh] md:max-w-2xl md:p-5'
-        onClick={(e) => e.stopPropagation()}
+    <Dialog
+      label='スレッド'
+      canClose={!isSendingReply}
+      onClose={closeThread}
+      class='h-full w-full p-4 md:h-auto md:max-h-[90vh] md:max-w-2xl md:rounded-dialog md:p-5'
+    >
+      <AttachmentDropZone
+        media={threadMedia}
+        disabled={isSendingReply}
+        class='-m-4 flex min-h-0 flex-1 flex-col p-4 md:-m-5 md:p-5'
       >
-        <div class='flex flex-shrink-0 items-center justify-between border-b border-line'>
+        <div class='flex flex-shrink-0 items-center justify-between'>
           <h2 class='text-lg font-bold text-ink'>スレッド</h2>
           <CloseButton onClick={closeThread} />
         </div>
 
         {/* Thread Content */}
-        <div class='flex-1 min-h-0 mb-4 overflow-y-auto'>
+        <div class='mb-2 min-h-0 flex-1 overflow-y-auto [&_article]:mb-0 [&_article]:bg-transparent [&_article]:px-0 [&_article]:shadow-none'>
           {isLoadingThread
             ? <Loading />
             : threadData
@@ -447,20 +451,18 @@ const ThreadModal = () => {
         </div>
 
         {/* Reply Form - Fixed at bottom */}
-        <div class='flex-shrink-0 pt-3'>
-          <AttachmentDropZone media={threadMedia} disabled={isSendingReply}>
-            <MarkdownEditor
-              value={replyContent}
-              onChange={setReplyContent}
-              onKeyDown={handleKeyDown}
-              placeholder='返信を入力（⌘+Enter で送信）'
-              minHeight='100px'
-              disabled={isSendingReply}
-            />
-            <div class='max-h-48 overflow-y-auto'>
-              <AttachmentList media={threadMedia} disabled={isSendingReply} />
-            </div>
-          </AttachmentDropZone>
+        <div class='flex-shrink-0'>
+          <MarkdownEditor
+            value={replyContent}
+            onChange={setReplyContent}
+            onKeyDown={handleKeyDown}
+            placeholder='返信を入力'
+            minHeight='100px'
+            disabled={isSendingReply}
+          />
+          <div class='-mx-1 max-h-[30dvh] overflow-y-auto px-1'>
+            <AttachmentList media={threadMedia} disabled={isSendingReply} />
+          </div>
           {threadMedia.blockReason !== undefined && (
             <p role='status' class='text-xs text-muted'>{threadMedia.blockReason}</p>
           )}
@@ -488,20 +490,20 @@ const ThreadModal = () => {
               type='button'
               onClick={() => void submitThreadReply()}
               class={primaryButtonClass}
-              disabled={isSendingReply || !replyContent.trim() || threadMedia.blockReason !== undefined}
+              disabled={isSendingReply || !hasThreadReplyBody || threadMedia.blockReason !== undefined}
               title={threadMedia.blockReason}
             >
               {isSendingReply ? '送信中...' : '返信する'}
             </button>
           </div>
         </div>
-      </div>
-    </div>
+      </AttachmentDropZone>
+    </Dialog>
   );
 };
 
 const Composer = () => {
-  const { data } = useTimelineContext();
+  const { data, blueskyStatus } = useTimelineContext();
   const handlePosted = usePostedHandler();
 
   if (!data) return null;
@@ -509,9 +511,9 @@ const Composer = () => {
   const { me } = data;
   const logoUrl = safeUrl(me.avatar);
   const avatar = (
-    <a href={`/users/${me.username}`} aria-label='自分のプロフィール' class={postAvatarClass}>
+    <a href={`/users/${me.username}`} aria-label='自分のプロフィール' class={`${postAvatarClass} self-start`}>
       {logoUrl
-        ? <img src={logoUrl} alt='' class='h-10 w-10 object-cover' />
+        ? <img src={logoUrl} alt='' class='h-11 w-11 object-cover' />
         : me.username.charAt(0).toUpperCase()}
     </a>
   );
@@ -524,11 +526,15 @@ const Composer = () => {
         </span>
         <OtherScreensMenu username={me.username} avatarUrl={logoUrl} />
       </div>
-      <div class='hidden gap-3 border-b border-line pb-4 md:flex'>
-        {avatar}
-        <div class='min-w-0 flex-1'>
-          <PostForm id='post' onPosted={handlePosted} autoGrow />
-        </div>
+      <h1 class='sr-only'>ホーム</h1>
+      <div class='mb-5'>
+        <PostForm
+          id='post'
+          card
+          avatar={avatar}
+          blueskyLinked={blueskyStatus.status?.enabled === true}
+          onPosted={handlePosted}
+        />
       </div>
     </>
   );
@@ -698,8 +704,8 @@ const ServerTimeline = () => {
   return (
     <section>
       <FediverseReplyModal dialog={reply} />
-      <div class='flex items-center justify-between gap-3 border-b border-line'>
-        <h1 class='min-w-0 truncate py-2 text-xl font-bold text-ink'>
+      <div class='mb-4 flex min-h-10 items-center justify-between gap-3'>
+        <h1 class='min-w-0 truncate text-xl font-bold text-ink'>
           {readSiteName(document, location.hostname)}
         </h1>
         <div class='flex flex-shrink-0 items-center gap-4'>
@@ -744,7 +750,7 @@ const ReportPostModal = () => {
 };
 
 const HomePage = () => {
-  const { timeline, reply, blueskyReply, blueskyQuote, blueskyModeration } = useTimelineContext();
+  const { timeline, reply, blueskyReply, blueskyQuote, blueskyModeration, blueskyStatus } = useTimelineContext();
   const handlePosted = usePostedHandler();
   const isTimelineReady = timeline.state.status === 'success';
 
@@ -766,9 +772,10 @@ const HomePage = () => {
   return (
     <>
       <Composer />
-      <Modal id='post-modal' showCloseButton={false} fullScreen>
+      <Modal id='post-modal' fullScreen>
         <PostForm
           formId='post-modal-form'
+          blueskyLinked={blueskyStatus.status?.enabled === true}
           onPosted={(status) => {
             handlePosted(status);
             if (window.location.hash === '#post-modal') window.location.replace('#');

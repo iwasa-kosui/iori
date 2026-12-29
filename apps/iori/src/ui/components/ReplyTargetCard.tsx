@@ -2,6 +2,7 @@ import type { Status } from '../../adaptor/mastodon/entities.ts';
 import { safeUrl } from '../../helper/safeUrl.ts';
 import { withoutAnchors } from '../api/quote.ts';
 import { accountHandle } from '../api/status.ts';
+import { quoteBoxClass } from './styles.ts';
 
 /**
  * 返信欄の上に出す、返信先の投稿の抜粋。
@@ -20,10 +21,10 @@ export const ReplyTargetCard = ({ status }: Readonly<{ status: Status }>) => {
   return (
     <div
       aria-label='返信先の投稿'
-      class='mb-3 flex-shrink-0 rounded-md border border-line p-3'
+      class={`mb-3 flex-shrink-0 ${quoteBoxClass} px-3 py-2.5`}
     >
       <div class='flex items-center gap-2 min-w-0'>
-        <span class='w-5 h-5 rounded-full bg-surface flex items-center justify-center text-ink text-xs flex-shrink-0'>
+        <span class='w-5 h-5 rounded-full bg-line flex items-center justify-center text-ink text-xs flex-shrink-0'>
           {avatarUrl
             ? <img src={avatarUrl} alt='' class='w-5 h-5 rounded-full object-cover' loading='lazy' />
             : status.account.username.charAt(0).toUpperCase()}

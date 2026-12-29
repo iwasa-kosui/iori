@@ -47,7 +47,7 @@ export const MarkdownEditor = ({
   }, [autoGrow, value, activeTab]);
 
   const boxClass = bare
-    ? 'block w-full resize-none border-0 bg-transparent px-3 pb-2 pr-24 pt-2.5 text-ink placeholder-faint focus-visible:outline-none'
+    ? 'block w-full resize-none border-0 bg-transparent py-[9px] pr-20 text-[16px] leading-[1.6] text-ink placeholder-muted focus-visible:outline-none'
     : `${inputClass} resize-none pb-11`;
   // 自動で伸ばすときに style を渡すと、再描画のたびに調整した高さが消える
   const boxStyle = autoGrow ? undefined : { minHeight };
@@ -140,20 +140,20 @@ export const MarkdownEditor = ({
               aria-activedescendant={mention.isOpen ? mentionOptionId(mentionListId, mention.activeIndex) : undefined}
               disabled={disabled}
               rows={2}
-              class={`${boxClass} ${autoGrow ? 'min-h-[60px] overflow-hidden' : 'h-full'}`}
+              class={`${boxClass} ${autoGrow ? 'min-h-[52px] overflow-hidden' : 'h-full'}`}
               style={boxStyle}
             />
           )
           : (
             <div
               class={bare
-                ? 'min-h-[60px] flex-1 overflow-y-auto px-3 pb-2 pr-24 pt-2.5'
-                : 'h-full overflow-y-auto rounded-md border border-line px-3 py-2 pb-11'}
+                ? 'min-h-[52px] flex-1 overflow-y-auto py-[9px] pr-20 text-[16px]'
+                : 'h-full overflow-y-auto rounded-xl border border-line px-[13px] py-[10px] pb-11'}
               style={boxStyle}
             >
               {isLoadingPreview
                 ? (
-                  <p class='text-faint'>
+                  <p class='text-muted'>
                     プレビューを読み込んでいます...
                   </p>
                 )
@@ -171,7 +171,7 @@ export const MarkdownEditor = ({
                   />
                 )
                 : (
-                  <p class='text-faint'>
+                  <p class='text-muted'>
                     プレビューする内容がありません
                   </p>
                 )}
@@ -191,8 +191,8 @@ export const MarkdownEditor = ({
           type='button'
           aria-pressed={activeTab === 'preview'}
           onClick={() => handleTabChange(activeTab === 'preview' ? 'markdown' : 'preview')}
-          class={`absolute right-1 min-h-9 px-2 text-xs text-faint touch:min-h-11 hover:text-ink ${
-            bare ? 'top-1' : 'bottom-1'
+          class={`absolute min-h-10 px-2 text-xs text-muted touch:min-h-11 hover:text-ink ${
+            bare ? '-right-2 top-0.5' : 'bottom-1 right-1'
           }`}
         >
           {activeTab === 'preview' ? '編集に戻る' : 'プレビュー'}

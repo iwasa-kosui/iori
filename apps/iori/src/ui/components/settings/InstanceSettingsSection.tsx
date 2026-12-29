@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'hono/jsx';
 
+import { InstanceLocale } from '../../../domain/instanceSettings/instanceSettings.ts';
 import type { Translator } from '../../../i18n/translator.ts';
+import { timeZoneOptions } from '../../api/digestSettings.ts';
 import {
   fetchInstanceSettingsOrThrow,
   type InstanceSettingsBody,
@@ -9,23 +11,32 @@ import {
   supportedTimeZones,
 } from '../../api/instanceSettings.ts';
 import { Notice } from '../Notice.tsx';
-import { inputClass, primaryButtonClass } from '../styles.ts';
-import { hasChanges } from './hasChanges.ts';
-import { sectionActionClass, SettingRow } from './SettingRow.tsx';
+import { SaveBar } from '../SaveBar.tsx';
+import { inputClass, selectClass } from '../styles.ts';
+import { focusTitleIfLost } from './focus.ts';
+import { rowPaddingClass, SettingRow } from './SettingRow.tsx';
 import { SettingsSection } from './SettingsSection.tsx';
+import { TextDrafts } from './textDrafts.ts';
+import { useAutoSave } from './useAutoSave.ts';
+import { useUnsavedWarning } from './useUnsavedWarning.ts';
+
+export type InstanceTextField = 'siteName' | 'siteDescription' | 'aboutText' | 'botPersona';
 
 type Props = Readonly<{
   t: Translator;
+  /** 保存した値に、保存していない文章を重ねたもの */
   settings: InstanceSettingsBody;
   isLoaded: boolean;
   loadFailed: boolean;
   isSaving: boolean;
-  savedMessage: string | undefined;
   errorText: string | undefined;
   isChanged: boolean;
   timeZones: readonly string[];
-  onChange: (settings: InstanceSettingsBody) => void;
+  showsBotPersona: boolean;
+  onTextChange: (field: InstanceTextField, value: string) => void;
+  onTimeZoneChange: (timeZone: string) => void;
   onSave: () => void;
+  onReset: () => void;
 }>;
 
 const emptySettings: InstanceSettingsBody = {
@@ -37,20 +48,41 @@ const emptySettings: InstanceSettingsBody = {
   botPersona: '',
 };
 
+const valueOf = (event: Event): string => (event.target as HTMLInputElement).value;
+
 export const InstanceSettingsView = (
-  { t, settings, isLoaded, loadFailed, isSaving, savedMessage, errorText, isChanged, timeZones, onChange, onSave }:
-    Props,
+  {
+    t,
+    settings,
+    isLoaded,
+    loadFailed,
+    isSaving,
+    errorText,
+    isChanged,
+    timeZones,
+    showsBotPersona,
+    onTextChange,
+    onTimeZoneChange,
+    onSave,
+    onReset,
+  }: Props,
 ) => (
-  <SettingsSection id='instance' title={t('instanceSettings.title')}>
-    <div>
+  <form
+    onSubmit={(event: Event) => {
+      event.preventDefault();
+      onSave();
+    }}
+  >
+    <SettingsSection id='instance'>
       <SettingRow label={t('instanceSettings.siteName')} htmlFor='settings-instance-site-name' wide>
         <input
           id='settings-instance-site-name'
           type='text'
           value={settings.siteName}
           maxLength={100}
+          required
           disabled={!isLoaded}
-          onInput={(e: Event) => onChange({ ...settings, siteName: (e.target as HTMLInputElement).value })}
+          onInput={(e: Event) => onTextChange('siteName', valueOf(e))}
           class={inputClass}
         />
       </SettingRow>
@@ -61,37 +93,9 @@ export const InstanceSettingsView = (
           value={settings.siteDescription}
           maxLength={500}
           disabled={!isLoaded}
-          onInput={(e: Event) => onChange({ ...settings, siteDescription: (e.target as HTMLInputElement).value })}
+          onInput={(e: Event) => onTextChange('siteDescription', valueOf(e))}
           class={inputClass}
         />
-      </SettingRow>
-      <SettingRow label={t('instanceSettings.timeZone')} htmlFor='settings-instance-time-zone' wide>
-        <input
-          id='settings-instance-time-zone'
-          type='text'
-          value={settings.timeZone}
-          list={timeZones.length > 0 ? 'settings-instance-time-zone-options' : undefined}
-          placeholder='Asia/Tokyo'
-          disabled={!isLoaded}
-          onInput={(e: Event) => onChange({ ...settings, timeZone: (e.target as HTMLInputElement).value })}
-          class={inputClass}
-        />
-        {timeZones.length > 0 && (
-          <datalist id='settings-instance-time-zone-options'>
-            {timeZones.map((timeZone) => <option key={timeZone} value={timeZone} />)}
-          </datalist>
-        )}
-      </SettingRow>
-      <SettingRow label={t('instanceSettings.locale')} htmlFor='settings-instance-locale' wide>
-        <select
-          id='settings-instance-locale'
-          value={settings.locale}
-          disabled={!isLoaded}
-          onChange={() => onChange({ ...settings, locale: 'ja' })}
-          class={inputClass}
-        >
-          <option value='ja'>{t('instanceSettings.localeJa')}</option>
-        </select>
       </SettingRow>
       <SettingRow
         label={t('instanceSettings.aboutText')}
@@ -102,100 +106,108 @@ export const InstanceSettingsView = (
         <textarea
           id='settings-instance-about-text'
           value={settings.aboutText}
-          rows={6}
+          rows={5}
           maxLength={10000}
           disabled={!isLoaded}
-          onInput={(e: Event) => onChange({ ...settings, aboutText: (e.target as HTMLTextAreaElement).value })}
+          onInput={(e: Event) => onTextChange('aboutText', valueOf(e))}
           class={`${inputClass} resize-y`}
         />
       </SettingRow>
-      <SettingRow
-        label={t('instanceSettings.botPersona')}
-        htmlFor='settings-instance-bot-persona'
-        hint={t('instanceSettings.botPersonaHint')}
-        stacked
-      >
-        <textarea
-          id='settings-instance-bot-persona'
-          value={settings.botPersona}
-          rows={6}
-          maxLength={10000}
+      <SettingRow label={t('instanceSettings.timeZone')} htmlFor='settings-instance-time-zone'>
+        <select
+          id='settings-instance-time-zone'
           disabled={!isLoaded}
-          onInput={(e: Event) => onChange({ ...settings, botPersona: (e.target as HTMLTextAreaElement).value })}
-          class={`${inputClass} resize-y`}
-        />
+          onChange={(e: Event) => onTimeZoneChange(valueOf(e))}
+          class={selectClass}
+        >
+          {timeZoneOptions(timeZones, settings.timeZone).map((timeZone) => (
+            <option key={timeZone} value={timeZone} selected={timeZone === settings.timeZone}>{timeZone}</option>
+          ))}
+        </select>
       </SettingRow>
-    </div>
-    {loadFailed && <Notice tone='error'>{t('common.settingsLoadFailed')}</Notice>}
-    {errorText !== undefined && <Notice tone='error'>{errorText}</Notice>}
-    {savedMessage !== undefined && <Notice tone='success'>{savedMessage}</Notice>}
-    {isChanged && (
-      <div class={sectionActionClass}>
-        <button type='button' disabled={!isLoaded || isSaving} onClick={onSave} class={primaryButtonClass}>
-          {isSaving ? t('common.saving') : t('common.save')}
-        </button>
-      </div>
+      {InstanceLocale.values.length > 1 && (
+        <SettingRow label={t('instanceSettings.locale')}>
+          <span>{t('instanceSettings.localeJa')}</span>
+        </SettingRow>
+      )}
+      {loadFailed && <Notice tone='error' class={`py-2 ${rowPaddingClass}`}>{t('common.settingsLoadFailed')}</Notice>}
+    </SettingsSection>
+    {showsBotPersona && (
+      <SettingsSection id='instance-ai' title='AI'>
+        <SettingRow
+          label={t('instanceSettings.botPersona')}
+          htmlFor='settings-instance-bot-persona'
+          hint={t('instanceSettings.botPersonaHint')}
+          stacked
+        >
+          <textarea
+            id='settings-instance-bot-persona'
+            value={settings.botPersona}
+            rows={5}
+            maxLength={10000}
+            disabled={!isLoaded}
+            onInput={(e: Event) => onTextChange('botPersona', valueOf(e))}
+            class={`${inputClass} resize-y`}
+          />
+        </SettingRow>
+      </SettingsSection>
     )}
-  </SettingsSection>
+    {errorText !== undefined && <Notice tone='error' class={`py-2 ${rowPaddingClass}`}>{errorText}</Notice>}
+    {isLoaded && isChanged && <SaveBar onReset={onReset} isSaving={isSaving} />}
+  </form>
 );
 
-export const InstanceSettingsSection = () => {
+export const InstanceSettingsSection = ({ showsBotPersona }: Readonly<{ showsBotPersona: boolean }>) => {
   const t = readTranslator(document);
-  const [settings, setSettings] = useState<InstanceSettingsBody>(emptySettings);
-  const [savedSettings, setSavedSettings] = useState<InstanceSettingsBody>(emptySettings);
   const [isLoaded, setIsLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [savedMessage, setSavedMessage] = useState<string | undefined>(undefined);
-  const [errorText, setErrorText] = useState<string | undefined>(undefined);
+  const [drafts, setDrafts] = useState<TextDrafts<InstanceTextField>>(TextDrafts.empty);
+  const autoSave = useAutoSave<InstanceSettingsBody>(
+    emptySettings,
+    async (next) => {
+      const outcome = await saveInstanceSettings(next, t);
+      if (!outcome.ok) throw new Error(outcome.message);
+      return { ...outcome.settings, botPersona: outcome.settings.botPersona ?? '' };
+    },
+    (error) => (error as Error).message,
+    (_saved, sent) => {
+      setDrafts((current) => TextDrafts.settle(current, sent));
+      focusTitleIfLost();
+    },
+  );
 
   useEffect(() => {
     fetchInstanceSettingsOrThrow().then(
-      (loaded) => {
-        const initial = { ...loaded, botPersona: loaded.botPersona ?? '' };
-        setSettings(initial);
-        setSavedSettings(initial);
+      ({ siteName, siteDescription, aboutText, timeZone, locale, botPersona }) => {
+        autoSave.load({ siteName, siteDescription, aboutText, timeZone, locale, botPersona: botPersona ?? '' });
         setIsLoaded(true);
       },
       () => setLoadFailed(true),
     );
   }, []);
 
-  const handleChange = (next: InstanceSettingsBody) => {
-    setSettings(next);
-    setSavedMessage(undefined);
-    setErrorText(undefined);
-  };
-
-  const handleSave = async () => {
-    if (isSaving || !isLoaded) return;
-    setIsSaving(true);
-    setSavedMessage(undefined);
-    setErrorText(undefined);
-    const outcome = await saveInstanceSettings(settings, t);
-    setIsSaving(false);
-    if (outcome.ok) {
-      setSettings(outcome.settings);
-      setSavedSettings(outcome.settings);
-      setSavedMessage(t('common.saved'));
-    } else {
-      setErrorText(outcome.message);
-    }
-  };
+  const isChanged = !TextDrafts.isEmpty(drafts);
+  useUnsavedWarning(isChanged);
 
   return (
     <InstanceSettingsView
       t={t}
-      settings={settings}
+      settings={{ ...autoSave.value, ...drafts }}
       isLoaded={isLoaded}
       loadFailed={loadFailed}
-      isSaving={isSaving}
-      savedMessage={savedMessage}
-      errorText={errorText}
-      isChanged={isLoaded && hasChanges(savedSettings, settings)}
-      timeZones={supportedTimeZones()}
-      onChange={handleChange}
-      onSave={handleSave}
+      isSaving={autoSave.isSaving}
+      errorText={autoSave.notice?.kind === 'error' ? autoSave.notice.message : undefined}
+      isChanged={isChanged}
+      timeZones={['UTC', ...supportedTimeZones().filter((timeZone) => timeZone !== 'UTC')]}
+      showsBotPersona={showsBotPersona}
+      onTextChange={(field, value) =>
+        setDrafts((current) => TextDrafts.edit(current, field, autoSave.saved[field], value))}
+      onTimeZoneChange={(timeZone) => autoSave.update((current) => ({ ...current, timeZone }))}
+      onSave={() => autoSave.update((current) => ({ ...current, ...drafts }))}
+      onReset={() => {
+        setDrafts(TextDrafts.empty());
+        focusTitleIfLost();
+      }}
     />
   );
 };

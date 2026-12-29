@@ -12,6 +12,7 @@ export const layoutStyle = `
               --glow: 244 220 203;
               --danger: 179 38 30;
               --switch-off: #a3958a;
+              --banner: 228 197 178;
               --shadow: 0 1px 2px #5a321e0a, 0 6px 20px #5a321e0d;
               --glass-alpha: .84;
               --sheen: #ffffff80;
@@ -35,6 +36,7 @@ export const layoutStyle = `
                 --line: 70 58 51;
                 --glow: 59 38 29;
                 --danger: 248 113 113;
+                --banner: 74 53 42;
                 --shadow: 0 0 #0000;
                 --glass-alpha: .8;
                 --sheen: #ffffff14;
@@ -309,6 +311,28 @@ export const layoutStyle = `
               }
             }
 
+            /* 会話は入力欄を画面の下に置く。高さと余白は main の上下の余白に合わせる */
+            .chat {
+              display: flex;
+              flex-direction: column;
+              min-height: calc(100dvh - 74px);
+            }
+            .chat-composer {
+              position: sticky;
+              bottom: 16px;
+              z-index: 30;
+              margin-top: auto;
+            }
+            @media (max-width: 860px) {
+              .chat {
+                min-height: calc(100dvh - 14px - max(12px, env(safe-area-inset-bottom)) - 68px);
+                margin-bottom: calc(max(12px, env(safe-area-inset-bottom)) + 68px - 130px - env(safe-area-inset-bottom));
+              }
+              .chat-composer {
+                bottom: calc(max(12px, env(safe-area-inset-bottom)) + 68px);
+              }
+            }
+
             .shiki {
               background-color: var(--shiki-light-bg) !important;
               padding: 1rem;
@@ -360,14 +384,6 @@ export const tailwindConfigScript = `
                     like: 'rgb(var(--like) / <alpha-value>)',
                     line: 'rgb(var(--line) / <alpha-value>)',
                     danger: 'rgb(var(--danger) / <alpha-value>)',
-                    /* 段階5で消す旧名 */
-                    page: 'rgb(var(--bg) / <alpha-value>)',
-                    canvas: 'rgb(var(--paper) / <alpha-value>)',
-                    thumb: 'rgb(var(--paper) / <alpha-value>)',
-                    surface: 'rgb(var(--line) / <alpha-value>)',
-                    wash: 'rgb(var(--line) / <alpha-value>)',
-                    hover: 'rgb(var(--line) / .5)',
-                    faint: 'rgb(var(--muted) / <alpha-value>)',
                   },
                   fontSize: {
                     xs: ['12px', '1.5'],
@@ -387,7 +403,6 @@ export const tailwindConfigScript = `
                   },
                   boxShadow: {
                     card: 'var(--shadow)',
-                    thumb: 'var(--shadow)',
                     overlay: 'var(--glass-shadow)',
                   },
                 },

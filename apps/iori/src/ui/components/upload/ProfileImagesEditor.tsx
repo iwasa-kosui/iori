@@ -1,73 +1,103 @@
-import { useRef, useState } from 'hono/jsx';
+import { useEffect, useRef, useState } from 'hono/jsx';
 
 import { Menu, menuItemClass } from '../Menu.tsx';
 import { ProfileImagesFrame } from '../ProfileImagesFrame.tsx';
-import { textButtonClass } from '../styles.ts';
 import { filesOf, hasFiles } from './AttachmentViews.tsx';
-import { type ImageSlot, isImageSlotChanged, shownImageUrl } from './imageSlot.ts';
+import { shownImageUrl } from './imageSlot.ts';
 import type { UseImageSlotReturn } from './useImageSlot.ts';
 
 export type ProfileImage = Readonly<{
   label: string;
   accept: string;
   currentUrl: string | undefined;
+  /** 削除の API がある画像だけ true。設定済みならメニューを開く */
   canRemove: boolean;
   control: UseImageSlotReturn;
 }>;
 
-// 画像の上に常に重ねる。画像の明暗によらず読めるように、濃い地に白で描く
-const ImageTarget = ({ image, shape }: Readonly<{ image: ProfileImage; shape: 'avatar' | 'banner' }>) => {
+type Shape = 'avatar' | 'banner';
+
+const SHAPE_CLASS: Readonly<Record<Shape, string>> = {
+  avatar: 'rounded-full',
+  banner: 'rounded-t-card',
+};
+
+// 画像の明暗によらず読めるように、明暗のテーマで変えない濃い地に白で描く
+const CAMERA_CLASS: Readonly<Record<Shape, string>> = {
+  avatar: '-bottom-2 -right-2.5 border-[3px] border-paper bg-[#5b463a] hover:bg-[#46352b]',
+  banner: 'bottom-3.5 right-3.5 bg-[#2b1d15]/70 hover:bg-[#2b1d15]/85',
+};
+
+const ImageTarget = (
+  { image, shape, isSaving }: Readonly<{ image: ProfileImage; shape: Shape; isSaving: boolean }>,
+) => {
   const { control, label } = image;
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const shown = shownImageUrl(control.slot, image.currentUrl);
-  const rounded = shape === 'avatar' ? 'rounded-full' : 'rounded-lg';
   const hasMenu = image.canRemove && shown !== undefined;
 
-  const openPicker = () => {
+  const openPicker = () => input.current?.click();
+
+  const closeMenu = () => {
     setIsMenuOpen(false);
-    input.current?.click();
+    trigger.current?.focus();
+  };
+
+  const pickFirst = (list: FileList | null | undefined) => {
+    const [file] = filesOf(list);
+    if (file !== undefined) void control.pick(file);
+  };
+
+  const accept = (event: DragEvent) => {
+    if (isSaving || !hasFiles(event)) return;
+    event.preventDefault();
+    setIsDragging(true);
   };
 
   return (
     <div
       data-image-target={shape}
       class='absolute inset-0'
-      onDragEnter={(event: DragEvent) => {
-        if (!hasFiles(event)) return;
-        event.preventDefault();
-        setIsDragging(true);
-      }}
-      onDragOver={(event: DragEvent) => {
-        if (hasFiles(event)) event.preventDefault();
-      }}
+      onDragEnter={accept}
+      onDragOver={accept}
       onDragLeave={(event: DragEvent) => {
         if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) setIsDragging(false);
       }}
       onDrop={(event: DragEvent) => {
-        if (!hasFiles(event)) return;
+        if (isSaving || !hasFiles(event)) return;
         event.preventDefault();
         setIsDragging(false);
-        const [file] = filesOf(event.dataTransfer?.files);
-        if (file !== undefined) void control.pick(file);
+        pickFirst(event.dataTransfer?.files);
       }}
     >
-      {shown !== undefined && <img src={shown} alt='' class={`h-full w-full object-cover ${rounded}`} />}
+      {shown !== undefined && (
+        <img
+          src={shown}
+          alt=''
+          // ページ内の画像のドラッグもファイルとして扱われるので止める
+          draggable={false}
+          class={`h-full w-full object-cover ${shape === 'avatar' ? 'rounded-full' : ''}`}
+        />
+      )}
       {isDragging && (
         <div
-          class={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-surface/95 text-center text-xs font-medium text-ink outline-dashed outline-2 -outline-offset-4 outline-muted ${rounded}`}
-        >
-          ここにドロップ
-        </div>
+          data-drag-highlight
+          class={`pointer-events-none absolute inset-0 shadow-[inset_0_0_0_4px_rgb(var(--accent))] ${
+            SHAPE_CLASS[shape]
+          }`}
+        />
       )}
-      {control.slot.kind === 'uploading' && (
+      {isSaving && control.slot.draft.kind === 'selected' && (
         <div
           role='status'
-          class={`absolute inset-0 z-10 flex items-center justify-center bg-black/55 text-center text-xs text-white ${rounded}`}
+          class={`absolute inset-0 flex items-center justify-center bg-black/55 text-center text-xs text-white ${
+            SHAPE_CLASS[shape]
+          }`}
         >
-          アップロード中...
+          アップロード中
         </div>
       )}
       <button
@@ -75,10 +105,13 @@ const ImageTarget = ({ image, shape }: Readonly<{ image: ProfileImage; shape: 'a
         type='button'
         aria-label={`${label}を変更`}
         title={`${label}を変更`}
+        aria-haspopup={hasMenu ? 'menu' : undefined}
         aria-expanded={hasMenu ? (isMenuOpen ? 'true' : 'false') : undefined}
-        disabled={control.slot.kind === 'uploading'}
+        disabled={isSaving}
         onClick={() => hasMenu ? setIsMenuOpen(!isMenuOpen) : openPicker()}
-        class='absolute left-1/2 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black/80 disabled:opacity-0'
+        class={`absolute flex h-11 w-11 items-center justify-center rounded-full text-white disabled:cursor-not-allowed ${
+          CAMERA_CLASS[shape]
+        }`}
       >
         <svg
           aria-hidden='true'
@@ -98,14 +131,24 @@ const ImageTarget = ({ image, shape }: Readonly<{ image: ProfileImage; shape: 'a
       </button>
       {isMenuOpen && (
         <Menu label={label} anchor={trigger} onClose={() => setIsMenuOpen(false)}>
-          <button type='button' role='menuitem' class={menuItemClass} onClick={openPicker}>画像を変更</button>
           <button
             type='button'
             role='menuitem'
             class={menuItemClass}
             onClick={() => {
-              setIsMenuOpen(false);
-              control.remove();
+              closeMenu();
+              openPicker();
+            }}
+          >
+            画像を変更
+          </button>
+          <button
+            type='button'
+            role='menuitem'
+            class={menuItemClass}
+            onClick={() => {
+              closeMenu();
+              control.remove(image.currentUrl !== undefined);
             }}
           >
             画像を削除
@@ -122,63 +165,40 @@ const ImageTarget = ({ image, shape }: Readonly<{ image: ProfileImage; shape: 'a
         class='sr-only'
         onChange={(event: Event) => {
           const target = event.target as HTMLInputElement;
-          const [file] = filesOf(target.files);
+          pickFirst(target.files);
+          // 同じファイルを選び直しても change が起きるようにする
           target.value = '';
-          if (file !== undefined) void control.pick(file);
         }}
       />
     </div>
   );
 };
 
-const slotMessage = (slot: ImageSlot): string | undefined => {
-  switch (slot.kind) {
-    case 'selected':
-      return 'は未保存です';
-    case 'removal':
-      return 'は保存すると削除されます';
-    default:
-      return undefined;
-  }
-};
+type Props = Readonly<{ avatar: ProfileImage; banner: ProfileImage; isSaving: boolean }>;
 
-const ImageStatus = ({ image }: Readonly<{ image: ProfileImage }>) => {
-  const { slot } = image.control;
-  const message = slotMessage(slot);
+export const ProfileImagesEditor = ({ avatar, banner, isSaving }: Props) => {
+  // 受け付け先の外に落とすと、ブラウザーがファイルを開いて書きかけが消える
+  useEffect(() => {
+    const refuse = (event: DragEvent) => {
+      if (event.defaultPrevented || !hasFiles(event)) return;
+      event.preventDefault();
+      event.dataTransfer!.dropEffect = 'none';
+    };
+    window.addEventListener('dragover', refuse);
+    return () => window.removeEventListener('dragover', refuse);
+  }, []);
+
   return (
-    <>
-      {slot.kind === 'invalid' && <p role='alert' class='text-xs text-danger'>{slot.problem}</p>}
-      {slot.kind === 'failed' && (
-        <p role='alert' class='text-xs text-danger'>
-          {image.label}を保存できませんでした。もう一度保存してください。{slot.reason}
-        </p>
+    <div>
+      <ProfileImagesFrame
+        banner={<ImageTarget image={banner} shape='banner' isSaving={isSaving} />}
+        avatar={<ImageTarget image={avatar} shape='avatar' isSaving={isSaving} />}
+      />
+      {[banner, avatar].map(({ label, control }) =>
+        control.slot.intake.kind === 'rejected' && (
+          <p key={label} role='alert' class='px-4 pt-2.5 text-sm text-danger md:px-5'>{control.slot.intake.problem}</p>
+        )
       )}
-      {isImageSlotChanged(slot) && slot.kind !== 'uploading' && (
-        <p class='flex flex-wrap items-center justify-end gap-x-3 text-xs text-muted'>
-          <span>{image.label}{message}</span>
-          <button
-            type='button'
-            class={textButtonClass}
-            aria-label={`${image.label}を元に戻す`}
-            onClick={image.control.reset}
-          >
-            元に戻す
-          </button>
-        </p>
-      )}
-    </>
+    </div>
   );
 };
-
-export const ProfileImagesEditor = ({ avatar, banner }: Readonly<{ avatar: ProfileImage; banner: ProfileImage }>) => (
-  <ProfileImagesFrame
-    banner={<ImageTarget image={banner} shape='banner' />}
-    avatar={<ImageTarget image={avatar} shape='avatar' />}
-    aside={
-      <div class='text-right'>
-        <ImageStatus image={banner} />
-        <ImageStatus image={avatar} />
-      </div>
-    }
-  />
-);

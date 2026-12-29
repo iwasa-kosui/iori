@@ -17,6 +17,7 @@ export const canSendBlueskyReply = (text: string, isSending: boolean): boolean =
   !isSending && text.trim() !== '' && blueskyReplyRemaining(text) >= 0;
 
 export const BLUESKY_MAX_IMAGES = 4;
+export const BLUESKY_MAX_IMAGE_BYTES = 1_000_000;
 
 export const canSendBlueskyPost = (
   text: string,

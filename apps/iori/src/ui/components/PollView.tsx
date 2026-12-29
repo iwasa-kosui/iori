@@ -66,7 +66,7 @@ export const PollView = ({ poll, onVote }: Props) => {
     };
     return (
       <form
-        class='mt-3 space-y-2'
+        class='mt-2.5 space-y-2'
         data-poll
         data-poll-form
         onSubmit={(event: Event) => {
@@ -82,7 +82,7 @@ export const PollView = ({ poll, onVote }: Props) => {
           {poll.options.map((option, index) => (
             <label
               key={`${option.title}#${index}`}
-              class='flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-line px-3 py-2 text-sm text-ink'
+              class='flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-field px-3 py-2 text-ink'
             >
               <input
                 type={poll.multiple ? 'checkbox' : 'radio'}
@@ -90,7 +90,6 @@ export const PollView = ({ poll, onVote }: Props) => {
                 value={index}
                 checked={selected.includes(index)}
                 onChange={() => toggle(index)}
-                class='accent-ink'
               />
               <span class='min-w-0 break-words'>{option.title}</span>
             </label>
@@ -111,7 +110,7 @@ export const PollView = ({ poll, onVote }: Props) => {
 
   const denominator = pollDenominator(poll);
   return (
-    <div class='mt-3 space-y-2' data-poll>
+    <div class='mt-2.5 space-y-2' data-poll>
       <ul class='space-y-2'>
         {poll.options.map((option, index) => {
           const percent = pollPercent(option.votes_count ?? 0, denominator);
@@ -119,12 +118,12 @@ export const PollView = ({ poll, onVote }: Props) => {
           return (
             <li
               key={`${option.title}#${index}`}
-              class='relative overflow-hidden rounded-md border border-line px-3 py-2'
+              class='relative overflow-hidden rounded-xl bg-field px-3 py-2'
             >
               <div
                 aria-hidden='true'
                 data-poll-bar
-                class='absolute inset-y-0 left-0 bg-surface'
+                class='absolute inset-y-0 left-0 bg-line'
                 style={{ width: `${percent}%` }}
               />
               <div class='relative flex items-baseline justify-between gap-3 text-sm text-ink'>

@@ -12,7 +12,7 @@ const SharedPostCard = ({ post }: Readonly<{ post: BlueskyChatSharedPost }>) => 
   <a
     href={ioriBlueskyPostPath(post.uri) ?? blueskyProfilePathOf(post.authorHandle)}
     data-testid='bluesky-chat-shared-post'
-    class='block mt-2 rounded-md border border-line bg-canvas p-3 hover:bg-surface transition-colors'
+    class='mt-2 block rounded-xl border border-line bg-paper p-3'
   >
     <span class={`block text-xs ${mutedClass} mb-1 truncate`}>
       {post.authorDisplayName === null ? '' : `${post.authorDisplayName} `}@{post.authorHandle}
@@ -32,7 +32,7 @@ const Body = ({ message }: Readonly<{ message: IoriBlueskyChatMessageBody }>) =>
       {reactions.length > 0 && (
         <div class='mt-2 flex flex-wrap gap-1' data-testid='bluesky-chat-reactions'>
           {reactions.map((reaction) => (
-            <span class='rounded-md border border-line bg-canvas px-2 py-0.5 text-xs text-ink'>
+            <span class='rounded-full bg-paper px-2 py-0.5 text-xs text-ink'>
               {reaction.value}
               {reaction.count > 1 ? ` ${reaction.count}` : ''}
             </span>
@@ -49,7 +49,7 @@ export const BlueskyChatMessageItem = ({ message, own, now }: Props) => {
     <li class={`flex ${own ? 'justify-end' : 'justify-start'}`} data-testid='bluesky-chat-message'>
       <div class={`max-w-[85%] min-w-0 ${own ? 'items-end' : 'items-start'} flex flex-col`}>
         <div
-          class={`rounded-md px-4 py-2 ${own ? 'bg-surface' : 'border border-line'}`}
+          class={`min-w-0 max-w-full rounded-2xl px-3.5 py-2 ${own ? 'bg-line' : 'bg-paper shadow-card'}`}
         >
           <Body message={message} />
         </div>

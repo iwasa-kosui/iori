@@ -78,7 +78,7 @@ export const EditPostModal = ({
                   if (canSubmit) onSubmit();
                 }
               }}
-              placeholder='本文（⌘+Enter で保存）'
+              placeholder='本文'
               minHeight='150px'
               disabled={isSending}
             />

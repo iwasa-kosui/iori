@@ -25,9 +25,12 @@ import {
 import { isUnauthorizedError } from '../api/mastodonClient.ts';
 import { clearAllCache } from '../api/responseCache.ts';
 import { clearHomeSnapshot } from '../hooks/homeSnapshot.ts';
-import { Notice } from './Notice.tsx';
-import { sectionActionClass, SettingRow } from './settings/SettingRow.tsx';
-import { dangerButtonClass, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from './styles.ts';
+import { Loading, Notice } from './Notice.tsx';
+import { focusTitleIfLost } from './settings/focus.ts';
+import { rowPaddingClass, sectionActionClass, SettingRow } from './settings/SettingRow.tsx';
+import { notifySettingsChanged } from './settings/settingsChanged.ts';
+import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from './styles.ts';
+import { showToast } from './toast.ts';
 
 type CredentialState =
   | Readonly<{ kind: 'loading' }>
@@ -48,7 +51,7 @@ type PendingSwitch = Readonly<{
 const SWITCH_POLL_INTERVAL_MS = 10_000;
 
 const mutedTextClass = 'text-muted';
-const summaryClass = 'cursor-pointer py-3 text-sm text-muted hover:text-ink';
+const summaryClass = 'min-h-10 cursor-pointer py-2 text-sm text-muted touch:min-h-11 hover:text-ink';
 
 const StatusRow = ({ label, value }: Readonly<{ label: string; value: string }>) => (
   <div class='flex gap-2 text-sm'>
@@ -58,26 +61,35 @@ const StatusRow = ({ label, value }: Readonly<{ label: string; value: string }>)
 );
 
 export const BlueskyCredentialStatusView = (
-  { status, action }: Readonly<{ status: BlueskyCredentialStatus; action?: Child }>,
+  { status, action, error }: Readonly<{ status: BlueskyCredentialStatus; action?: Child; error?: string | undefined }>,
 ) => (
-  <div>
+  <SettingRow
+    label={`@${status.handle ?? status.did}`}
+    hint='連携中'
+    status={error !== undefined && <Notice tone='error' class={`pb-2 ${rowPaddingClass}`}>{error}</Notice>}
+  >
+    {action}
+  </SettingRow>
+);
+
+const BlueskyCredentialDetails = ({ status }: Readonly<{ status: BlueskyCredentialStatus }>) => (
+  <>
     <SettingRow
-      label={`@${status.handle ?? status.did}`}
+      label='メッセージ'
       hint={status.chatPermitted === false && (
         <span role='status'>DM を使うには、DM へのアクセスを許可したアプリパスワードに更新してください。</span>
       )}
     >
-      {action}
+      <span class='text-sm text-muted'>{blueskyCredentialChatLabel(status.chatPermitted)}</span>
     </SettingRow>
-    <details class='border-t border-line'>
+    <details class={rowPaddingClass}>
       <summary class={summaryClass}>詳細</summary>
       <dl class='space-y-1 pb-3'>
         <StatusRow label='DID' value={status.did ?? '未確認'} />
-        <StatusRow label='DM' value={blueskyCredentialChatLabel(status.chatPermitted)} />
         <StatusRow label='最終確認日時' value={blueskyCredentialVerifiedAtLabel(status.verifiedAt)} />
       </dl>
     </details>
-  </div>
+  </>
 );
 
 type CredentialFormViewProps = Readonly<{
@@ -86,7 +98,6 @@ type CredentialFormViewProps = Readonly<{
   currentPassword: string;
   submitting: boolean;
   error: string | undefined;
-  saved: boolean;
   onIdentifierInput: (value: string) => void;
   onAppPasswordInput: (value: string) => void;
   onCurrentPasswordInput: (value: string) => void;
@@ -102,7 +113,6 @@ export const CredentialFormView = (
     currentPassword,
     submitting,
     error,
-    saved,
     onIdentifierInput,
     onAppPasswordInput,
     onCurrentPasswordInput,
@@ -141,8 +151,7 @@ export const CredentialFormView = (
         />
       </SettingRow>
     </div>
-    {error !== undefined && <Notice tone='error'>{error}</Notice>}
-    {saved && <Notice tone='success'>保存しました</Notice>}
+    {error !== undefined && <Notice tone='error' class={rowPaddingClass}>{error}</Notice>}
     <div class={sectionActionClass}>
       <button type='submit' class={primaryButtonClass} disabled={submitting}>連携</button>
     </div>
@@ -178,7 +187,7 @@ export const AccountSwitchConfirmView = (
     onRetryPreview,
   }: AccountSwitchConfirmViewProps,
 ) => (
-  <form class='space-y-3' onSubmit={onSubmit}>
+  <form class={`space-y-3 py-3 ${rowPaddingClass}`} onSubmit={onSubmit}>
     <h3 class='text-base font-medium text-ink'>アカウントの切り替え</h3>
     <dl class='space-y-1'>
       <StatusRow label='いまのアカウント' value={mismatch.current.handle ?? mismatch.current.did} />
@@ -255,7 +264,7 @@ export const AccountSwitchStatusView = (
 ) => (
   <>
     {state?.state === 'purging' && (
-      <div class='space-y-1'>
+      <div class={`space-y-1 py-3 ${rowPaddingClass}`}>
         <p role='status' class='text-sm text-ink'>
           切り替え中です。前のアカウントのデータを削除しています。
         </p>
@@ -264,19 +273,11 @@ export const AccountSwitchStatusView = (
         {state.stalled && <p role='alert' class='text-sm text-danger'>切り替えが止まっています。</p>}
       </div>
     )}
-    {finished && state?.state !== 'purging' && <p role='status' class='text-sm text-ink'>切り替えが完了しました。</p>}
+    {finished && state?.state !== 'purging' && (
+      <p role='status' class={`py-2 text-sm text-ink ${rowPaddingClass}`}>切り替えが完了しました。</p>
+    )}
   </>
 );
-
-const CredentialFormContainer = ({ connected, children }: Readonly<{ connected: boolean; children?: Child }>) =>
-  connected
-    ? (
-      <details class='border-t border-line'>
-        <summary class={summaryClass}>アプリパスワードを更新</summary>
-        {children}
-      </details>
-    )
-    : <>{children}</>;
 
 export const BlueskyCredentialSection = () => {
   const [state, setState] = useState<CredentialState>({ kind: 'loading' });
@@ -285,7 +286,8 @@ export const BlueskyCredentialSection = () => {
   const [currentPassword, setCurrentPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
-  const [saved, setSaved] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | undefined>(undefined);
+  const [isUpdating, setIsUpdating] = useState(false);
   const [switchState, setSwitchState] = useState<BlueskyAccountSwitchState | undefined>(undefined);
   const [switchFinished, setSwitchFinished] = useState(false);
   const [pending, setPending] = useState<PendingSwitch | undefined>(undefined);
@@ -339,6 +341,7 @@ export const BlueskyCredentialSection = () => {
       if (next.state === 'idle') {
         setSwitchFinished(true);
         await refreshStatus();
+        notifySettingsChanged();
       }
     } catch (cause) {
       if (isUnauthorizedError(cause)) {
@@ -388,7 +391,7 @@ export const BlueskyCredentialSection = () => {
     if (submitting) return;
     setSubmitting(true);
     setError(undefined);
-    setSaved(false);
+    setDeleteError(undefined);
     try {
       const status = await saveBlueskyCredential({
         identifier: identifier.trim(),
@@ -399,7 +402,10 @@ export const BlueskyCredentialSection = () => {
       setAppPassword('');
       setCurrentPassword('');
       setState({ kind: 'ready', status });
-      setSaved(true);
+      setIsUpdating(false);
+      showToast('保存しました');
+      notifySettingsChanged();
+      focusTitleIfLost();
     } catch (cause) {
       if (isUnauthorizedError(cause)) {
         window.location.href = '/sign-in';
@@ -428,7 +434,6 @@ export const BlueskyCredentialSection = () => {
     setSubmitting(true);
     setSwitchError(undefined);
     setError(undefined);
-    setSaved(false);
     try {
       const next = await startBlueskyAccountSwitch({
         identifier: pending.identifier,
@@ -442,7 +447,9 @@ export const BlueskyCredentialSection = () => {
       clearHomeSnapshot();
       setSwitchState(next);
       setSwitchFinished(false);
-      void refreshStatus();
+      setIsUpdating(false);
+      void refreshStatus().then(notifySettingsChanged);
+      focusTitleIfLost();
     } catch (cause) {
       if (isUnauthorizedError(cause)) {
         window.location.href = '/sign-in';
@@ -451,6 +458,8 @@ export const BlueskyCredentialSection = () => {
       console.error('Failed to switch the Bluesky account:', cause);
       if (isBlueskyAccountChangedError(cause)) {
         closeConfirm();
+        // 失敗の理由は入力欄と一緒に出すので、閉じたままにしない
+        setIsUpdating(true);
         setError(blueskyAccountSwitchFailureMessage(cause));
         void refreshStatus();
       } else {
@@ -465,37 +474,45 @@ export const BlueskyCredentialSection = () => {
     if (submitting) return;
     setSubmitting(true);
     setError(undefined);
-    setSaved(false);
+    setDeleteError(undefined);
     try {
       setState({ kind: 'ready', status: await deleteBlueskyCredential() });
+      setIsUpdating(false);
+      showToast('連携を解除しました');
+      notifySettingsChanged();
+      focusTitleIfLost();
     } catch (cause) {
       if (isUnauthorizedError(cause)) {
         window.location.href = '/sign-in';
         return;
       }
       console.error('Failed to delete the Bluesky credential:', cause);
-      setError(blueskyCredentialDeleteFailureMessage(cause));
+      setDeleteError(blueskyCredentialDeleteFailureMessage(cause));
     } finally {
       setSubmitting(false);
     }
   };
 
+  const linked = state.kind === 'ready' && state.status.source === 'settings';
+  const showsForm = !purging && pending === undefined && (!linked || isUpdating);
+
   return (
     <div>
-      {state.kind === 'loading' && <p class={`text-sm ${mutedTextClass}`}>読み込み中...</p>}
+      {state.kind === 'loading' && <Loading />}
       {state.kind === 'error' && (
-        <div class='space-y-3'>
+        <div class={`space-y-3 py-3 ${rowPaddingClass}`}>
           <Notice tone='error'>{state.message}</Notice>
           <button type='button' class={secondaryButtonClass} onClick={load}>もう一度読み込む</button>
         </div>
       )}
       {state.kind === 'ready' && (
         <>
-          {state.status.source === 'settings' && (
+          {linked && (
             <BlueskyCredentialStatusView
               status={state.status}
+              error={deleteError}
               action={!purging && (
-                <button type='button' class={dangerButtonClass} disabled={submitting} onClick={handleDelete}>
+                <button type='button' class={secondaryButtonClass} disabled={submitting} onClick={handleDelete}>
                   連携を解除
                 </button>
               )}
@@ -517,25 +534,42 @@ export const BlueskyCredentialSection = () => {
               onRetryPreview={loadPreview}
             />
           )}
-          {!purging && pending === undefined && (state.status.registrable
+          {linked && !purging && pending === undefined && state.status.registrable && (
+            <SettingRow label='アプリパスワード'>
+              <button
+                type='button'
+                class={secondaryButtonClass}
+                aria-expanded={isUpdating ? 'true' : 'false'}
+                onClick={() => {
+                  setError(undefined);
+                  setIsUpdating(!isUpdating);
+                }}
+              >
+                {isUpdating ? 'キャンセル' : '更新'}
+              </button>
+            </SettingRow>
+          )}
+          {showsForm && (state.status.registrable
             ? (
-              <CredentialFormContainer connected={state.status.source === 'settings'}>
-                <CredentialFormView
-                  identifier={identifier}
-                  appPassword={appPassword}
-                  currentPassword={currentPassword}
-                  submitting={submitting}
-                  error={error}
-                  saved={saved}
-                  onIdentifierInput={setIdentifier}
-                  onAppPasswordInput={setAppPassword}
-                  onCurrentPasswordInput={setCurrentPassword}
-                  onSubmit={handleSubmit}
-                />
-              </CredentialFormContainer>
+              <CredentialFormView
+                identifier={identifier}
+                appPassword={appPassword}
+                currentPassword={currentPassword}
+                submitting={submitting}
+                error={error}
+                onIdentifierInput={setIdentifier}
+                onAppPasswordInput={setAppPassword}
+                onCurrentPasswordInput={setCurrentPassword}
+                onSubmit={handleSubmit}
+              />
             )
-            : <p class={`text-sm ${mutedTextClass}`}>登録するにはサーバーの設定が必要です。</p>)}
-          {!state.status.registrable && error !== undefined && <Notice tone='error'>{error}</Notice>}
+            : (
+              <p class={`py-3 text-sm ${mutedTextClass} ${rowPaddingClass}`}>登録するにはサーバーの設定が必要です。</p>
+            ))}
+          {!state.status.registrable && error !== undefined && (
+            <Notice tone='error' class={rowPaddingClass}>{error}</Notice>
+          )}
+          {linked && <BlueskyCredentialDetails status={state.status} />}
         </>
       )}
     </div>

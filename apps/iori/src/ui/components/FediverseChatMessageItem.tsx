@@ -24,7 +24,7 @@ const Attachments = ({ message }: Readonly<{ message: Status }>) => {
                 href={imageUrl}
                 target='_blank'
                 rel='noopener noreferrer'
-                class='block overflow-hidden rounded-md'
+                class='block overflow-hidden rounded-xl'
               >
                 <img
                   src={imageUrl}
@@ -51,7 +51,7 @@ const Attachments = ({ message }: Readonly<{ message: Status }>) => {
                   controls
                   preload='metadata'
                   playsinline
-                  class='block w-full h-auto max-h-64 rounded-md bg-black'
+                  class='block h-auto max-h-64 w-full rounded-xl bg-black'
                 />
               )
               : (
@@ -105,7 +105,7 @@ export const FediverseChatMessageItem = ({ message, own, now }: Props) => {
     <li class={`flex ${own ? 'justify-end' : 'justify-start'}`} data-testid='fediverse-chat-message'>
       <div class={`max-w-[85%] min-w-0 ${own ? 'items-end' : 'items-start'} flex flex-col`}>
         <div
-          class={`rounded-md px-4 py-2 min-w-0 max-w-full ${own ? 'bg-surface' : 'border border-line'}`}
+          class={`min-w-0 max-w-full rounded-2xl px-3.5 py-2 ${own ? 'bg-line' : 'bg-paper shadow-card'}`}
         >
           <Body message={message} />
         </div>
