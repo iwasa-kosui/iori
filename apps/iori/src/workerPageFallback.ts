@@ -132,7 +132,8 @@ export const createWorkerPageFallback = async (
       'Content-Type': 'text/html; charset=UTF-8',
       'Cache-Control': 'no-store',
       ...(page.private === true ? { 'X-Robots-Tag': 'noindex' } : {}),
-      ...(new URL(request.url).pathname === '/sign-up' ? { 'Referrer-Policy': 'no-referrer' } : {}),
+      // no-referrer だと登録フォームの POST が Origin: null になり、同一オリジンの検査で拒否される
+      ...(new URL(request.url).pathname === '/sign-up' ? { 'Referrer-Policy': 'same-origin' } : {}),
     },
   });
 };

@@ -6,6 +6,87 @@ A personal knowledge management platform connected to the Fediverse
 
 [日本語版 README](README.ja.md)
 
+## Deployment
+
+Deploy iori to your own Cloudflare account with one command. You do not need to clone the repository.
+
+```bash
+npx github:iwasa-kosui/iori deploy
+```
+
+### Prerequisites
+
+- macOS or Linux. On Windows, use WSL.
+- Node.js 24.x
+- git
+- A Cloudflare account
+- The Workers Paid plan, which starts at $5 per month
+- R2 enabled on the account
+- A custom domain, which is optional
+
+You do not need to create an API token. A browser opens during the setup, and you approve the login there.
+
+If you change the domain after publishing, iori cannot carry over follow relationships with other servers, and users can no longer use their passkeys. Choose the domain first.
+
+### Deployment Steps
+
+- Installs the dependencies and builds the packages
+- Creates the D1, KV, R2, and Queue resources
+- Prepares the database
+- Deploys iori
+- Generates and registers the keys
+- Shows the URL for registering the first admin
+
+Open the URL in a browser and register the first admin.
+
+To reissue the sign-up URL before the admin is registered, run the following command.
+
+```bash
+npx github:iwasa-kosui/iori invite
+```
+
+### Options
+
+The `deploy` command accepts the following options.
+
+- `--name <name>`: the name of your iori deployment. The default is `iori`
+- `--domain <hostname>`: publish on a domain already added to Cloudflare. Without it, iori uses `workers.dev`
+- `--workers-dev`: cancels the custom domain and deploys to `workers.dev`. It is available only before the first deployment succeeds.
+- `--ai-bot`: enable the AI bot, which is disabled by default
+- `--no-ai-bot`: disable the AI bot
+- `--time-zone <IANA name>`: set the default time zone. If omitted on the first run, iori uses that of your machine.
+- `--yes`: skip the confirmation
+
+### Reruns and Updates
+
+If a command fails partway, run the same command again. The CLI resumes from where it stopped.
+
+To update iori, run the following command. It fetches the latest main and deploys it with your saved settings.
+
+```bash
+npx github:iwasa-kosui/iori update
+```
+
+The CLI does not overwrite existing keys. It saves the source to `~/.iori/source` and your choices to `~/.iori/setup.json`. The settings file contains no keys. To update from another machine, copy `~/.iori/setup.json` to the same path on that machine. You can change the `~/.iori` location with the `IORI_HOME` environment variable.
+
+### Running from a Clone
+
+Developers who have cloned the repository can run the same commands with `node bin/iori.mjs <command>`. In this case, update iori with the following command.
+
+```bash
+git pull && node bin/iori.mjs deploy
+```
+
+## Local Trial
+
+Run the following command to start iori on your machine. You do not need a Cloudflare account.
+
+```bash
+npx github:iwasa-kosui/iori dev
+```
+
+Once it starts, open `http://localhost:8787/sign-up?invite=local-dev-owner-invite-code` in a browser and register. The local environment does not run the Bluesky integration or deliver to other servers.
+
 ## Concept
 
 iori provides a "**second brain connected to collective intelligence**" — not just recording and organizing your daily thoughts, but also **collecting knowledge from others** through the Fediverse and **sharing your own knowledge**.
@@ -76,6 +157,8 @@ iori provides a "**second brain connected to collective intelligence**" — not 
 
 ## Setup
 
+This section describes the local steps for developers working on iori.
+
 ### Requirements
 
 - Node.js 24.x
@@ -93,10 +176,11 @@ Run the following commands in the `apps/iori` directory.
 pnpm install
 ```
 
-2. Build the workspace package `result`
+2. Build the workspace packages `result` and `iori-plugin-api`
 
 ```bash
 pnpm --filter result run build
+pnpm --filter @iwasa-kosui/iori-plugin-api run build
 ```
 
 3. Apply the D1 migrations to the local database
@@ -130,6 +214,9 @@ pnpm d1:migrate:local
 
 # Build the result workspace package
 pnpm --filter result run build
+
+# Build the iori-plugin-api workspace package
+pnpm --filter @iwasa-kosui/iori-plugin-api run build
 
 # Checks to run before opening a Pull Request
 pnpm typecheck

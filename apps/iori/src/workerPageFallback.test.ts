@@ -82,11 +82,11 @@ describe('createWorkerPageFallback', () => {
     expect(await response?.text()).not.toContain('name="robots"');
   });
 
-  it('/sign-up の応答にだけ Referrer-Policy: no-referrer を付ける', async () => {
+  it('/sign-up にだけ、招待コードを外部サイトへ送らず、登録フォームの送信は妨げない Referrer-Policy を付ける', async () => {
     const signUp = await fallback(new Request('https://worker.test/sign-up?invite=token'));
     const signIn = await fallback(new Request('https://worker.test/sign-in'));
 
-    expect(signUp?.headers.get('Referrer-Policy')).toBe('no-referrer');
+    expect(signUp?.headers.get('Referrer-Policy')).toBe('same-origin');
     expect(signIn?.headers.get('Referrer-Policy')).toBeNull();
   });
 

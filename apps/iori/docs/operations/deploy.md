@@ -1,5 +1,7 @@
 # iori の配備
 
+通常は、`npx github:iwasa-kosui/iori deploy` を実行して配備します。使い方は [README の「配備」](../../README.ja.md#配備)を参照してください。この文書のセルフホストの手順は、手動で構成する場合の手順です。
+
 この文書は、iori を自分の Cloudflare アカウントに配備するセルフホストの手順と、本番の配備の仕組み、戻し方を説明します。配備のコマンドは `pnpm --filter iori run deploy:cloudflare` です。このコマンドは、環境変数の検証、既存リソースの確認、D1 の migration、`wrangler deploy` を順に実行します。
 
 ## セルフホストの配備
@@ -178,6 +180,8 @@ pnpm --filter iori exec wrangler secret put BLUESKY_CREDENTIAL_KEY --name <Worke
 wrangler の設定は、route もカスタムドメインも書きません。Worker は、`workers.dev` のサブドメインでだけ公開されます。独自ドメインで公開するときは、最初の配備の後に、Cloudflare のダッシュボードで Worker にカスタムドメインを付けます。ダッシュボードの操作は、Workers & Pages で対象の Worker を開き、Settings の Domains & Routes から行います。
 
 `ORIGIN` には、公開する独自ドメインの origin を設定します。Worker は `ORIGIN` を、ActivityPub の URL の基準と、パスキーの relying party の ID に使います。relying party の ID は、`ORIGIN` のホスト名です。最初の配備から、`ORIGIN` に独自ドメインの origin を設定できます。`ORIGIN` を後から変えたときは、もう一度配備します。
+
+公開後にドメインを変更すると、iori は他のサーバーとのフォロー関係を引き継げず、利用者はパスキーを使えなくなります。ドメインは、最初の配備の前に決めます。
 
 配備のコマンドは、ダッシュボードで付けた route とカスタムドメインを変えません。
 
