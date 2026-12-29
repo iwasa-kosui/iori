@@ -8,9 +8,14 @@ import {
   fetchBlockedInboxDomains,
   removeBlockedInboxDomain,
 } from '../../api/mastodonClient.ts';
+import { Loading, Notice } from '../Notice.tsx';
+import { dangerButtonClass, hintClass, inputClass, secondaryButtonClass } from '../styles.ts';
+import { showToast } from '../toast.ts';
 import { type BlockedInboxDomainFailure, classifyBlockedInboxDomainFailure } from './blockedInboxDomainFailure.ts';
+import { focusTitleIfLost, rememberFocus } from './focus.ts';
 import { formatInviteDate } from './registrationInvites.ts';
-import { SettingsSection } from './SettingsSection.tsx';
+import { rowPaddingClass, SettingRow } from './SettingRow.tsx';
+import { notifySettingsChanged } from './settingsChanged.ts';
 
 const failureKeys: Readonly<Record<BlockedInboxDomainFailure, PlainMessageKey>> = {
   alreadyBlocked: 'blockedInboxDomainsSettings.alreadyBlocked',
@@ -19,11 +24,6 @@ const failureKeys: Readonly<Record<BlockedInboxDomainFailure, PlainMessageKey>> 
   forbidden: 'blockedInboxDomainsSettings.forbidden',
   failed: 'blockedInboxDomainsSettings.failed',
 };
-
-const inputClass =
-  'flex-1 min-w-0 px-4 py-2 rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset';
-const buttonClass =
-  'px-5 py-2 bg-terracotta hover:bg-terracotta-dark disabled:opacity-50 text-white text-sm font-medium rounded-clay transition-all shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98]';
 
 type Props = Readonly<{
   t: Translator;
@@ -41,61 +41,57 @@ type Props = Readonly<{
 export const BlockedInboxDomainsSettingsView = (
   { t, domains, loadFailed, domain, isAdding, removingDomain, errorText, onDomainInput, onSubmit, onRemove }: Props,
 ) => (
-  <SettingsSection id='blocked-inbox-domains' title={t('blockedInboxDomainsSettings.title')}>
-    <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-5 space-y-3'>
-      <p class='text-sm text-charcoal-light dark:text-gray-400'>{t('blockedInboxDomainsSettings.description')}</p>
-      {domains === undefined
+  <div>
+    <form onSubmit={onSubmit} class={`flex gap-2 py-2 ${rowPaddingClass}`}>
+      <input
+        type='text'
+        autocomplete='off'
+        value={domain}
+        onInput={(e: Event) => onDomainInput((e.target as HTMLInputElement).value)}
+        aria-label={t('blockedInboxDomainsSettings.domainLabel')}
+        placeholder='example.com'
+        required
+        class={inputClass}
+      />
+      <button type='submit' disabled={isAdding} class={secondaryButtonClass}>
+        {isAdding ? t('blockedInboxDomainsSettings.adding') : t('blockedInboxDomainsSettings.add')}
+      </button>
+    </form>
+    {errorText !== undefined && <Notice tone='error' class={`pb-2 ${rowPaddingClass}`}>{errorText}</Notice>}
+    {domains === undefined
+      ? loadFailed
         ? (
-          <p class='text-sm text-charcoal-light dark:text-gray-400'>
-            {loadFailed ? t('blockedInboxDomainsSettings.loadFailed') : t('common.loading')}
-          </p>
+          <Notice tone='error' class={`py-2 ${rowPaddingClass}`}>
+            {t('blockedInboxDomainsSettings.loadFailed')}
+          </Notice>
         )
-        : domains.length === 0
-        ? <p class='text-sm text-charcoal-light dark:text-gray-400'>{t('blockedInboxDomainsSettings.empty')}</p>
-        : (
-          <ul class='space-y-2'>
-            {domains.map((blocked) => (
-              <li
-                key={blocked.domain}
-                class='flex items-center justify-between gap-3 bg-warm-gray dark:bg-gray-700 rounded-clay p-3'
+        : <Loading />
+      : domains.length === 0
+      ? <p class={`py-2 text-sm text-muted ${rowPaddingClass}`}>{t('blockedInboxDomainsSettings.empty')}</p>
+      : (
+        <ul>
+          {domains.map((blocked) => (
+            <li key={blocked.domain}>
+              <SettingRow
+                label={blocked.domain}
+                hint={t('blockedInboxDomainsSettings.addedAt', { date: formatInviteDate(blocked.createdAt) })}
               >
-                <span class='min-w-0 space-y-0.5'>
-                  <span class='block text-sm text-charcoal dark:text-white break-all'>{blocked.domain}</span>
-                  <span class='block text-xs text-charcoal-light dark:text-gray-400'>
-                    {t('blockedInboxDomainsSettings.addedAt', { date: formatInviteDate(blocked.createdAt) })}
-                  </span>
-                </span>
                 <button
                   type='button'
                   disabled={removingDomain === blocked.domain}
                   onClick={() => onRemove(blocked.domain)}
-                  class={`${buttonClass} shrink-0`}
+                  aria-label={`${blocked.domain}を${t('blockedInboxDomainsSettings.remove')}`}
+                  class={dangerButtonClass}
                 >
                   {t('blockedInboxDomainsSettings.remove')}
                 </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      <form onSubmit={onSubmit} class='flex gap-2'>
-        <input
-          type='text'
-          autocomplete='off'
-          value={domain}
-          onInput={(e: Event) => onDomainInput((e.target as HTMLInputElement).value)}
-          aria-label={t('blockedInboxDomainsSettings.domainLabel')}
-          required
-          class={inputClass}
-        />
-        <button type='submit' disabled={isAdding} class={`${buttonClass} shrink-0`}>
-          {isAdding ? t('blockedInboxDomainsSettings.adding') : t('blockedInboxDomainsSettings.add')}
-        </button>
-      </form>
-      {errorText !== undefined && (
-        <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>{errorText}</p>
+              </SettingRow>
+            </li>
+          ))}
+        </ul>
       )}
-    </div>
-  </SettingsSection>
+    <p class={`py-2 ${hintClass} ${rowPaddingClass}`}>{t('blockedInboxDomainsSettings.description')}</p>
+  </div>
 );
 
 export const BlockedInboxDomainsSettingsSection = () => {
@@ -123,16 +119,20 @@ export const BlockedInboxDomainsSettingsSection = () => {
   const handleSubmit = async (e: Event) => {
     e.preventDefault();
     if (isAdding) return;
+    const restoreFocus = rememberFocus();
     setIsAdding(true);
     setErrorText(undefined);
     try {
       await addBlockedInboxDomain(domain);
       setDomain('');
+      showToast('保存しました');
       await reload();
+      notifySettingsChanged();
     } catch (error) {
       setErrorText(t(failureKeys[classifyBlockedInboxDomainFailure(error)]));
     } finally {
       setIsAdding(false);
+      restoreFocus();
     }
   };
 
@@ -142,12 +142,15 @@ export const BlockedInboxDomainsSettingsSection = () => {
     setErrorText(undefined);
     try {
       await removeBlockedInboxDomain(target);
+      showToast('保存しました');
     } catch (error) {
       setErrorText(t(failureKeys[classifyBlockedInboxDomainFailure(error)]));
     } finally {
       setRemovingDomain(undefined);
     }
     await reload();
+    notifySettingsChanged();
+    focusTitleIfLost();
   };
 
   return (

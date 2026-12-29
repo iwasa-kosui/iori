@@ -1,0 +1,11 @@
+export const HOME = ['M4 11l8-7 8 7v9h-5v-6H9v6H4z'];
+export const PLUS = ['M12 5v14M5 12h14'];
+export const BELL = ['M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4'];
+export const MAIL = ['M3 6h18v12H3zM3 7l9 7 9-7'];
+export const HEART = ['M12 20.5s-8.5-5.3-8.5-11A4.7 4.7 0 0 1 12 6.8a4.7 4.7 0 0 1 8.5 2.7c0 5.7-8.5 11-8.5 11z'];
+export const BOOKMARK = ['M6 4h12v17l-6-5-6 5z'];
+export const FEED = ['M6 5c7.18 0 13 5.82 13 13M6 11a7 7 0 017 7m-6 0a1 1 0 11-2 0 1 1 0 012 0z'];
+export const ARTICLE = ['M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h7'];
+export const FEDERATED = ['M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM3 12h18M12 3c3 3 3 15 0 18-3-3-3-15 0-18z'];
+export const SEARCH = ['M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0zM15.5 15.5L21 21'];
+export const SETTINGS = ['M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5'];

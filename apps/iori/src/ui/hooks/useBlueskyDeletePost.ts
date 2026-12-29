@@ -42,7 +42,7 @@ export const useBlueskyDeletePost = (
           deleted = await deleteBlueskyPost(item.uri);
         } catch (error) {
           console.error('Failed to delete post:', error);
-          alert(blueskyFailureMessage('delete post', error));
+          alert(blueskyFailureMessage('投稿の削除', error));
           return;
         }
         updateItems((items) => withoutBlueskyPost(items, item.uri));

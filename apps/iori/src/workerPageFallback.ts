@@ -3,6 +3,7 @@ import type { MessageKey } from './i18n/messages.ts';
 import { createTranslator } from './i18n/translator.ts';
 import { layoutStyle, tailwindConfigScript } from './layoutAssets.ts';
 import { speculationRulesScript } from './ui/api/speculationRules.ts';
+import { settingsPageOfPath } from './ui/components/settings/catalog.ts';
 import { renderBottomNav, renderSidebar } from './workerPageNav.tsx';
 
 type WorkerPage = Readonly<{
@@ -29,7 +30,6 @@ const staticPages = new Map<string, WorkerPage>([
   ['/notifications', { entry: 'notifications', title: 'pageTitle.notifications' }],
   ['/search', { entry: 'search', title: 'pageTitle.search' }],
   ['/settings', { entry: 'settings', title: 'pageTitle.settings', private: true }],
-  ['/settings/passkeys', { entry: 'settingsPasskeys', title: 'pageTitle.settingsPasskeys', private: true }],
   ['/sign-in', { entry: 'signIn', title: 'pageTitle.signIn' }],
   ['/sign-up', { entry: 'signUp', title: 'pageTitle.signUp' }],
 ]);
@@ -37,6 +37,9 @@ const staticPages = new Map<string, WorkerPage>([
 const pageForPath = (pathname: string): WorkerPage | undefined => {
   const exact = staticPages.get(pathname);
   if (exact !== undefined) return exact;
+  if (settingsPageOfPath(pathname) !== undefined) {
+    return { entry: 'settings', title: 'pageTitle.settings', private: true };
+  }
   if (/^\/remote-users\/[^/]+\/?$/.test(pathname)) {
     return { entry: 'remoteUser', title: 'pageTitle.profile' };
   }
@@ -70,6 +73,10 @@ export const createWorkerPageFallback = async (
   loadSettings: () => Promise<InstanceSettings>,
 ): Promise<Response | undefined> => {
   if (request.method !== 'GET' && request.method !== 'HEAD') return undefined;
+  // パスキーの画面はアカウントの画面に統合した。以前の URL を開けるようにする
+  if (/^\/settings\/passkeys\/?$/.test(new URL(request.url).pathname)) {
+    return new Response(null, { status: 302, headers: { Location: '/settings/account', 'Cache-Control': 'no-store' } });
+  }
   const page = pageForPath(new URL(request.url).pathname);
   if (page === undefined) return undefined;
   const isLoggedIn = identity?.isLoggedIn ?? /(?:^|;\s*)sessionId=/.test(request.headers.get('Cookie') ?? '');
@@ -80,9 +87,15 @@ export const createWorkerPageFallback = async (
   const t = createTranslator(settings.locale);
   const title = page.title === undefined ? settings.siteName : `${t(page.title)} | ${settings.siteName}`;
   const description = settings.siteDescription === '' ? settings.siteName : settings.siteDescription;
+  const pathname = new URL(request.url).pathname;
   const [sidebar, bottomNav] = isLoggedIn
-    ? await Promise.all([renderSidebar(isLoggedIn, settings.locale), renderBottomNav(isLoggedIn, settings.locale)])
+    ? await Promise.all([
+      renderSidebar(isLoggedIn, settings.locale, pathname, settings.siteName),
+      renderBottomNav(isLoggedIn, settings.locale, pathname),
+    ])
     : ['', ''];
+  const isSettings = page.entry === 'settings';
+  const shellClass = !isLoggedIn ? 'shell shell-solo' : isSettings ? 'shell shell-wide' : 'shell';
   const html = `<!doctype html>
 <html lang="${settings.locale}">
   <head>
@@ -95,7 +108,8 @@ export const createWorkerPageFallback = async (
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="${escapeHtml(settings.siteName)}">
     <link rel="apple-touch-icon" href="/icon-192.png">
-    <meta name="theme-color" content="#1a1918">
+    <meta name="theme-color" content="#f5f0e7" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#1b1613" media="(prefers-color-scheme: dark)">
     <title>${escapeHtml(title)}</title>
     <meta name="description" content="${escapeHtml(description)}">${
     page.private === true ? '\n    <meta name="robots" content="noindex">' : ''
@@ -107,23 +121,19 @@ export const createWorkerPageFallback = async (
     <script type="module" src="/static/${page.entry}.js"></script>
     <script type="module" src="/static/navPrefetch.js"></script>
     <script type="module" src="/static/notificationBadge.js"></script>
+    <script type="module" src="/static/glassBend.js"></script>
   </head>
-  <body class="bg-clay-bg dark:bg-gray-900 min-h-screen text-charcoal dark:text-gray-100 ${
-    isLoggedIn ? 'pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0 md:px-16' : ''
-  }">
-    <div class="bg-decoration" aria-hidden="true">
-      <div class="bg-blob bg-blob-1"></div>
-      <div class="bg-blob bg-blob-2"></div>
-      <div class="bg-blob bg-blob-3"></div>
-    </div>
-    ${sidebar}
-    <main class="max-w-2xl mx-auto px-6 py-8 relative">
-      <div id="root" class="h-full flex flex-col" data-is-logged-in="${String(isLoggedIn)}" data-user-id="${
+  <body${isSettings ? ' class="no-fab"' : ''}>
+    <div class="${shellClass}">
+      ${sidebar}
+      <main>
+        <div id="root" class="flex h-full flex-col" data-is-logged-in="${String(isLoggedIn)}" data-user-id="${
     escapeHtml(identity?.userId ?? '')
   }" data-site-name="${escapeHtml(settings.siteName)}" data-locale="${settings.locale}" data-time-zone="${
     escapeHtml(settings.timeZone)
   }"></div>
-    </main>
+      </main>
+    </div>
     ${bottomNav}
   </body>
 </html>`;

@@ -10,14 +10,14 @@ export const ActorLink = ({ account }: { account: Account }) => {
   return (
     <a
       href={isLocalAccount(account) ? safeUrl(account.uri) : `/remote-users/${account.id}`}
-      class='flex items-center gap-2 p-2 rounded-xl hover:bg-sand-light dark:hover:bg-gray-700 transition-colors'
+      class='flex items-center gap-2 rounded-xl p-2 hover:bg-field'
     >
-      <div class='w-8 h-8 blob-avatar bg-terracotta dark:bg-gray-600 flex items-center justify-center text-white text-xs font-semibold flex-shrink-0 shadow-clay-sm'>
+      <div class='flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-line text-xs font-semibold text-ink'>
         {logoUrl
           ? (
             <img
               src={logoUrl}
-              alt='Actor Logo'
+              alt=''
               class='w-8 h-8 rounded-full object-cover'
             />
           )
@@ -25,7 +25,7 @@ export const ActorLink = ({ account }: { account: Account }) => {
             handle.charAt(0).toUpperCase()
           )}
       </div>
-      <span class='text-sm text-charcoal dark:text-gray-300 truncate'>
+      <span class='text-sm text-ink truncate'>
         {handle}
       </span>
     </a>

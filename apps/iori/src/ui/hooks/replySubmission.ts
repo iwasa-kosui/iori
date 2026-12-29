@@ -1,11 +1,14 @@
 import type { PostDestination } from '../../domain/post/postDestination.ts';
 import type { Visibility } from '../../domain/post/visibility.ts';
+import type { UploadedMedia } from '../components/postSubmission.ts';
 import type { PostVisibility } from '../components/postVisibility.ts';
 
 export type SendReplyOptions = Readonly<{
   destination: PostDestination;
   visibility?: PostVisibility;
   parentVisibility?: Visibility;
+  media?: readonly UploadedMedia[];
+  onDescriptionSaved?: (id: string, description: string) => void;
 }>;
 
 type SharedReplyState = Readonly<{

@@ -2,11 +2,9 @@ import type { Status } from '../../adaptor/mastodon/entities.ts';
 import { safeUrl } from '../../helper/safeUrl.ts';
 import { formatChatTime } from '../hooks/blueskyChat.ts';
 import { fediverseMessageDisclosure } from '../hooks/fediverseConversation.ts';
+import { postContentClass } from './styles.ts';
 
 type Props = Readonly<{ message: Status; own: boolean; now: number }>;
-
-const contentClass =
-  'text-charcoal dark:text-gray-100 prose dark:prose-invert prose-sm max-w-none [&_a]:text-terracotta dark:[&_a]:text-terracotta-light hover:[&_a]:underline break-words [&_p]:mb-2 [&_p:last-child]:mb-0 [&_.invisible]:visible';
 
 const Attachments = ({ message }: Readonly<{ message: Status }>) => {
   const images = message.media_attachments.filter((attachment) => attachment.type === 'image');
@@ -53,7 +51,7 @@ const Attachments = ({ message }: Readonly<{ message: Status }>) => {
                   controls
                   preload='metadata'
                   playsinline
-                  class='block w-full h-auto max-h-64 rounded-xl bg-black'
+                  class='block h-auto max-h-64 w-full rounded-xl bg-black'
                 />
               )
               : (
@@ -77,11 +75,11 @@ const Body = ({ message }: Readonly<{ message: Status }>) => {
   const { spoiler, concealsMedia } = fediverseMessageDisclosure(message);
   const shown = (
     <>
-      <div class={contentClass} dangerouslySetInnerHTML={{ __html: message.content }} />
+      <div class={postContentClass} dangerouslySetInnerHTML={{ __html: message.content }} />
       {concealsMedia
         ? (
           <details class='mt-2'>
-            <summary class='cursor-pointer text-sm text-terracotta dark:text-terracotta-light'>
+            <summary class='cursor-pointer text-sm text-accent'>
               センシティブなメディアを表示
             </summary>
             <Attachments message={message} />
@@ -93,7 +91,7 @@ const Body = ({ message }: Readonly<{ message: Status }>) => {
   if (spoiler === null) return shown;
   return (
     <details data-testid='fediverse-chat-spoiler'>
-      <summary class='cursor-pointer text-sm text-charcoal dark:text-gray-200 break-words'>
+      <summary class='cursor-pointer text-sm text-ink break-words'>
         {spoiler}（もっと見る）
       </summary>
       <div class='mt-2'>{shown}</div>
@@ -107,16 +105,14 @@ export const FediverseChatMessageItem = ({ message, own, now }: Props) => {
     <li class={`flex ${own ? 'justify-end' : 'justify-start'}`} data-testid='fediverse-chat-message'>
       <div class={`max-w-[85%] min-w-0 ${own ? 'items-end' : 'items-start'} flex flex-col`}>
         <div
-          class={`rounded-clay px-4 py-2 shadow-clay-sm dark:shadow-clay-dark min-w-0 max-w-full ${
-            own ? 'bg-sage/20 dark:bg-sage/25' : 'bg-cream dark:bg-gray-800'
-          }`}
+          class={`min-w-0 max-w-full rounded-2xl px-3.5 py-2 ${own ? 'bg-line' : 'bg-paper shadow-card'}`}
         >
           <Body message={message} />
         </div>
         {Number.isNaN(sentAt) ? null : (
           <time
             dateTime={new Date(sentAt).toISOString()}
-            class='mt-1 text-xs text-charcoal-light dark:text-gray-400'
+            class='mt-1 text-xs text-muted'
           >
             {formatChatTime(sentAt, now)}
           </time>

@@ -37,7 +37,7 @@ const notices = (
 ) => blueskyStatusNotices({ status, page, clientLoadFailed, now: NOW });
 
 const PASSWORD_HINT =
-  'アプリパスワードを取り消したか変更した場合は、設定画面の「Bluesky の連携」で新しいアプリパスワードを登録し直してください。';
+  'アプリパスワードを取り消したか変更した場合は、設定の「アカウント」で新しいアプリパスワードを登録し直してください。';
 
 describe('blueskyStatusNotices', () => {
   it('何も問題が無ければ空の配列を返す', () => {

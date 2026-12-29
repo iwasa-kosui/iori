@@ -36,11 +36,11 @@ export const CompactSelect = <T extends string>({
   disabled = false,
 }: Props<T>) => (
   <span
-    class={`relative inline-flex items-center rounded-full border border-warm-gray-dark dark:border-gray-600 text-xs text-charcoal-light dark:text-gray-300 transition-colors ${
-      disabled ? 'opacity-50' : 'hover:border-terracotta/60 hover:text-charcoal dark:hover:text-white'
+    class={`relative inline-flex h-10 min-w-10 items-center gap-1 rounded-xl px-1.5 text-[14px] md:gap-1.5 md:px-2.5 text-muted touch:h-11 ${
+      disabled ? 'opacity-50' : 'hover:bg-field hover:text-ink'
     }`}
   >
-    <span aria-hidden='true' class='pointer-events-none absolute left-2 flex items-center'>{icon}</span>
+    <span aria-hidden='true' class='pointer-events-none flex items-center'>{icon}</span>
     <select
       id={id}
       name={name}
@@ -53,7 +53,7 @@ export const CompactSelect = <T extends string>({
         const next = options.find((option) => option.value === (e.target as HTMLSelectElement).value);
         if (next !== undefined) onChange(next.value);
       }}
-      class={`appearance-none [field-sizing:content] bg-transparent rounded-full py-1 pl-7 pr-6 focus:outline-none focus:ring-2 focus:ring-terracotta/30 ${
+      class={`h-full appearance-none bg-transparent [field-sizing:content] ${
         disabled ? 'cursor-not-allowed' : 'cursor-pointer'
       }`}
     >
@@ -63,20 +63,11 @@ export const CompactSelect = <T extends string>({
         </option>
       ))}
     </select>
-    <svg
-      aria-hidden='true'
-      class='pointer-events-none absolute right-2 h-3 w-3'
-      fill='none'
-      viewBox='0 0 24 24'
-      stroke='currentColor'
-    >
-      <path stroke-linecap='round' stroke-linejoin='round' stroke-width='2.5' d='M19 9l-7 7-7-7' />
-    </svg>
   </span>
 );
 
 export const GlobeIcon = () => (
-  <svg class='h-3.5 w-3.5' fill='none' viewBox='0 0 24 24' stroke='currentColor'>
+  <svg class='h-[18px] w-[18px]' fill='none' viewBox='0 0 24 24' stroke='currentColor'>
     <path
       stroke-linecap='round'
       stroke-linejoin='round'
@@ -87,7 +78,7 @@ export const GlobeIcon = () => (
 );
 
 export const SendIcon = () => (
-  <svg class='h-3.5 w-3.5' fill='none' viewBox='0 0 24 24' stroke='currentColor'>
+  <svg class='h-[18px] w-[18px]' fill='none' viewBox='0 0 24 24' stroke='currentColor'>
     <path
       stroke-linecap='round'
       stroke-linejoin='round'

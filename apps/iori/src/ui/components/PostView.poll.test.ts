@@ -126,6 +126,6 @@ describe('castVote', () => {
 
     const error = await castVote(() => Promise.reject(apiError), [0]);
 
-    expect(error).toBe('Failed to vote: Validation failed: The poll has already ended');
+    expect(error).toBe('投票に失敗しました: Validation failed: The poll has already ended');
   });
 });

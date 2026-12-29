@@ -4,7 +4,6 @@ import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
 import type { Visibility } from '../../domain/post/visibility.ts';
 import { detailHref, displayStatus } from '../api/status.ts';
-import { shouldCloseReplyModalOnKey } from '../components/FediverseReplyModal.tsx';
 import type { HomeItem } from './homeFeed.ts';
 
 type UseKeyboardNavigationProps = Readonly<{
@@ -14,15 +13,10 @@ type UseKeyboardNavigationProps = Readonly<{
   scrollToSelected: (index: number) => void;
   emojiPickerOpenForIndex: number | null;
   setEmojiPickerOpenForIndex: (index: number | null) => void;
-  replyingToPostId: string | null;
-  isSendingReply: boolean;
-  threadModalPostId: string | null;
   onLike: (postId: string) => void;
   onUndoLike: (postId: string) => void;
   onReply: (postId: string, username: string, visibility?: Visibility, status?: Status) => void;
   onBlueskyReply: (item: IoriBlueskyTimelineItemBody) => void;
-  onCancelReply: () => void;
-  onCloseThread: () => void;
 }>;
 
 export const useKeyboardNavigation = ({
@@ -32,15 +26,10 @@ export const useKeyboardNavigation = ({
   scrollToSelected,
   emojiPickerOpenForIndex,
   setEmojiPickerOpenForIndex,
-  replyingToPostId,
-  isSendingReply,
-  threadModalPostId,
   onLike,
   onUndoLike,
   onReply,
   onBlueskyReply,
-  onCancelReply,
-  onCloseThread,
 }: UseKeyboardNavigationProps): void => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -54,33 +43,16 @@ export const useKeyboardNavigation = ({
         return;
       }
 
-      const isPostModalOpen = window.location.hash === '#post-modal';
+      // ダイアログを開いている間は、後ろの投稿を操作しない。Escape はダイアログが受け取る
+      if (document.querySelector('dialog[open]') !== null) return;
 
       if (e.key === 'n' || e.key === 'N') {
-        if (!isPostModalOpen) {
-          e.preventDefault();
-          window.location.hash = '#post-modal';
-        }
+        e.preventDefault();
+        window.location.hash = '#post-modal';
         return;
       }
 
       if (e.key === 'Escape') {
-        if (isPostModalOpen) {
-          e.preventDefault();
-          window.location.hash = '';
-          return;
-        }
-        if (threadModalPostId !== null) {
-          e.preventDefault();
-          onCloseThread();
-          return;
-        }
-        if (replyingToPostId !== null) {
-          e.preventDefault();
-          if (!shouldCloseReplyModalOnKey(e.key, isSendingReply)) return;
-          onCancelReply();
-          return;
-        }
         if (emojiPickerOpenForIndex !== null) {
           e.preventDefault();
           setEmojiPickerOpenForIndex(null);
@@ -183,14 +155,9 @@ export const useKeyboardNavigation = ({
     scrollToSelected,
     emojiPickerOpenForIndex,
     setEmojiPickerOpenForIndex,
-    replyingToPostId,
-    isSendingReply,
-    threadModalPostId,
     onLike,
     onUndoLike,
     onReply,
     onBlueskyReply,
-    onCancelReply,
-    onCloseThread,
   ]);
 };

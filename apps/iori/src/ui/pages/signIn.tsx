@@ -2,14 +2,26 @@ import { browserSupportsWebAuthn, browserSupportsWebAuthnAutofill, startAuthenti
 import { useEffect, useRef, useState } from 'hono/jsx';
 import { render } from 'hono/jsx/dom';
 
+import { readSiteName } from '../api/instanceSettings.ts';
 import { fetchAuthenticationOptions, signInWithPasskey } from '../api/passkeyClient.ts';
+import { Notice } from '../components/Notice.tsx';
+import {
+  cardClass,
+  inputClass,
+  labelClass,
+  linkClass,
+  pageTitleClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  wideButtonClass,
+} from '../components/styles.ts';
 import { passkeySignInFailureMessage } from './passkeyUi.ts';
 
-const FALLBACK_ERROR_MESSAGE = '処理に失敗しました。もう一度お試しください';
+const FALLBACK_ERROR_MESSAGE = '処理に失敗しました';
 
 const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   invalid_credentials: 'ユーザー名またはパスワードが正しくありません',
-  invalid_input: '入力内容が正しくありません。ユーザー名とパスワード（16文字以上）を確認してください',
+  invalid_input: 'ユーザー名とパスワード（16文字以上）を確認してください',
 };
 
 const errorMessageFor = (code: string | null): string | undefined => {
@@ -64,97 +76,56 @@ const SignInPage = () => {
   };
 
   return (
-    <section class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-8 blob-bg clay-hover-lift'>
-      <h1 class='text-2xl font-bold text-terracotta-dark dark:text-terracotta-light mb-6'>Sign in</h1>
+    <section class={`${cardClass} mx-auto w-full max-w-[360px] p-6 md:mt-12`}>
+      <p class='mb-1 truncate text-sm text-muted'>{readSiteName(document, window.location.hostname)}</p>
+      <h1 class={pageTitleClass}>ログイン</h1>
 
-      {registered && (
-        <div class='mb-6 p-4 bg-cream dark:bg-gray-700 rounded-clay shadow-clay-sm border-l-4 border-sage flex items-start gap-3'>
-          <div class='w-6 h-6 bg-sage rounded-full flex items-center justify-center flex-shrink-0 shadow-clay-sm'>
-            <span class='text-white text-xs font-bold'>&#10003;</span>
-          </div>
-          <div>
-            <p class='text-sm font-semibold text-sage-dark dark:text-sage'>Success</p>
-            <p class='text-charcoal-light dark:text-gray-400 text-sm'>
-              登録が完了しました。サインインしてください
-            </p>
-          </div>
-        </div>
-      )}
+      {registered && <Notice tone='success' class='mb-4'>登録が完了しました</Notice>}
 
-      {error && (
-        <div class='mb-4 p-4 bg-cream dark:bg-gray-700 rounded-clay shadow-clay-sm border-l-4 border-terracotta flex items-start gap-3'>
-          <div class='w-6 h-6 bg-terracotta rounded-full flex items-center justify-center flex-shrink-0 shadow-clay-sm'>
-            <span class='text-white text-xs font-bold'>!</span>
-          </div>
-          <div>
-            <p class='text-sm font-semibold text-terracotta-dark dark:text-terracotta-light'>Error</p>
-            <p class='text-charcoal-light dark:text-gray-400 text-sm'>
-              {error}
-            </p>
-          </div>
-        </div>
-      )}
+      {error && <Notice tone='error' class='mb-4'>{error}</Notice>}
 
       <form method='post' action='/auth/sign-in' class='space-y-4'>
         <input type='hidden' name='next' value={next} />
-        <div class='space-y-2'>
-          <label class='text-sm font-medium text-charcoal dark:text-gray-300'>Username</label>
+        <div>
+          <label for='sign-in-username' class={labelClass}>ユーザー名</label>
           <input
+            id='sign-in-username'
             type='text'
             name='username'
             autocomplete='username webauthn'
-            placeholder='Enter your username'
             required
-            class='w-full px-4 py-3 rounded-xl bg-cream dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset focus:outline-none focus:border-terracotta focus:shadow-focus-ring dark:focus:shadow-focus-ring-dark transition-all'
+            class={inputClass}
           />
         </div>
-        <div class='space-y-2'>
-          <label class='text-sm font-medium text-charcoal dark:text-gray-300'>Password</label>
+        <div>
+          <label for='sign-in-password' class={labelClass}>パスワード</label>
           <input
+            id='sign-in-password'
             type='password'
             name='password'
-            placeholder='Enter your password'
             required
             minlength={16}
             maxlength={255}
-            class='w-full px-4 py-3 rounded-xl bg-cream dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset focus:outline-none focus:border-terracotta focus:shadow-focus-ring dark:focus:shadow-focus-ring-dark transition-all'
+            class={inputClass}
           />
         </div>
-        <button
-          type='submit'
-          class='w-full px-4 py-3 bg-terracotta hover:bg-terracotta-dark text-white font-medium rounded-clay shadow-clay-btn hover:shadow-clay-btn-hover transition-all active:scale-[0.98] active:translate-y-px'
-        >
-          Sign in
-        </button>
+        <button type='submit' class={`${primaryButtonClass} ${wideButtonClass}`}>ログイン</button>
       </form>
       {passkeySupported && (
-        <div class='mt-4 space-y-3'>
-          {passkeyError && (
-            <div class='p-4 bg-cream dark:bg-gray-700 rounded-clay shadow-clay-sm border-l-4 border-terracotta flex items-start gap-3'>
-              <div class='w-6 h-6 bg-terracotta rounded-full flex items-center justify-center flex-shrink-0 shadow-clay-sm'>
-                <span class='text-white text-xs font-bold'>!</span>
-              </div>
-              <p role='alert' class='text-charcoal-light dark:text-gray-400 text-sm'>{passkeyError}</p>
-            </div>
-          )}
+        <div class='mt-3 space-y-3'>
           <button
             type='button'
             disabled={isPasskeyBusy}
             onClick={handlePasskeySignIn}
-            class='w-full px-4 py-3 bg-cream dark:bg-gray-700 text-charcoal dark:text-white font-medium rounded-clay border border-warm-gray-dark dark:border-gray-600 shadow-clay-sm hover:shadow-clay transition-all active:scale-[0.98] active:translate-y-px disabled:opacity-60'
+            class={`${secondaryButtonClass} ${wideButtonClass}`}
           >
             パスキーでログイン
           </button>
+          {passkeyError && <Notice tone='error'>{passkeyError}</Notice>}
         </div>
       )}
-      <p class='mt-6 text-sm text-charcoal-light dark:text-gray-400 text-center'>
-        Don't have an account?{' '}
-        <a
-          href='/sign-up'
-          class='text-terracotta hover:text-terracotta-dark dark:text-terracotta-light dark:hover:text-terracotta font-medium transition-colors'
-        >
-          Sign up
-        </a>
+      <p class='mt-4 text-center text-sm'>
+        <a href='/sign-up' class={`${linkClass} inline-flex min-h-11 items-center`}>アカウントを登録</a>
       </p>
     </section>
   );

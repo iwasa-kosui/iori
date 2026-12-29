@@ -1,14 +1,15 @@
 import type { Child } from 'hono/jsx';
 
+import { cardClass } from './styles.ts';
+
 type Lang = 'ja' | 'en';
 type Tone = 'worker' | 'fedi' | 'bsky' | 'store' | 'plain';
 
-export const cardClass = 'bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-6 sm:p-8';
-export const insetClass = 'bg-sand-light/50 dark:bg-gray-700/50 rounded-xl shadow-clay-inset';
-export const bodyClass = 'text-charcoal-light dark:text-gray-400';
-export const listClass = 'list-disc pl-5 space-y-1 text-charcoal-light dark:text-gray-400';
+export const sectionClass = `${cardClass} mb-3 p-4 md:p-6`;
+export const bodyClass = 'text-muted';
+export const listClass = 'list-disc pl-5 space-y-1 text-muted';
 
-const h3Class = 'text-lg font-semibold text-charcoal dark:text-white mb-2';
+const h3Class = 'text-lg font-bold text-ink mb-2';
 
 const stack = [
   { name: 'Runtime', value: 'Cloudflare Workers' },
@@ -24,8 +25,6 @@ const stack = [
 const content = {
   ja: {
     title: 'しくみ',
-    intro: 'iori の設計のうち、特徴のある5つを図で説明します。',
-    legend: { worker: 'Worker', fedi: 'ActivityPub', bsky: 'AT Protocol', store: 'Cloudflare のサービス' },
     serverless: {
       title: '常駐するサーバーを持たない',
       description:
@@ -116,12 +115,22 @@ const content = {
         '新しい手がかりほど重くなるように、時間の経過で重みを減らします。',
       ],
     },
-    stack: { title: '使っている技術', items: stack },
+    stack: {
+      title: '使っている技術',
+      items: [
+        { name: '実行環境', value: 'Cloudflare Workers' },
+        { name: 'フレームワーク', value: 'Hono' },
+        { name: '連合', value: 'Fedify' },
+        { name: 'データベース', value: 'Cloudflare D1 + Drizzle ORM' },
+        { name: 'ストレージとキュー', value: 'Cloudflare R2, KV, Queues' },
+        { name: 'AI', value: 'Workers AI' },
+        { name: '検証', value: 'Zod' },
+        { name: 'ビルド', value: 'Vite' },
+      ],
+    },
   },
   en: {
     title: 'How it works',
-    intro: 'Five distinctive parts of the design of iori, explained with diagrams.',
-    legend: { worker: 'Worker', fedi: 'ActivityPub', bsky: 'AT Protocol', store: 'Cloudflare services' },
     serverless: {
       title: 'No always-on server',
       description:
@@ -220,11 +229,10 @@ const content = {
 type Content = (typeof content)[Lang];
 
 const figureStyle = `
-.ifig{--ink:#5A5450;--sub:#7A746E;--line:#CFC8BC;--card:#FDF9F6;--accent:#C2785C;--accent-soft:#F6E6DD;--sage:#6B8567;--sage-soft:#E6EEE4;--sand:#F1E9DA;--blue:#4A7FB5;--blue-soft:#E3EDF7}
-@media (prefers-color-scheme:dark){.ifig{--ink:#F0EEE9;--sub:#A39E96;--line:#5A5450;--card:#262321;--accent:#D49A82;--accent-soft:#4A332A;--sage:#8FA88B;--sage-soft:#2C382B;--sand:#3D3835;--blue:#7FB0DE;--blue-soft:#243648}}
-.ifig .t{fill:var(--ink);font-size:13.5px;font-weight:700}
+.ifig{--fig-ink:rgb(var(--ink));--fig-sub:rgb(var(--muted));--fig-line:rgb(var(--line));--fig-card:rgb(var(--paper));--fig-fill:rgb(var(--field));--fig-accent:rgb(var(--accent))}
+.ifig .t{fill:var(--fig-ink);font-size:13.5px;font-weight:700}
 .ifig .m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
-.ifig .s{fill:var(--sub);font-size:11.5px}
+.ifig .s{fill:var(--fig-sub);font-size:11.5px}
 .ifig .l{font-size:10.5px;font-weight:600}
 .ifig .flow{stroke-dasharray:3 5;animation:ifig-dash 1s linear infinite}
 @keyframes ifig-dash{to{stroke-dashoffset:-16}}
@@ -235,18 +243,17 @@ const figureStyle = `
 `;
 
 const tones: Record<Tone, { readonly fill: string; readonly stroke: string }> = {
-  worker: { fill: 'var(--accent-soft)', stroke: 'var(--accent)' },
-  fedi: { fill: 'var(--sage-soft)', stroke: 'var(--sage)' },
-  bsky: { fill: 'var(--blue-soft)', stroke: 'var(--blue)' },
-  store: { fill: 'var(--sand)', stroke: 'var(--line)' },
-  plain: { fill: 'var(--card)', stroke: 'var(--line)' },
+  worker: { fill: 'var(--fig-fill)', stroke: 'var(--fig-accent)' },
+  fedi: { fill: 'var(--fig-card)', stroke: 'var(--fig-sub)' },
+  bsky: { fill: 'var(--fig-card)', stroke: 'var(--fig-sub)' },
+  store: { fill: 'var(--fig-fill)', stroke: 'var(--fig-line)' },
+  plain: { fill: 'var(--fig-card)', stroke: 'var(--fig-line)' },
 };
 
 const colors = {
-  accent: 'var(--accent)',
-  sage: 'var(--sage)',
-  blue: 'var(--blue)',
-  sub: 'var(--sub)',
+  accent: 'var(--fig-accent)',
+  ink: 'var(--fig-ink)',
+  sub: 'var(--fig-sub)',
 } as const;
 
 type BoxProps = {
@@ -267,7 +274,7 @@ const Box = ({ x, y, w, h, tone, title, sub, mono }: BoxProps) => (
       y={y}
       width={w}
       height={h}
-      rx='10'
+      rx='6'
       fill={tones[tone].fill}
       stroke={tones[tone].stroke}
       stroke-width='1.25'
@@ -329,7 +336,7 @@ const Packet = (
 const Diagram = (
   { id, height, label, children }: { id: string; height: number; label: string; children: Child },
 ) => (
-  <figure class='my-5 -mx-2 rounded-xl bg-warm-white py-4 dark:bg-gray-900/40 sm:mx-0 sm:px-4'>
+  <figure class='-mx-2 my-5 md:mx-0'>
     <svg
       xmlns='http://www.w3.org/2000/svg'
       viewBox={`0 0 400 ${height}`}
@@ -369,7 +376,7 @@ const Section = (
     children: Child;
   },
 ) => (
-  <section class={cardClass}>
+  <section class={sectionClass}>
     <h3 class={h3Class}>{title}</h3>
     <p class={bodyClass}>{description}</p>
     {children}
@@ -397,7 +404,7 @@ const Serverless = ({ t }: { t: Content['serverless'] }) => {
         y='88'
         width='392'
         height='112'
-        rx='14'
+        rx='6'
         fill={tones.worker.fill}
         stroke={tones.worker.stroke}
         stroke-width='1.5'
@@ -420,7 +427,7 @@ const Serverless = ({ t }: { t: Content['serverless'] }) => {
       <Line d={toR2} marker={id} both />
       <Line d={toKv} marker={id} both />
       <Line d={toAi} marker={id} both />
-      <Packet d={http} cycle={7} from={0.02} to={0.12} color={colors.sage} />
+      <Packet d={http} cycle={7} from={0.02} to={0.12} color={colors.ink} />
       <Packet d={toD1} cycle={7} from={0.13} to={0.23} color={colors.accent} />
       <Packet d={enqueue} cycle={7} from={0.24} to={0.38} color={colors.accent} />
       <Packet d={queues} cycle={7} from={0.4} to={0.5} color={colors.accent} />
@@ -455,22 +462,22 @@ const Delivery = ({ t }: { t: Content['delivery'] }) => {
         y='170'
         width='120'
         height='96'
-        rx='10'
+        rx='6'
         fill={tones.store.fill}
         stroke={tones.store.stroke}
         stroke-width='1.25'
       />
       <text x='68' y='189' text-anchor='middle' class='t'>D1</text>
-      <rect x='16' y='198' width='104' height='26' rx='6' fill='var(--card)' stroke='var(--line)' />
+      <rect x='16' y='198' width='104' height='26' rx='6' fill='var(--fig-card)' stroke='var(--fig-line)' />
       <text x='68' y='215' text-anchor='middle' class='t m'>posts</text>
-      <rect x='16' y='230' width='104' height='26' rx='6' fill='var(--card)' stroke='var(--line)' />
+      <rect x='16' y='230' width='104' height='26' rx='6' fill='var(--fig-card)' stroke='var(--fig-line)' />
       <text x='68' y='247' text-anchor='middle' class='t m'>domain_events</text>
       <Label x={68} y={282} color={colors.sub} anchor='middle'>{t.batch}</Label>
       <Box x={140} y={170} w={120} h={44} tone='store' title='Queues' sub={t.queues} />
       <Box x={272} y={170} w={120} h={44} tone='bsky' title='Bluesky' sub={t.bluesky} />
-      <Label x={340} y={158} color={colors.blue}>AT Protocol</Label>
+      <Label x={340} y={158} color={colors.ink}>AT Protocol</Label>
       <Line d={toQueue} marker={id} />
-      <Label x={208} y={232} color={colors.sage}>ActivityPub</Label>
+      <Label x={208} y={232} color={colors.ink}>ActivityPub</Label>
       <Box x={140} y={244} w={120} h={44} tone='worker' title='queue' sub={t.queue} mono />
       <Line d={retry} marker={id} />
       <Label x={286} y={270} color={colors.sub}>{t.retry}</Label>
@@ -480,15 +487,15 @@ const Delivery = ({ t }: { t: Content['delivery'] }) => {
       <Box x={38} y={326} w={100} h={36} tone='fedi' title='Mastodon' />
       <Box x={150} y={326} w={100} h={36} tone='fedi' title='Misskey' />
       <Box x={262} y={326} w={100} h={36} tone='fedi' title={t.others} />
-      <Label x={200} y={382} color={colors.sage} anchor='middle'>{t.followers}</Label>
+      <Label x={200} y={382} color={colors.ink} anchor='middle'>{t.followers}</Label>
       <Packet d={post} cycle={7} from={0.02} to={0.1} color={colors.accent} />
       <Packet d={toD1} cycle={7} from={0.12} to={0.24} color={colors.accent} />
-      <Packet d={toQueues} cycle={7} from={0.12} to={0.22} color={colors.sage} />
-      <Packet d={toBluesky} cycle={7} from={0.28} to={0.42} color={colors.blue} />
-      <Packet d={toQueue} cycle={7} from={0.3} to={0.38} color={colors.sage} />
-      <Packet d={left} cycle={7} from={0.42} to={0.56} color={colors.sage} />
-      <Packet d={center} cycle={7} from={0.46} to={0.56} color={colors.sage} />
-      <Packet d={right} cycle={7} from={0.5} to={0.64} color={colors.sage} />
+      <Packet d={toQueues} cycle={7} from={0.12} to={0.22} color={colors.ink} />
+      <Packet d={toBluesky} cycle={7} from={0.28} to={0.42} color={colors.ink} />
+      <Packet d={toQueue} cycle={7} from={0.3} to={0.38} color={colors.ink} />
+      <Packet d={left} cycle={7} from={0.42} to={0.56} color={colors.ink} />
+      <Packet d={center} cycle={7} from={0.46} to={0.56} color={colors.ink} />
+      <Packet d={right} cycle={7} from={0.5} to={0.64} color={colors.ink} />
     </Diagram>
   );
 };
@@ -507,10 +514,10 @@ const Timeline = ({ t }: { t: Content['timeline'] }) => {
       <Box x={16} y={8} w={168} h={46} tone='fedi' title={t.fediverse} sub={t.pushed} />
       <Box x={216} y={8} w={168} h={46} tone='bsky' title='Bluesky' sub={t.pulled} />
       <Line d={push} marker={id} />
-      <Label x={108} y={77} color={colors.sage}>ActivityPub</Label>
+      <Label x={108} y={77} color={colors.ink}>ActivityPub</Label>
       <Line d={ask} marker={id} />
       <Line d={pull} marker={id} />
-      <Label x={318} y={77} color={colors.blue}>AT Protocol</Label>
+      <Label x={318} y={77} color={colors.ink}>AT Protocol</Label>
       <Box x={16} y={92} w={168} h={46} tone='worker' title='fetch' sub={t.fetch} mono />
       <Box x={216} y={92} w={168} h={46} tone='worker' title='scheduled' sub={t.scheduled} mono />
       <Line d={toQueues} marker={id} />
@@ -520,14 +527,14 @@ const Timeline = ({ t }: { t: Content['timeline'] }) => {
       <Box x={96} y={262} w={208} h={46} tone='store' title='D1' sub={t.d1} />
       <Line d={toHome} marker={id} />
       <Box x={76} y={336} w={248} h={46} tone='plain' title={t.home} sub={t.merged} />
-      <Packet d={push} cycle={8} from={0.02} to={0.1} color={colors.sage} />
-      <Packet d={toQueues} cycle={8} from={0.11} to={0.19} color={colors.sage} />
-      <Packet d={fediToD1} cycle={8} from={0.2} to={0.3} color={colors.sage} />
-      <Packet d={toHome} cycle={8} from={0.31} to={0.39} color={colors.sage} />
+      <Packet d={push} cycle={8} from={0.02} to={0.1} color={colors.ink} />
+      <Packet d={toQueues} cycle={8} from={0.11} to={0.19} color={colors.ink} />
+      <Packet d={fediToD1} cycle={8} from={0.2} to={0.3} color={colors.ink} />
+      <Packet d={toHome} cycle={8} from={0.31} to={0.39} color={colors.ink} />
       <Packet d={ask} cycle={8} from={0.46} to={0.54} color={colors.accent} />
-      <Packet d={pull} cycle={8} from={0.55} to={0.63} color={colors.blue} />
-      <Packet d={bskyToD1} cycle={8} from={0.64} to={0.8} color={colors.blue} />
-      <Packet d={toHome} cycle={8} from={0.81} to={0.89} color={colors.blue} />
+      <Packet d={pull} cycle={8} from={0.55} to={0.63} color={colors.ink} />
+      <Packet d={bskyToD1} cycle={8} from={0.64} to={0.8} color={colors.ink} />
+      <Packet d={toHome} cycle={8} from={0.81} to={0.89} color={colors.ink} />
     </Diagram>
   );
 };
@@ -544,17 +551,17 @@ const Events = ({ t }: { t: Content['events'] }) => {
       <Line d={call} marker={id} />
       <Box x={100} y={78} w={200} h={48} tone='worker' title='domain' sub={t.domain} mono />
       <Line d={emit} marker={id} />
-      <rect x='212' y='139' width='104' height='24' rx='12' fill='var(--card)' stroke='var(--accent)' />
-      <text x='264' y='155' text-anchor='middle' fill='var(--accent)' class='m'>post.created</text>
+      <rect x='212' y='139' width='104' height='24' rx='6' fill='var(--fig-card)' stroke='var(--fig-accent)' />
+      <text x='264' y='155' text-anchor='middle' fill='var(--fig-accent)' class='m'>post.created</text>
       <Box x={120} y={178} w={160} h={42} tone='plain' title='store' sub={t.store} mono />
       <rect
         x='8'
         y='246'
         width='384'
         height='82'
-        rx='12'
+        rx='6'
         fill='none'
-        stroke='var(--accent)'
+        stroke='var(--fig-accent)'
         stroke-width='1.25'
         stroke-dasharray='5 4'
       />
@@ -609,25 +616,34 @@ const Digest = ({ t }: { t: Content['digest'] }) => {
       <Line d={feedB} marker={id} />
       <Line d={feedC} marker={id} />
       <Line d={own} marker={id} />
-      <rect x='8' y='92' width='384' height='198' rx='12' fill='var(--card)' stroke='var(--line)' stroke-width='1.25' />
+      <rect
+        x='8'
+        y='92'
+        width='384'
+        height='198'
+        rx='6'
+        fill='var(--fig-card)'
+        stroke='var(--fig-line)'
+        stroke-width='1.25'
+      />
       <Label x={20} y={112} color={colors.sub}>{t.space}</Label>
       {mine.map(([cx, cy]) => (
-        <circle key={`halo-${cx}`} cx={cx} cy={cy} r='32' fill='var(--sage)' opacity='0.16' class='halo' />
+        <circle key={`halo-${cx}`} cx={cx} cy={cy} r='32' fill='var(--fig-ink)' opacity='0.16' class='halo' />
       ))}
-      {others.map(([cx, cy]) => <circle key={`o-${cx}-${cy}`} cx={cx} cy={cy} r='3' fill='var(--line)' />)}
-      {near.map(([cx, cy]) => <circle key={`n-${cx}-${cy}`} cx={cx} cy={cy} r='4.5' fill='var(--accent)' />)}
+      {others.map(([cx, cy]) => <circle key={`o-${cx}-${cy}`} cx={cx} cy={cy} r='3' fill='var(--fig-line)' />)}
+      {near.map(([cx, cy]) => <circle key={`n-${cx}-${cy}`} cx={cx} cy={cy} r='4.5' fill='var(--fig-accent)' />)}
       {mine.map(([cx, cy]) => (
         <circle
           key={`m-${cx}`}
           cx={cx}
           cy={cy}
           r='5.5'
-          fill='var(--sage)'
-          stroke='var(--card)'
+          fill='var(--fig-ink)'
+          stroke='var(--fig-card)'
           stroke-width='1.5'
         />
       ))}
-      <Label x={311} y={211} color={colors.sage}>{t.ownDot}</Label>
+      <Label x={311} y={211} color={colors.ink}>{t.ownDot}</Label>
       <Label x={137} y={147} color={colors.accent}>{t.nearDot}</Label>
       <text x='200' y='279' text-anchor='middle' class='s'>{t.spaceSub}</text>
       <Line d={toResult} marker={id} />
@@ -635,7 +651,7 @@ const Digest = ({ t }: { t: Content['digest'] }) => {
       <Packet d={feedA} cycle={8} from={0.02} to={0.1} color={colors.sub} />
       <Packet d={feedB} cycle={8} from={0.05} to={0.13} color={colors.sub} />
       <Packet d={feedC} cycle={8} from={0.08} to={0.16} color={colors.sub} />
-      <Packet d={own} cycle={8} from={0.06} to={0.14} color={colors.sage} />
+      <Packet d={own} cycle={8} from={0.06} to={0.14} color={colors.ink} />
       {near.map(([cx, cy], index) => (
         <Packet
           key={`p-${cx}`}
@@ -650,28 +666,14 @@ const Digest = ({ t }: { t: Content['digest'] }) => {
   );
 };
 
-const Legend = ({ t }: { t: Content['legend'] }) => (
-  <ul class='ifig flex flex-wrap gap-x-4 gap-y-1 pt-3 text-xs text-charcoal-light dark:text-gray-400'>
-    {(['worker', 'fedi', 'bsky', 'store'] as const).map((tone) => (
-      <li key={tone} class='flex items-center gap-1.5'>
-        <span
-          class='inline-block h-3 w-4 rounded'
-          style={`background:${tones[tone].fill};border:1.25px solid ${tones[tone].stroke}`}
-        />
-        {t[tone]}
-      </li>
-    ))}
-  </ul>
-);
-
 const Stack = ({ t }: { t: Content['stack'] }) => (
-  <section class={cardClass}>
+  <section class={sectionClass}>
     <h3 class={h3Class}>{t.title}</h3>
-    <dl class='grid gap-3 sm:grid-cols-2'>
+    <dl>
       {t.items.map((item) => (
-        <div key={item.name} class={`${insetClass} p-3`}>
-          <dt class='text-sm text-charcoal-light dark:text-gray-400'>{item.name}</dt>
-          <dd class='font-medium text-charcoal dark:text-white'>{item.value}</dd>
+        <div key={item.name} class='flex flex-wrap justify-between gap-x-4 py-1'>
+          <dt class='text-sm text-muted'>{item.name}</dt>
+          <dd class='text-sm font-medium text-ink'>{item.value}</dd>
         </div>
       ))}
     </dl>
@@ -681,13 +683,9 @@ const Stack = ({ t }: { t: Content['stack'] }) => (
 export const AboutArchitecture = ({ lang }: { lang: Lang }) => {
   const t = content[lang];
   return (
-    <section class='space-y-6'>
+    <div>
       <style>{figureStyle}</style>
-      <div class='pt-6 px-2'>
-        <h2 class='text-2xl font-bold text-charcoal dark:text-white mb-2'>{t.title}</h2>
-        <p class={bodyClass}>{t.intro}</p>
-        <Legend t={t.legend} />
-      </div>
+      <h2 class='px-1 pb-3 pt-4 text-xl font-bold text-ink'>{t.title}</h2>
       <Section title={t.serverless.title} description={t.serverless.description} notes={t.serverless.notes}>
         <Serverless t={t.serverless} />
       </Section>
@@ -704,6 +702,6 @@ export const AboutArchitecture = ({ lang }: { lang: Lang }) => {
         <Digest t={t.digest} />
       </Section>
       <Stack t={t.stack} />
-    </section>
+    </div>
   );
 };

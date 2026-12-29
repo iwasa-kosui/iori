@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'hono/jsx';
+import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
 
+import { UploadImage } from '../../../domain/image/uploadImage.ts';
 import {
   fetchOwnBlueskyProfile,
   isBlueskyProfileConflictError,
@@ -8,207 +9,91 @@ import {
   updateOwnBlueskyProfile,
 } from '../../api/blueskyProfileClient.ts';
 import { readTranslator } from '../../api/instanceSettings.ts';
-import type { BlueskyStatus } from '../../api/mastodonClient.ts';
-import { useBlueskyStatus } from '../../hooks/useBlueskyStatus.ts';
 import {
   BLUESKY_DESCRIPTION_MAX_GRAPHEMES,
   BLUESKY_DISPLAY_NAME_MAX_GRAPHEMES,
   type BlueskyProfileEditState,
   blueskyProfileImageProblem,
   buildBlueskyProfileFormData,
+  countGraphemes,
   editStateAfterSave,
   editStateOfLoaded,
-  graphemeCounterLabel,
+  isBlueskyProfileChanged,
   isWithinGraphemeLimit,
-  selectedImageFile,
 } from '../blueskyProfileEdit.ts';
 import { downscaleImageForUpload } from '../imageDownscale.ts';
-import { SettingsSection } from './SettingsSection.tsx';
+import { Loading, Notice } from '../Notice.tsx';
+import { SaveBar } from '../SaveBar.tsx';
+import { cardClass, inputClass, secondaryButtonClass } from '../styles.ts';
+import { showToast } from '../toast.ts';
+import { isImageSlotChanged, selectedFileOf } from '../upload/imageSlot.ts';
+import { ProfileImagesEditor } from '../upload/ProfileImagesEditor.tsx';
+import { type PreparedImage, useImageSlot } from '../upload/useImageSlot.ts';
+import { focusTitleIfLost } from './focus.ts';
+import { rowPaddingClass, SettingRow } from './SettingRow.tsx';
+import { notifySettingsChanged } from './settingsChanged.ts';
+import { useUnsavedWarning } from './useUnsavedWarning.ts';
 
-const FIELD_CLASS =
-  'w-full px-4 py-3 rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset mb-1 transition-all';
-const LABEL_CLASS = 'block text-charcoal-light dark:text-gray-400 text-sm mb-1';
-const COUNTER_CLASS = 'text-xs mb-3';
-const CHECKBOX_LABEL_CLASS = 'flex items-center gap-2 text-sm text-charcoal-light dark:text-gray-400 mb-3';
-const RETRY_BUTTON_CLASS =
-  'rounded-clay bg-terracotta text-white px-4 py-2 shadow-clay-sm disabled:opacity-50 disabled:cursor-not-allowed';
 const ID_PREFIX = 'bluesky-profile';
 const IMAGE_ACCEPT = 'image/jpeg,image/png';
 
-const counterClass = (text: string, max: number): string =>
-  `${COUNTER_CLASS} ${isWithinGraphemeLimit(text, max) ? 'text-charcoal-light dark:text-gray-400' : 'text-terracotta'}`;
+const Counter = ({ text, max }: Readonly<{ text: string; max: number }>) => (
+  <span class={`text-sm ${isWithinGraphemeLimit(text, max) ? 'text-muted' : 'text-danger'}`}>
+    {countGraphemes(text)} / {max}
+  </span>
+);
+
+// Bluesky は 1MB までの JPEG か PNG しか受け付けないので、選んだ時点で縮めて確かめる
+const prepareBlueskyImage = (label: string) => async (file: File): Promise<PreparedImage> => {
+  const resized = await downscaleImageForUpload(file);
+  const problem = blueskyProfileImageProblem(resized, label);
+  if (problem !== undefined) return { problem };
+  const content = UploadImage.validate(new Uint8Array(await resized.arrayBuffer()));
+  return content.ok ? { file: resized } : { problem: `${label}のファイルを読み込めませんでした` };
+};
+const prepareBlueskyAvatar = prepareBlueskyImage('アバター');
+const prepareBlueskyBanner = prepareBlueskyImage('バナー');
 
 type Props = Readonly<{
-  profile: OwnBlueskyProfile | undefined;
-  loadFailed: boolean;
-  displayName: string;
-  description: string;
-  isSubmitting: boolean;
-  errorText: string | undefined;
-  isConflict: boolean;
-  savedMessage: string | undefined;
-  formKey: number;
-  onReload: () => void;
-  onDisplayNameInput: (value: string) => void;
-  onDescriptionInput: (value: string) => void;
-  onSubmit: (e: Event) => void;
-}>;
-
-export const BlueskyProfileSettingsForm = (
-  {
-    profile,
-    loadFailed,
-    displayName,
-    description,
-    isSubmitting,
-    errorText,
-    isConflict,
-    savedMessage,
-    formKey,
-    onReload,
-    onDisplayNameInput,
-    onDescriptionInput,
-    onSubmit,
-  }: Props,
-) => {
-  const t = readTranslator(document);
-  return (
-    <SettingsSection id='bluesky-profile' title={t('blueskyProfileSettings.title')}>
-      {profile === undefined
-        ? (
-          <div class='space-y-3'>
-            <p class='text-charcoal-light dark:text-gray-400'>
-              {loadFailed ? t('blueskyProfileSettings.loadFailed') : t('common.loading')}
-            </p>
-            {loadFailed && (
-              <button type='button' class={RETRY_BUTTON_CLASS} onClick={onReload}>
-                {t('blueskyProfileSettings.retry')}
-              </button>
-            )}
-          </div>
-        )
-        : (
-          <form
-            key={formKey}
-            onSubmit={onSubmit}
-            class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-5'
-          >
-            <label class={LABEL_CLASS} for={`${ID_PREFIX}-display-name`}>
-              {t('blueskyProfileSettings.displayName')}
-            </label>
-            <input
-              id={`${ID_PREFIX}-display-name`}
-              type='text'
-              name='display_name'
-              value={displayName}
-              onInput={(e: Event) => onDisplayNameInput((e.currentTarget as HTMLInputElement).value)}
-              class={FIELD_CLASS}
-            />
-            <p class={counterClass(displayName, BLUESKY_DISPLAY_NAME_MAX_GRAPHEMES)}>
-              {graphemeCounterLabel(displayName, BLUESKY_DISPLAY_NAME_MAX_GRAPHEMES)}
-            </p>
-            <label class={LABEL_CLASS} for={`${ID_PREFIX}-description`}>
-              {t('blueskyProfileSettings.description')}
-            </label>
-            <textarea
-              id={`${ID_PREFIX}-description`}
-              name='description'
-              value={description}
-              rows={4}
-              onInput={(e: Event) => onDescriptionInput((e.currentTarget as HTMLTextAreaElement).value)}
-              class={FIELD_CLASS}
-            />
-            <p class={counterClass(description, BLUESKY_DESCRIPTION_MAX_GRAPHEMES)}>
-              {graphemeCounterLabel(description, BLUESKY_DESCRIPTION_MAX_GRAPHEMES)}
-            </p>
-            <label class={LABEL_CLASS} for={`${ID_PREFIX}-avatar`}>{t('blueskyProfileSettings.avatar')}</label>
-            {profile.avatar !== null && (
-              <img
-                src={profile.avatar}
-                alt={t('blueskyProfileSettings.currentAvatarAlt')}
-                class='w-16 h-16 rounded-full object-cover mb-2'
-              />
-            )}
-            <input
-              id={`${ID_PREFIX}-avatar`}
-              type='file'
-              name='avatar'
-              accept={IMAGE_ACCEPT}
-              class={`${FIELD_CLASS} mb-3`}
-            />
-            {profile.avatar !== null && (
-              <label class={CHECKBOX_LABEL_CLASS}>
-                <input type='checkbox' name='remove_avatar' />
-                {t('blueskyProfileSettings.removeAvatar')}
-              </label>
-            )}
-            <label class={LABEL_CLASS} for={`${ID_PREFIX}-banner`}>{t('blueskyProfileSettings.banner')}</label>
-            {profile.banner !== null && (
-              <img
-                src={profile.banner}
-                alt={t('blueskyProfileSettings.currentBannerAlt')}
-                class='w-full h-24 rounded-clay object-cover mb-2'
-              />
-            )}
-            <input
-              id={`${ID_PREFIX}-banner`}
-              type='file'
-              name='banner'
-              accept={IMAGE_ACCEPT}
-              class={`${FIELD_CLASS} mb-3`}
-            />
-            {profile.banner !== null && (
-              <label class={CHECKBOX_LABEL_CLASS}>
-                <input type='checkbox' name='remove_banner' />
-                {t('blueskyProfileSettings.removeBanner')}
-              </label>
-            )}
-            {errorText !== undefined && <p class='text-terracotta text-sm mb-3'>{errorText}</p>}
-            {isConflict && (
-              <div class='mb-3'>
-                <button type='button' class={RETRY_BUTTON_CLASS} onClick={onReload}>
-                  {t('blueskyProfileSettings.reloadAfterConflict')}
-                </button>
-              </div>
-            )}
-            {savedMessage !== undefined && (
-              <p role='status' class='text-sage-dark dark:text-sage text-sm mb-3'>{savedMessage}</p>
-            )}
-            <div class='flex justify-end'>
-              <button
-                type='submit'
-                disabled={isSubmitting
-                  || !isWithinGraphemeLimit(displayName, BLUESKY_DISPLAY_NAME_MAX_GRAPHEMES)
-                  || !isWithinGraphemeLimit(description, BLUESKY_DESCRIPTION_MAX_GRAPHEMES)}
-                class='px-5 py-2 bg-terracotta hover:bg-terracotta-dark disabled:opacity-50 text-white text-sm font-medium rounded-clay transition-all shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98]'
-              >
-                {isSubmitting ? t('common.saving') : t('common.save')}
-              </button>
-            </div>
-          </form>
-        )}
-    </SettingsSection>
-  );
-};
-
-type EditorProps = Readonly<{
-  /** ほかのフォームから Bluesky のプロフィールを保存したときに増える。変わったら読み込み直す */
+  /** iori のタブから Bluesky へ反映するたびに増える */
   revision: number;
 }>;
 
-const BlueskyProfileSettingsEditor = ({ revision }: EditorProps) => {
+export const BlueskyProfileSettingsEditor = ({ revision }: Props) => {
   const t = readTranslator(document);
   const [edit, setEdit] = useState<BlueskyProfileEditState<OwnBlueskyProfile> | undefined>(undefined);
   const [loadFailed, setLoadFailed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorText, setErrorText] = useState<string | undefined>(undefined);
   const [isConflict, setIsConflict] = useState(false);
-  const [savedMessage, setSavedMessage] = useState<string | undefined>(undefined);
-  const [formKey, setFormKey] = useState(0);
+  const avatar = useImageSlot(prepareBlueskyAvatar);
+  const banner = useImageSlot(prepareBlueskyBanner);
 
   const profile = edit?.profile;
   const displayName = edit?.form.displayName ?? '';
   const description = edit?.form.description ?? '';
+  const isChanged = profile !== undefined
+    && isBlueskyProfileChanged(
+      profile,
+      { displayName, description },
+      isImageSlotChanged(avatar.slot) || isImageSlotChanged(banner.slot),
+    );
+  const isPreparing = avatar.slot.intake.kind === 'preparing' || banner.slot.intake.kind === 'preparing';
+  useUnsavedWarning(isChanged);
+  const isChangedRef = useRef(isChanged);
+  isChangedRef.current = isChanged;
+  const localImageUrls = useRef<string[]>([]);
+  useEffect(() => () => localImageUrls.current!.forEach((url) => URL.revokeObjectURL(url)), []);
+
+  /** 取り直せないときに画面へ出す、送った画像。変えていなければ持たない */
+  const sentImage = (name: 'avatar' | 'banner', slot: typeof avatar.slot) => {
+    if (slot.draft.kind === 'removal') return { [name]: null };
+    const file = selectedFileOf(slot);
+    if (file === undefined) return {};
+    const url = URL.createObjectURL(file);
+    localImageUrls.current!.push(url);
+    return { [name]: url };
+  };
 
   const setFormValue = (patch: Partial<BlueskyProfileEditState<OwnBlueskyProfile>['form']>) =>
     setEdit((prev) => prev === undefined ? prev : { ...prev, form: { ...prev.form, ...patch } });
@@ -218,64 +103,62 @@ const BlueskyProfileSettingsEditor = ({ revision }: EditorProps) => {
     setLoadFailed(false);
     setIsConflict(false);
     setErrorText(undefined);
-    setFormKey((key) => key + 1);
   }, []);
 
   const reload = useCallback(() => {
     setLoadFailed(false);
-    load().catch((error) => {
+    load().then(focusTitleIfLost, (error) => {
       console.error('Failed to load the Bluesky profile:', error);
       setLoadFailed(true);
-      setErrorText(t('blueskyProfileSettings.loadFailed'));
     });
   }, [load]);
 
   useEffect(() => {
-    reload();
-  }, [reload, revision]);
+    // 未保存の入力は消さない。古い内容のまま保存すると、競合として読み込み直しを案内する
+    if (isChangedRef.current) return;
+    load().catch((error) => {
+      console.error('Failed to load the Bluesky profile:', error);
+      setLoadFailed(true);
+    });
+  }, [load, revision]);
 
-  const prepareImage = async (
-    value: FormDataEntryValue | null,
-    label: string,
-  ): Promise<Readonly<{ file: File | undefined; problem: string | undefined }>> => {
-    const selected = selectedImageFile(value);
-    if (selected === undefined) return { file: undefined, problem: undefined };
-    const file = await downscaleImageForUpload(selected);
-    return { file, problem: blueskyProfileImageProblem(file, label) };
+  const discard = () => {
+    setEdit((prev) => prev === undefined ? prev : editStateOfLoaded(prev.profile));
+    setErrorText(undefined);
+    avatar.reset();
+    banner.reset();
+    focusTitleIfLost();
   };
 
   const handleSubmit = async (e: Event) => {
     e.preventDefault();
-    if (isSubmitting || profile === undefined) return;
-    const form = new FormData(e.currentTarget as HTMLFormElement);
-    setSavedMessage(undefined);
+    if (isSubmitting || isPreparing || profile === undefined || !isChanged) return;
     setErrorText(undefined);
     setIsConflict(false);
     setIsSubmitting(true);
     try {
-      const avatar = await prepareImage(form.get('avatar'), t('blueskyProfileSettings.avatarName'));
-      const banner = await prepareImage(form.get('banner'), t('blueskyProfileSettings.bannerName'));
-      const problem = avatar.problem ?? banner.problem;
-      if (problem !== undefined) {
-        setErrorText(problem);
-        return;
-      }
       const saved = await updateOwnBlueskyProfile(buildBlueskyProfileFormData({
         displayName,
         description,
-        avatar: avatar.file,
-        banner: banner.file,
-        removeAvatar: form.get('remove_avatar') !== null,
-        removeBanner: form.get('remove_banner') !== null,
+        avatar: selectedFileOf(avatar.slot),
+        banner: selectedFileOf(banner.slot),
+        removeAvatar: avatar.slot.draft.kind === 'removal',
+        removeBanner: banner.slot.draft.kind === 'removal',
         swapCid: profile.cid,
       }));
-      setFormKey((key) => key + 1);
-      setSavedMessage(t('blueskyProfileSettings.saved'));
       const refetched = await fetchOwnBlueskyProfile().catch((error) => {
         console.error('Failed to reload the Bluesky profile:', error);
         return undefined;
       });
-      setEdit((prev) => prev === undefined ? prev : editStateAfterSave(prev, saved, refetched));
+      const sent = refetched === undefined
+        ? { displayName, description, ...sentImage('avatar', avatar.slot), ...sentImage('banner', banner.slot) }
+        : { displayName, description };
+      setEdit((prev) => prev === undefined ? prev : editStateAfterSave(prev, saved, refetched, sent));
+      avatar.reset();
+      banner.reset();
+      showToast(t('common.saved'));
+      notifySettingsChanged();
+      focusTitleIfLost();
     } catch (error) {
       setErrorText(ownBlueskyProfileSaveFailureMessage(error));
       setIsConflict(isBlueskyProfileConflictError(error));
@@ -284,37 +167,90 @@ const BlueskyProfileSettingsEditor = ({ revision }: EditorProps) => {
     }
   };
 
+  if (profile === undefined) {
+    return (
+      <section class={`${cardClass} space-y-3 py-3 ${rowPaddingClass}`}>
+        {loadFailed
+          ? (
+            <>
+              <Notice tone='error'>{t('blueskyProfileSettings.loadFailed')}</Notice>
+              <button type='button' class={secondaryButtonClass} onClick={reload}>
+                {t('blueskyProfileSettings.retry')}
+              </button>
+            </>
+          )
+          : <Loading />}
+      </section>
+    );
+  }
+
   return (
-    <BlueskyProfileSettingsForm
-      profile={profile}
-      loadFailed={loadFailed}
-      displayName={displayName}
-      description={description}
-      isSubmitting={isSubmitting}
-      errorText={errorText}
-      isConflict={isConflict}
-      savedMessage={savedMessage}
-      formKey={formKey}
-      onReload={reload}
-      onDisplayNameInput={(value) => setFormValue({ displayName: value })}
-      onDescriptionInput={(value) => setFormValue({ description: value })}
-      onSubmit={handleSubmit}
-    />
+    <section class={`${cardClass} overflow-hidden pb-3`}>
+      <form onSubmit={handleSubmit}>
+        <ProfileImagesEditor
+          isSaving={isSubmitting}
+          banner={{
+            label: t('blueskyProfileSettings.banner'),
+            accept: IMAGE_ACCEPT,
+            currentUrl: profile.banner ?? undefined,
+            canRemove: true,
+            control: banner,
+          }}
+          avatar={{
+            label: t('blueskyProfileSettings.avatar'),
+            accept: IMAGE_ACCEPT,
+            currentUrl: profile.avatar ?? undefined,
+            canRemove: true,
+            control: avatar,
+          }}
+        />
+        <div class='pt-2' />
+        <SettingRow
+          label={t('blueskyProfileSettings.displayName')}
+          htmlFor={`${ID_PREFIX}-display-name`}
+          aside={<Counter text={displayName} max={BLUESKY_DISPLAY_NAME_MAX_GRAPHEMES} />}
+          wide
+        >
+          <input
+            id={`${ID_PREFIX}-display-name`}
+            type='text'
+            value={displayName}
+            onInput={(e: Event) => setFormValue({ displayName: (e.currentTarget as HTMLInputElement).value })}
+            class={inputClass}
+          />
+        </SettingRow>
+        <SettingRow
+          label={t('blueskyProfileSettings.description')}
+          htmlFor={`${ID_PREFIX}-description`}
+          aside={<Counter text={description} max={BLUESKY_DESCRIPTION_MAX_GRAPHEMES} />}
+          stacked
+        >
+          <textarea
+            id={`${ID_PREFIX}-description`}
+            value={description}
+            rows={4}
+            onInput={(e: Event) => setFormValue({ description: (e.currentTarget as HTMLTextAreaElement).value })}
+            class={inputClass}
+          />
+        </SettingRow>
+        {errorText !== undefined && <Notice tone='error' class={`py-2 ${rowPaddingClass}`}>{errorText}</Notice>}
+        {isConflict && (
+          <div class={`py-2 ${rowPaddingClass}`}>
+            <button type='button' class={secondaryButtonClass} onClick={reload}>
+              {t('blueskyProfileSettings.reloadAfterConflict')}
+            </button>
+          </div>
+        )}
+        {isChanged && (
+          <SaveBar
+            onReset={discard}
+            isSaving={isSubmitting}
+            disabled={isPreparing
+              || !isWithinGraphemeLimit(displayName, BLUESKY_DISPLAY_NAME_MAX_GRAPHEMES)
+              || !isWithinGraphemeLimit(description, BLUESKY_DESCRIPTION_MAX_GRAPHEMES)}
+          />
+        )}
+      </form>
+    </section>
   );
-};
-
-type GateProps = Readonly<{
-  status: BlueskyStatus | undefined;
-  revision?: number | undefined;
-}>;
-
-// status.enabled は、ログイン中のユーザーが Bluesky のアカウントをつないでいるときだけ true になる
-export const BlueskyProfileSettingsGate = ({ status, revision }: GateProps) =>
-  status?.enabled === true ? <BlueskyProfileSettingsEditor revision={revision ?? 0} /> : null;
-
-type SectionProps = Readonly<{ revision?: number | undefined }>;
-
-export const BlueskyProfileSettingsSection = ({ revision }: SectionProps) => {
-  const { status } = useBlueskyStatus();
-  return <BlueskyProfileSettingsGate status={status} revision={revision} />;
 };

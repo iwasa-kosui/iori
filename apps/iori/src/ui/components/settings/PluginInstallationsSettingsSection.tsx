@@ -12,11 +12,17 @@ import {
   saveInstancePluginSettings,
   setInstancePluginEnabled,
 } from '../../api/mastodonClient.ts';
+import { Notice } from '../Notice.tsx';
+import { hintClass, textButtonClass } from '../styles.ts';
+import { showToast } from '../toast.ts';
+import { rememberFocus } from './focus.ts';
 import { describePluginCapabilities } from './pluginCapabilities.ts';
 import { PluginInstanceSecretsPanel } from './PluginCredentials.tsx';
 import { PluginEventHandlersPanel, type PluginEventHandlersState } from './PluginEventHandlersPanel.tsx';
 import { pluginEventOperationTexts } from './pluginEventOperations.ts';
 import { PluginSettingsEditor } from './PluginSettingsForm.tsx';
+import { rowPaddingClass } from './SettingRow.tsx';
+import { notifySettingsChanged } from './settingsChanged.ts';
 import { SettingsSection } from './SettingsSection.tsx';
 
 type Props = Readonly<{
@@ -56,57 +62,49 @@ export const PluginInstallationsSettingsView = (
   if (plugins === undefined && !loadFailed) return null;
   if (plugins !== undefined && plugins.length === 0 && rejected.length === 0) return null;
   return (
-    <SettingsSection id='plugin-installations' title='プラグインの管理'>
-      <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-5 space-y-3'>
-        <p class='text-sm text-charcoal-light dark:text-gray-400'>
-          このインスタンスで使うプラグインを選びます。無効にしたプラグインは、ルートが 404
-          を返し、各ユーザーの一覧にも出ません。
-        </p>
-        {loadFailed && (
-          <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>
-            プラグインを読み込めませんでした
-          </p>
-        )}
-        {errorText !== undefined && (
-          <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>{errorText}</p>
-        )}
+    <SettingsSection id='plugin-installations'>
+      <div class={`space-y-3 py-2 ${rowPaddingClass}`}>
+        <p class={hintClass}>無効にしたプラグインは、どのユーザーも使えなくなります。</p>
+        {loadFailed && <Notice tone='error'>プラグインを読み込めませんでした</Notice>}
+        {errorText !== undefined && <Notice tone='error'>{errorText}</Notice>}
         <ul class='space-y-2'>
           {(plugins ?? []).map((plugin) => (
-            <li key={plugin.id} class='space-y-0.5'>
-              <label class='flex items-center gap-2 text-sm text-charcoal dark:text-white cursor-pointer'>
+            <li key={plugin.id} class='space-y-1 py-3'>
+              <label class='flex min-h-9 cursor-pointer items-center justify-between gap-6 text-sm font-medium text-ink touch:min-h-11'>
+                <span class='min-w-0 break-all'>{plugin.id}</span>
                 <input
                   type='checkbox'
+                  role='switch'
                   checked={plugin.enabled}
                   disabled={togglingIds.includes(plugin.id)}
                   onChange={() => onToggle(plugin)}
                 />
-                {plugin.id}
               </label>
               {describePluginCapabilities(plugin.capabilities) !== undefined && (
-                <span class='block text-xs text-charcoal-light dark:text-gray-400'>
+                <span class='block text-xs text-muted'>
                   {describePluginCapabilities(plugin.capabilities)}
                 </span>
               )}
               {plugin.suspendedUntil !== null && (
                 <div class='flex items-center gap-2'>
-                  <span class='block text-xs text-terracotta dark:text-terracotta-light'>
+                  <span class='block text-xs text-danger'>
                     連続して失敗したため停止中です（{formatSuspendedUntil(plugin.suspendedUntil)} まで）
                   </span>
                   <button
                     type='button'
                     disabled={resumingIds.includes(plugin.id)}
                     onClick={() => onResume(plugin)}
-                    class='text-xs text-terracotta hover:text-terracotta-dark dark:text-terracotta-light underline'
+                    class={textButtonClass}
                   >
                     停止を解除
                   </button>
                 </div>
               )}
-              <span class='block text-xs text-charcoal-light dark:text-gray-400'>
+              <span class='block text-xs text-muted'>
                 {`${pluginEventOperationTexts.pluginConsecutiveFailures}: ${plugin.consecutiveFailures}`}
               </span>
               {plugin.hasInstanceSettings && !plugin.instanceSettingsValid && (
-                <span class='block text-xs text-terracotta dark:text-terracotta-light'>
+                <span class='block text-xs text-danger'>
                   設定が検証に通らないため、このプラグインは止まっています
                 </span>
               )}
@@ -115,7 +113,7 @@ export const PluginInstallationsSettingsView = (
                   type='button'
                   aria-expanded={openSettingsIds.includes(plugin.id)}
                   onClick={() => onToggleSettings(plugin)}
-                  class='text-xs text-terracotta hover:text-terracotta-dark dark:text-terracotta-light underline'
+                  class={textButtonClass}
                 >
                   設定
                 </button>
@@ -145,14 +143,12 @@ export const PluginInstallationsSettingsView = (
         </ul>
         {rejected.length > 0 && (
           <div class='space-y-2'>
-            <p class='text-sm text-charcoal dark:text-white'>除外されたプラグイン</p>
+            <p class='text-sm text-ink'>除外されたプラグイン</p>
             <ul class='space-y-2'>
               {rejected.map((plugin) => (
                 <li key={plugin.id} class='space-y-0.5'>
-                  <span class='block text-sm text-charcoal dark:text-white'>{plugin.id}</span>
-                  {plugin.reasons.map((reason) => (
-                    <span key={reason} class='block text-xs text-charcoal-light dark:text-gray-400'>{reason}</span>
-                  ))}
+                  <span class='block text-sm text-ink'>{plugin.id}</span>
+                  {plugin.reasons.map((reason) => <span key={reason} class='block text-xs text-muted'>{reason}</span>)}
                 </li>
               ))}
             </ul>
@@ -214,21 +210,28 @@ export const PluginInstallationsSettingsSection = () => {
 
   const handleToggle = async (plugin: InstancePluginBody) => {
     if (togglingIds.includes(plugin.id)) return;
+    const restoreFocus = rememberFocus();
+    const setEnabled = (enabled: boolean) =>
+      setPlugins((current) => current?.map((item) => item.id === plugin.id ? { ...item, enabled } : item));
     setTogglingIds((ids) => [...ids, plugin.id]);
     setErrorText(undefined);
+    // 先に画面へ反映して、失敗したら元の値に戻す
+    setEnabled(!plugin.enabled);
     try {
       const saved = await setInstancePluginEnabled(plugin.id, !plugin.enabled);
-      setPlugins((current) =>
-        current?.map((item) => item.id === saved.id ? { ...item, enabled: saved.enabled } : item)
-      );
+      setEnabled(saved.enabled);
+      showToast('保存しました');
+      notifySettingsChanged();
       if (plugin.hasEventHandlers) void loadEventHandlers(plugin.id);
     } catch (error) {
       if (isUnauthorizedError(error)) {
         window.location.href = '/sign-in';
         return;
       }
+      setEnabled(plugin.enabled);
       setErrorText(error instanceof Error ? error.message : String(error));
     } finally {
+      restoreFocus();
       setTogglingIds((ids) => ids.filter((id) => id !== plugin.id));
     }
   };

@@ -2,6 +2,7 @@ import type { Account } from '../../adaptor/mastodon/entities.ts';
 import { safeAbsoluteUrl } from '../../helper/safeUrl.ts';
 import { accountHandle, accountHref } from '../api/status.ts';
 import { CustomEmojiText } from './CustomEmojiText.tsx';
+import { listRowClass, listRowHoverClass, postAvatarClass } from './styles.ts';
 
 const NOTE_MAX_LENGTH = 120;
 
@@ -38,8 +39,7 @@ type Props = Readonly<{
   disabled?: boolean;
 }>;
 
-const ROW_CLASS =
-  'flex items-start gap-3 bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-4 hover:bg-sand-light dark:hover:bg-gray-700 transition-colors';
+const ROW_CLASS = `${listRowClass} ${listRowHoverClass}`;
 
 export const FediverseAccountRow = ({ account, onSelect, disabled }: Props) => {
   const avatar = safeAbsoluteUrl(account.avatar);
@@ -48,21 +48,19 @@ export const FediverseAccountRow = ({ account, onSelect, disabled }: Props) => {
   const excerpt = accountNoteExcerpt(account.note);
   const content = (
     <>
-      <span class='w-10 h-10 blob-avatar bg-terracotta dark:bg-gray-600 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0 shadow-clay-sm overflow-hidden'>
+      <span class={postAvatarClass}>
         {avatar === undefined
           ? handle.charAt(0).toUpperCase()
-          : <img src={avatar} alt='' class='w-10 h-10 blob-avatar object-cover' loading='lazy' />}
+          : <img src={avatar} alt='' class='h-11 w-11 rounded-full object-cover' loading='lazy' />}
       </span>
       <span class='min-w-0 flex-1'>
         <span class='flex flex-wrap items-baseline gap-x-2'>
-          <span class='font-semibold text-charcoal dark:text-white truncate'>
+          <span class='truncate font-bold text-ink'>
             <CustomEmojiText text={displayName} emojis={account.emojis} />
           </span>
-          <span class='text-sm text-charcoal-light dark:text-gray-400 truncate'>@{handle}</span>
+          <span class='text-sm text-muted truncate'>@{handle}</span>
         </span>
-        {excerpt !== '' && (
-          <span class='block mt-1 text-sm text-charcoal dark:text-gray-100 break-words'>{excerpt}</span>
-        )}
+        {excerpt !== '' && <span class='block mt-1 text-sm text-ink break-words'>{excerpt}</span>}
       </span>
     </>
   );

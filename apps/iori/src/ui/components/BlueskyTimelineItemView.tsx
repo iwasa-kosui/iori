@@ -8,11 +8,15 @@ import {
   ioriBlueskyPostPath,
 } from '../../helper/blueskyUrl.ts';
 import { safeAbsoluteUrl } from '../../helper/safeUrl.ts';
+import { HeartIcon, ReplyIcon, RepostIcon } from './ActionIcons.tsx';
 import { segmentBlueskyText } from './blueskyRichText.ts';
 import { BlueskyVideoPlayer } from './BlueskyVideoPlayer.tsx';
 import { BookmarkButton } from './BookmarkButton.tsx';
+import { PostImages } from './PostImages.tsx';
 import { PostMenu, type PostMenuItem } from './PostMenu.tsx';
+import { ActionButton, PostActions, PostAvatar, PostHeader } from './PostParts.tsx';
 import { QuoteIcon } from './QuoteIcon.tsx';
+import { postContextClass, quoteBoxClass, timelinePostClass } from './styles.ts';
 
 type Props = Readonly<{
   item: IoriBlueskyTimelineItemBody;
@@ -39,20 +43,19 @@ type MediaEmbed = Extract<BlueskyTimelineEmbed, { type: 'images' | 'external' | 
 type QuoteEmbed = Extract<BlueskyTimelineEmbed, { type: 'record' }>;
 type QuoteUnavailableEmbed = Extract<BlueskyTimelineEmbed, { type: 'recordUnavailable' }>;
 
-const quoteCardClass = 'block rounded-xl border border-warm-gray dark:border-gray-700';
 const quoteUnavailableMessages: Record<QuoteUnavailableEmbed['reason'], string> = {
   notFound: '引用された投稿は削除されています',
   blocked: 'ブロックにより引用された投稿を表示できません',
   detached: '引用元の投稿者が引用を外しました',
 };
 
-const linkClass = 'text-terracotta hover:underline dark:text-terracotta-light break-all';
-const mutedClass = 'text-charcoal-light dark:text-gray-400';
+const linkClass = 'text-accent hover:underline break-all';
+const mutedClass = 'text-muted';
 
 export const BlueskyText = (
   { text, facets }: Readonly<{ text: string; facets: IoriBlueskyTimelineItemBody['facets'] }>,
 ) => (
-  <p class='whitespace-pre-wrap break-words text-charcoal dark:text-gray-100'>
+  <p class='whitespace-pre-wrap break-words text-ink'>
     {segmentBlueskyText(text, facets).map((segment) =>
       segment.href === undefined
         ? <span>{segment.text}</span>
@@ -67,24 +70,13 @@ const BlueskyMedia = ({ media, bskyHref }: Readonly<{ media: MediaEmbed; bskyHre
   switch (media.type) {
     case 'images':
       return (
-        <div class={`grid gap-2 ${media.images.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
-          {media.images.map((image) => {
+        <PostImages
+          images={media.images.flatMap((image) => {
             const thumb = safeAbsoluteUrl(image.thumb);
             const fullsize = safeAbsoluteUrl(image.fullsize);
-            return thumb === undefined
-              ? null
-              : (
-                <a
-                  href={fullsize ?? thumb}
-                  target='_blank'
-                  rel='noopener noreferrer'
-                  class='block overflow-hidden rounded-xl'
-                >
-                  <img src={thumb} alt={image.alt} class='w-full max-h-96 object-cover' loading='lazy' />
-                </a>
-              );
+            return thumb === undefined ? [] : [{ src: thumb, href: fullsize ?? thumb, alt: image.alt }];
           })}
-        </div>
+        />
       );
     case 'external': {
       const uri = safeAbsoluteUrl(media.uri);
@@ -95,11 +87,11 @@ const BlueskyMedia = ({ media, bskyHref }: Readonly<{ media: MediaEmbed; bskyHre
           href={uri}
           target='_blank'
           rel='noopener noreferrer'
-          class='block rounded-xl border border-warm-gray dark:border-gray-700 overflow-hidden hover:bg-sand-light/50 dark:hover:bg-gray-700/50 transition-colors'
+          class={`mt-2.5 ${quoteBoxClass} hover:bg-field`}
         >
           {thumb !== undefined && <img src={thumb} alt='' class='w-full max-h-64 object-cover' loading='lazy' />}
           <div class='p-3'>
-            <h4 class='text-sm font-medium text-charcoal dark:text-white line-clamp-2'>{media.title || uri}</h4>
+            <h4 class='text-sm font-medium text-ink line-clamp-2'>{media.title || uri}</h4>
             {media.description && <p class={`text-xs ${mutedClass} line-clamp-2 mt-1`}>{media.description}</p>}
           </div>
         </a>
@@ -107,13 +99,15 @@ const BlueskyMedia = ({ media, bskyHref }: Readonly<{ media: MediaEmbed; bskyHre
     }
     case 'video':
       return (
-        <BlueskyVideoPlayer
-          thumbnail={media.thumbnail}
-          playlist={media.playlist}
-          aspectRatio={media.aspectRatio}
-          alt={media.alt}
-          bskyHref={bskyHref}
-        />
+        <div class='mt-2.5'>
+          <BlueskyVideoPlayer
+            thumbnail={media.thumbnail}
+            playlist={media.playlist}
+            aspectRatio={media.aspectRatio}
+            alt={media.alt}
+            bskyHref={bskyHref}
+          />
+        </div>
       );
   }
 };
@@ -125,16 +119,14 @@ const BlueskyQuote = ({ quote }: Readonly<{ quote: QuoteEmbed }>) => {
     <>
       <div class='flex items-center gap-2 mb-1 min-w-0'>
         {avatar !== undefined && (
-          <img src={avatar} alt='' class='w-5 h-5 blob-avatar object-cover flex-shrink-0' loading='lazy' />
+          <img src={avatar} alt='' class='w-5 h-5 rounded-full object-cover flex-shrink-0' loading='lazy' />
         )}
         {quote.authorDisplayName !== undefined && (
-          <span class='text-sm font-semibold text-charcoal dark:text-white truncate'>{quote.authorDisplayName}</span>
+          <span class='text-sm font-semibold text-ink truncate'>{quote.authorDisplayName}</span>
         )}
         <span class={`text-xs ${mutedClass} truncate`}>@{quote.authorHandle}</span>
       </div>
-      {quote.text !== '' && (
-        <p class='text-sm whitespace-pre-wrap break-words text-charcoal dark:text-gray-100'>{quote.text}</p>
-      )}
+      {quote.text !== '' && <p class='text-sm whitespace-pre-wrap break-words text-ink'>{quote.text}</p>}
     </>
   );
   const media = quote.media === undefined ? null : (
@@ -143,13 +135,13 @@ const BlueskyQuote = ({ quote }: Readonly<{ quote: QuoteEmbed }>) => {
     </div>
   );
   return (
-    <div class={quoteCardClass}>
+    <div class={`mt-2.5 ${quoteBoxClass}`}>
       {href === undefined
-        ? <div class='p-3'>{body}</div>
+        ? <div class='px-3 py-2.5'>{body}</div>
         : (
           <a
             href={href}
-            class='block rounded-xl p-3 hover:bg-sand-light/50 dark:hover:bg-gray-700/50 transition-colors'
+            class='block px-3 py-2.5 hover:bg-field'
           >
             {body}
           </a>
@@ -160,7 +152,9 @@ const BlueskyQuote = ({ quote }: Readonly<{ quote: QuoteEmbed }>) => {
 };
 
 const BlueskyQuoteUnavailable = ({ quote }: Readonly<{ quote: QuoteUnavailableEmbed }>) => (
-  <div class={`${quoteCardClass} p-3 text-sm ${mutedClass}`}>{quoteUnavailableMessages[quote.reason]}</div>
+  <div class={`mt-2.5 ${quoteBoxClass} px-3 py-2.5 text-sm ${mutedClass}`}>
+    {quoteUnavailableMessages[quote.reason]}
+  </div>
 );
 
 const BlueskyQuoteCard = ({ quote }: Readonly<{ quote: QuoteEmbed | QuoteUnavailableEmbed }>) =>
@@ -170,7 +164,7 @@ const BlueskyEmbed = ({ embed, bskyHref }: Readonly<{ embed: BlueskyTimelineEmbe
   if (embed.type === 'record' || embed.type === 'recordUnavailable') return <BlueskyQuoteCard quote={embed} />;
   if (embed.type === 'recordWithMedia') {
     return (
-      <div class='space-y-2'>
+      <div>
         <BlueskyMedia media={embed.media} bskyHref={bskyHref} />
         <BlueskyQuoteCard quote={embed.record} />
       </div>
@@ -181,61 +175,19 @@ const BlueskyEmbed = ({ embed, bskyHref }: Readonly<{ embed: BlueskyTimelineEmbe
 
 const ReplyParent = ({ uri, label }: Readonly<{ uri: string; label: string }>) => {
   const href = ioriBlueskyPostPath(uri);
+  const icon = <ReplyIcon class='h-[15px] w-[15px]' />;
   return href === undefined
-    ? <div class={`truncate text-xs ${mutedClass}`}>{label}</div>
+    ? <div class={postContextClass}>{icon}{label}</div>
     : (
       <a
         href={href}
-        class={`block truncate text-xs ${mutedClass} hover:text-terracotta dark:hover:text-terracotta-light`}
+        class={`${postContextClass} hover:underline`}
       >
+        {icon}
         {label}
       </a>
     );
 };
-
-const BlueskyReplyButton = ({ item, onReply }: Readonly<{
-  item: IoriBlueskyTimelineItemBody;
-  onReply: (item: IoriBlueskyTimelineItemBody) => void;
-}>) => (
-  <button
-    type='button'
-    onClick={(event: Event) => {
-      event.stopPropagation();
-      onReply(item);
-    }}
-    class='flex items-center gap-1 transition-colors text-charcoal-light hover:text-terracotta dark:text-gray-400 dark:hover:text-terracotta-light'
-    title='返信 (p)'
-  >
-    <svg
-      xmlns='http://www.w3.org/2000/svg'
-      class='h-5 w-5'
-      fill='none'
-      viewBox='0 0 24 24'
-      stroke='currentColor'
-      stroke-width='2'
-    >
-      <path stroke-linecap='round' stroke-linejoin='round' d='M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6' />
-    </svg>
-  </button>
-);
-
-const BlueskyQuoteButton = ({ item, onQuote }: Readonly<{
-  item: IoriBlueskyTimelineItemBody;
-  onQuote: (item: IoriBlueskyTimelineItemBody) => void;
-}>) => (
-  <button
-    type='button'
-    onClick={(event: Event) => {
-      event.stopPropagation();
-      onQuote(item);
-    }}
-    class='flex items-center gap-1 transition-colors text-charcoal-light hover:text-terracotta dark:text-gray-400 dark:hover:text-terracotta-light'
-    title='引用'
-    aria-label='引用'
-  >
-    <QuoteIcon />
-  </button>
-);
 
 const likeTitle = (liked: boolean, isPending: boolean): string => {
   if (isPending) return liked ? 'いいね中...' : 'いいね取り消し中...';
@@ -258,34 +210,15 @@ const BlueskyLikeButton = ({ item, onLike, onUndoLike, isPending }: Readonly<{
     }
   };
   return (
-    <button
-      type='button'
-      onClick={handleClick}
-      class={`flex items-center gap-1 transition-colors ${
-        item.liked
-          ? 'text-terracotta dark:text-terracotta-light'
-          : isPending
-          ? 'text-terracotta-light/50 dark:text-terracotta-dark cursor-wait'
-          : 'text-charcoal-light hover:text-terracotta dark:text-gray-400 dark:hover:text-terracotta-light'
-      }`}
+    <ActionButton
+      label={item.liked ? 'いいねを取り消す' : 'いいね'}
       title={likeTitle(item.liked, isPending)}
+      tone={item.liked ? 'active' : isPending ? 'pending' : 'idle'}
       disabled={isPending}
+      onClick={handleClick}
     >
-      <svg
-        xmlns='http://www.w3.org/2000/svg'
-        class='h-5 w-5'
-        fill={item.liked ? 'currentColor' : 'none'}
-        viewBox='0 0 24 24'
-        stroke='currentColor'
-        stroke-width='2'
-      >
-        <path
-          stroke-linecap='round'
-          stroke-linejoin='round'
-          d='M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z'
-        />
-      </svg>
-    </button>
+      <HeartIcon filled={item.liked} />
+    </ActionButton>
   );
 };
 
@@ -310,34 +243,15 @@ const BlueskyRepostButton = ({ item, onRepost, onUndoRepost, isPending }: Readon
     }
   };
   return (
-    <button
-      type='button'
-      onClick={handleClick}
-      class={`flex items-center gap-1 transition-colors ${
-        item.reposted
-          ? 'text-sage dark:text-sage'
-          : isPending
-          ? 'text-sage/50 dark:text-sage-dark cursor-wait'
-          : 'text-charcoal-light hover:text-sage dark:text-gray-400 dark:hover:text-sage'
-      }`}
+    <ActionButton
+      label={item.reposted ? 'リポストを取り消す' : 'リポスト'}
       title={repostTitle(item.reposted, isPending)}
+      tone={item.reposted ? 'active' : isPending ? 'pending' : 'idle'}
       disabled={isPending}
+      onClick={handleClick}
     >
-      <svg
-        xmlns='http://www.w3.org/2000/svg'
-        class='h-5 w-5'
-        fill={item.reposted ? 'currentColor' : 'none'}
-        viewBox='0 0 24 24'
-        stroke='currentColor'
-        stroke-width='2'
-      >
-        <path
-          stroke-linecap='round'
-          stroke-linejoin='round'
-          d='M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15'
-        />
-      </svg>
-    </button>
+      <RepostIcon filled={item.reposted} />
+    </ActionButton>
   );
 };
 
@@ -456,19 +370,17 @@ export const BlueskyTimelineItemView = ({
       : []),
   ];
   return (
-    <article
-      data-post-index={dataIndex}
-      class={`bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-5 space-y-2 ${
-        isSelected === true ? 'ring-2 ring-terracotta/30 dark:ring-terracotta-light/30' : ''
-      }`}
-    >
+    <article data-post-index={dataIndex} class={timelinePostClass(isSelected === true)}>
       {item.repostedByHandle !== null && (
-        <div class={`truncate text-xs ${mutedClass}`}>
-          {item.repostedByDid === null
-            ? `@${item.repostedByHandle}`
-            : <a href={blueskyProfilePathOf(item.repostedByDid)} class='hover:underline'>@{item.repostedByHandle}</a>}
-          {' '}
-          がリポスト
+        <div class={postContextClass}>
+          <RepostIcon filled={false} class='h-[15px] w-[15px]' />
+          <span class='truncate'>
+            {item.repostedByDid === null
+              ? `@${item.repostedByHandle}`
+              : <a href={blueskyProfilePathOf(item.repostedByDid)} class='hover:underline'>@{item.repostedByHandle}</a>}
+            {' '}
+            がリポスト
+          </span>
         </div>
       )}
       {item.replyParentUri !== null && (
@@ -477,61 +389,78 @@ export const BlueskyTimelineItemView = ({
           label={item.replyParentAuthorHandle === null ? '返信' : `@${item.replyParentAuthorHandle} への返信`}
         />
       )}
-      <div class='flex items-center gap-2'>
-        <a
-          href={profileHref}
-          class='w-8 h-8 blob-avatar bg-terracotta dark:bg-gray-600 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0 shadow-clay-sm overflow-hidden'
-        >
-          {avatar === undefined
-            ? item.authorHandle.charAt(0).toUpperCase()
-            : <img src={avatar} alt='' class='w-8 h-8 blob-avatar object-cover' loading='lazy' />}
-        </a>
-        <div class='min-w-0 flex-1'>
-          <a href={profileHref} class='inline-flex max-w-full flex-wrap items-baseline gap-x-2 group'>
-            <span class='font-semibold text-charcoal dark:text-white group-hover:text-terracotta dark:group-hover:text-terracotta-light transition-colors truncate'>
-              {displayName}
-            </span>
-            <span class={`text-sm ${mutedClass} truncate`}>@{item.authorHandle}</span>
-          </a>
-        </div>
-        {postHref === undefined
-          ? <span class={`text-sm ${mutedClass}`} title={new Date(item.postedAt).toLocaleString()}>{posted}</span>
-          : (
-            <a
-              href={postHref}
-              class={`text-sm ${mutedClass} hover:text-terracotta dark:hover:text-terracotta-light transition-colors flex-shrink-0`}
-              title={new Date(item.postedAt).toLocaleString()}
-            >
-              {posted}
-            </a>
-          )}
+      <PostAvatar href={profileHref} src={avatar} initial={item.authorHandle.charAt(0)} />
+      <div class='min-w-0'>
+        <PostHeader
+          name={displayName}
+          handle={item.authorHandle}
+          profileHref={profileHref}
+          time={posted}
+          timeHref={postHref}
+          timeTitle={new Date(item.postedAt).toLocaleString()}
+        />
+        {item.text !== '' && (
+          <div class='mt-0.5'>
+            <BlueskyText text={item.text} facets={item.facets} />
+          </div>
+        )}
+        {item.embed !== null && <BlueskyEmbed embed={item.embed} bskyHref={bskyHref} />}
+        {(onReply !== undefined || onQuote !== undefined || onLike !== undefined || onRepost !== undefined
+          || menuItems.length > 0) && (
+          <PostActions
+            aside={
+              <>
+                <BookmarkButton
+                  bookmarked={item.bookmarked}
+                  onBookmark={onBookmark === undefined ? undefined : () => onBookmark(item)}
+                  onUndoBookmark={onUndoBookmark === undefined ? undefined : () => onUndoBookmark(item)}
+                />
+                <PostMenu items={menuItems} />
+              </>
+            }
+          >
+            {onReply !== undefined && (
+              <ActionButton
+                label='返信'
+                title='返信 (p)'
+                onClick={(event: Event) => {
+                  event.stopPropagation();
+                  onReply(item);
+                }}
+              >
+                <ReplyIcon />
+              </ActionButton>
+            )}
+            {onRepost !== undefined && (
+              <BlueskyRepostButton
+                item={item}
+                onRepost={onRepost}
+                onUndoRepost={onUndoRepost}
+                isPending={isRepostPending === true}
+              />
+            )}
+            {onQuote !== undefined && (
+              <ActionButton
+                label='引用'
+                onClick={(event: Event) => {
+                  event.stopPropagation();
+                  onQuote(item);
+                }}
+              >
+                <QuoteIcon />
+              </ActionButton>
+            )}
+            {onLike !== undefined && (
+              <BlueskyLikeButton
+                item={item}
+                onLike={onLike}
+                onUndoLike={onUndoLike}
+                isPending={isLikePending === true}
+              />
+            )}
+          </PostActions>
+        )}
       </div>
-      {item.text !== '' && <BlueskyText text={item.text} facets={item.facets} />}
-      {item.embed !== null && <BlueskyEmbed embed={item.embed} bskyHref={bskyHref} />}
-      {(onReply !== undefined || onQuote !== undefined || onLike !== undefined || onRepost !== undefined
-        || menuItems.length > 0) && (
-        <div class='flex items-center justify-end gap-4 pt-1'>
-          {onReply !== undefined && <BlueskyReplyButton item={item} onReply={onReply} />}
-          {onRepost !== undefined && (
-            <BlueskyRepostButton
-              item={item}
-              onRepost={onRepost}
-              onUndoRepost={onUndoRepost}
-              isPending={isRepostPending === true}
-            />
-          )}
-          {onQuote !== undefined && <BlueskyQuoteButton item={item} onQuote={onQuote} />}
-          {onLike !== undefined && (
-            <BlueskyLikeButton item={item} onLike={onLike} onUndoLike={onUndoLike} isPending={isLikePending === true} />
-          )}
-          <BookmarkButton
-            bookmarked={item.bookmarked}
-            onBookmark={onBookmark === undefined ? undefined : () => onBookmark(item)}
-            onUndoBookmark={onUndoBookmark === undefined ? undefined : () => onUndoBookmark(item)}
-          />
-          <PostMenu items={menuItems} />
-        </div>
-      )}
     </article>
   );
 };

@@ -57,8 +57,8 @@ export const useBlueskyLike = (
             updateItems,
           });
         } catch (error) {
-          const action = liked ? 'like' : 'undo like';
-          console.error(`Failed to ${action}:`, error);
+          const action = liked ? 'いいね' : 'いいねの取り消し';
+          console.error(`Failed: ${action}`, error);
           alert(blueskyFailureMessage(action, error));
         } finally {
           setPendingUris((prev) => {

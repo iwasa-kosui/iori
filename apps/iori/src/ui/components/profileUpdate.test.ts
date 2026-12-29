@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { isEmptyProfileUpdate, toProfileUpdate } from './profileUpdate.ts';
+import { UPLOAD_IMAGE_MAX_BYTES } from '../../domain/image/uploadImage.ts';
+import { isEmptyProfileUpdate, profileImageProblem, toProfileUpdate } from './profileUpdate.ts';
 
 describe('toProfileUpdate', () => {
   const initial = { displayName: '岩佐', note: '自己紹介' };
@@ -91,5 +92,26 @@ describe('toProfileUpdate のバナー', () => {
     form.set('remove_header', 'on');
 
     expect(toProfileUpdate(form, initial)).toEqual({ header });
+  });
+});
+
+describe('profileImageProblem', () => {
+  const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  const png = (size: number) => {
+    const bytes = new Uint8Array(size);
+    bytes.set(PNG_SIGNATURE);
+    return new File([bytes], 'image.png');
+  };
+
+  it('対応する形式で上限以下なら問題にしない', async () => {
+    await expect(profileImageProblem({ avatar: png(16) })).resolves.toBeUndefined();
+  });
+
+  it('対応しない形式は、どの画像かを示して拒む', async () => {
+    await expect(profileImageProblem({ header: new File(['<svg />'], 'image.svg') })).resolves.toContain('バナー');
+  });
+
+  it('上限を超える画像は拒む', async () => {
+    await expect(profileImageProblem({ avatar: png(UPLOAD_IMAGE_MAX_BYTES + 1) })).resolves.toContain('5MB');
   });
 });

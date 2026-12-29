@@ -12,12 +12,10 @@ import { blueskyItemActionProps, type BlueskyPostActions } from './blueskyPostAc
 import { BlueskyQuoteModal, BlueskyReplyModal } from './BlueskyReplyModal.tsx';
 import { BlueskyReportPostModal } from './BlueskyReportPostModal.tsx';
 import { BlueskyTimelineItemView } from './BlueskyTimelineItemView.tsx';
+import { EmptyText, Loading } from './Notice.tsx';
+import { listCardClass, secondaryButtonClass } from './styles.ts';
 
 type Submitted = Readonly<{ q: string; seq: number }>;
-
-const mutedTextClass = 'text-charcoal-light dark:text-gray-400 mb-4';
-const retryButtonClass =
-  'rounded-clay bg-terracotta text-white px-4 py-2 shadow-clay-sm disabled:opacity-50 disabled:cursor-not-allowed';
 
 const fetchPostsPage = async (
   q: string,
@@ -35,34 +33,31 @@ const fetchActorsPage = async (
 const postKey = (item: IoriBlueskyTimelineItemBody): string => item.feedItemId;
 const actorKey = (actor: IoriBlueskyActorBody): string => actor.did;
 
-const BlueskySearchList = <T,>({ view: { state, retryLoadMore }, submitted, renderItem }: Readonly<{
+const BlueskySearchList = <T,>({ view: { state, retryLoadMore }, submitted, renderItem, listClass }: Readonly<{
   view: BlueskySearchView<T>;
   submitted: Submitted;
   renderItem: (item: T) => unknown;
+  listClass?: string;
 }>) => {
   if (submitted.q === '') {
-    return submitted.seq === 0 ? null : <p class={mutedTextClass}>検索語を入力してください。</p>;
+    return submitted.seq === 0 ? null : <EmptyText>検索語を入力してください。</EmptyText>;
   }
   if (state.kind === 'error') {
-    return <p class={mutedTextClass}>{blueskySearchErrorMessage(state.status, state.code)}</p>;
+    return <EmptyText>{blueskySearchErrorMessage(state.status, state.code)}</EmptyText>;
   }
-  if (state.kind !== 'ready') return <p class={mutedTextClass}>検索しています</p>;
+  if (state.kind !== 'ready') return <Loading />;
   if (state.items.length === 0) {
-    return (
-      <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-8 text-center'>
-        <p class='text-charcoal-light dark:text-gray-400'>該当する結果はありません</p>
-      </div>
-    );
+    return <EmptyText>該当する結果はありません</EmptyText>;
   }
   return (
     <>
-      <div class='space-y-6 py-2'>{state.items.map(renderItem)}</div>
+      <div class={listClass}>{state.items.map(renderItem)}</div>
       {state.loadMoreFailure !== undefined && (
-        <div class='py-4 space-y-3'>
-          <p class='text-charcoal-light dark:text-gray-400'>
+        <div class='space-y-3 py-4 text-center'>
+          <p class='text-muted'>
             {blueskySearchErrorMessage(state.loadMoreFailure.status, state.loadMoreFailure.code)}
           </p>
-          <button type='button' class={retryButtonClass} disabled={state.isLoadingMore} onClick={retryLoadMore}>
+          <button type='button' class={secondaryButtonClass} disabled={state.isLoadingMore} onClick={retryLoadMore}>
             もう一度読み込む
           </button>
         </div>
@@ -105,6 +100,7 @@ export const BlueskyActorSearchResults = ({ submitted }: Readonly<{ submitted: S
     <BlueskySearchList
       view={view}
       submitted={submitted}
+      listClass={listCardClass}
       renderItem={(actor) => <BlueskyActorRow key={actor.did} actor={actor} />}
     />
   );

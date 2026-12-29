@@ -1,4 +1,10 @@
-import { useEffect, useId, useRef, useState } from 'hono/jsx';
+import { useId, useRef, useState } from 'hono/jsx';
+
+import { MoreIcon } from './ActionIcons.tsx';
+import { Menu, menuItemClass } from './Menu.tsx';
+import { NavIcon } from './NavIcon.tsx';
+import { actionButtonClass } from './styles.ts';
+import { showToast } from './toast.ts';
 
 export type PostMenuItem =
   | Readonly<{ key: string; label: string; kind: 'link'; href: string }>
@@ -17,68 +23,59 @@ type Props = Readonly<{
   defaultOpen?: boolean;
 }>;
 
-const NOTICE_DURATION_MS = 2000;
+const itemClass = (danger: boolean): string => `${menuItemClass} ${danger ? '!text-danger' : ''}`;
 
-const itemClass = (danger: boolean): string =>
-  `flex w-full items-center whitespace-nowrap rounded-xl px-3 py-2 text-left text-sm transition-colors hover:bg-sand-light dark:hover:bg-gray-700 ${
-    danger ? 'text-terracotta-dark dark:text-terracotta' : 'text-charcoal dark:text-gray-200'
-  }`;
+const EXTERNAL = 'M14 5h5v5M19 5l-8 8M11 6H5v13h13v-6';
+const BOOKMARK = 'M6 4h12v17l-6-5-6 5z';
+const SPEAKER = 'M5 9h4l5-4v14l-5-4H5z';
+const MUTE = `${SPEAKER}M18 9l4 6M22 9l-4 6`;
+
+const iconPaths: Readonly<Record<string, string>> = {
+  edit: 'M4 20l1-5L16 4l4 4L9 19z',
+  'open-original': EXTERNAL,
+  'open-bluesky': EXTERNAL,
+  bookmark: BOOKMARK,
+  unbookmark: BOOKMARK,
+  'copy-link': 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
+  mute: MUTE,
+  'mute-thread': MUTE,
+  'unmute-thread': `${SPEAKER}M18 9c1.5 2 1.5 4 0 6`,
+  block: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM6 6l12 12',
+  report: 'M6 21V4h12l-2 4 2 4H6',
+  delete: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+  publish: 'M12 16V4M7 9l5-5 5 5M5 20h14',
+  unpublish: 'M12 4v12M7 11l5 5 5-5M5 20h14',
+};
+
+const ItemContent = ({ item }: Readonly<{ item: PostMenuItem }>) => {
+  const path = iconPaths[item.key];
+  return (
+    <>
+      {path !== undefined && <NavIcon paths={[path]} class='h-5 w-5' />}
+      <span class='truncate'>{item.label}</span>
+    </>
+  );
+};
 
 export const PostMenu = ({ items, label = 'その他の操作', defaultOpen = false }: Props) => {
   const [isOpen, setIsOpen] = useState(defaultOpen);
-  const [notice, setNotice] = useState<string | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
-  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const closeAndFocusTrigger = () => {
     setIsOpen(false);
     triggerRef.current?.focus();
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-
-    const handleDocumentKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        closeAndFocusTrigger();
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleDocumentKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleDocumentKeyDown);
-    };
-  }, [isOpen]);
-
-  useEffect(() => () => clearTimeout(noticeTimer.current ?? undefined), []);
-
   if (items.length === 0) return null;
-
-  const showNotice = (message: string) => {
-    clearTimeout(noticeTimer.current ?? undefined);
-    setNotice(message);
-    noticeTimer.current = setTimeout(() => setNotice(null), NOTICE_DURATION_MS);
-  };
 
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
       closeAndFocusTrigger();
-      showNotice('コピーしました');
+      showToast('コピーしました');
     } catch {
-      showNotice('コピーできませんでした');
+      showToast('コピーできませんでした', 'error');
     }
   };
 
@@ -93,64 +90,44 @@ export const PostMenu = ({ items, label = 'その他の操作', defaultOpen = fa
 
   return (
     <div
-      ref={containerRef}
-      class='relative flex items-center'
+      class='relative flex flex-shrink-0 items-center'
       onClick={(e: Event) => e.stopPropagation()}
       onKeyDown={handleKeyDown}
     >
-      <p
-        role='status'
-        class={`text-xs text-charcoal-light dark:text-gray-400${notice === null ? '' : ' mr-2'}`}
-      >
-        {notice ?? ''}
-      </p>
       <button
         ref={triggerRef}
         type='button'
         aria-label={label}
+        aria-haspopup='menu'
         aria-expanded={isOpen ? 'true' : 'false'}
         aria-controls={menuId}
         onClick={() => setIsOpen(!isOpen)}
-        class='flex items-center gap-1 transition-colors text-charcoal-light hover:text-terracotta dark:text-gray-400 dark:hover:text-terracotta-light'
+        class={actionButtonClass('idle')}
       >
-        <svg
-          xmlns='http://www.w3.org/2000/svg'
-          class='h-5 w-5'
-          fill='none'
-          viewBox='0 0 24 24'
-          stroke='currentColor'
-          stroke-width='2'
-        >
-          <path
-            stroke-linecap='round'
-            stroke-linejoin='round'
-            d='M6.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM12.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0zM18.75 12a.75.75 0 11-1.5 0 .75.75 0 011.5 0z'
-          />
-        </svg>
+        <MoreIcon />
       </button>
       {isOpen && (
-        <div
-          id={menuId}
-          class='absolute right-0 bottom-full mb-2 w-max max-w-[calc(100vw-2rem)] bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark border border-warm-gray-dark dark:border-gray-700 p-2 z-50'
-        >
+        <Menu id={menuId} label={label} anchor={triggerRef} onClose={() => setIsOpen(false)}>
           {items.map((item) =>
             item.kind === 'link'
               ? (
                 <a
                   key={item.key}
+                  role='menuitem'
                   href={item.href}
                   target='_blank'
                   rel='noopener noreferrer'
                   onClick={closeAndFocusTrigger}
                   class={itemClass(false)}
                 >
-                  <span class='truncate'>{item.label}</span>
+                  <ItemContent item={item} />
                 </a>
               )
               : (
                 <button
                   key={item.key}
                   type='button'
+                  role='menuitem'
                   onClick={() => {
                     if (item.kind === 'copy') {
                       void copy(item.text);
@@ -161,11 +138,11 @@ export const PostMenu = ({ items, label = 'その他の操作', defaultOpen = fa
                   }}
                   class={itemClass(item.kind === 'action' && item.danger === true)}
                 >
-                  <span class='truncate'>{item.label}</span>
+                  <ItemContent item={item} />
                 </button>
               )
           )}
-        </div>
+        </Menu>
       )}
     </div>
   );

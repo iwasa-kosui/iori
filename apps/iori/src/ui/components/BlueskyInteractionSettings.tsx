@@ -37,13 +37,15 @@ export const BlueskyInteractionSettings = ({ value, onChange, name, disabled = f
         : value.audiences.filter((current) => current !== audience),
     });
   return (
-    <div class='flex flex-col gap-1 text-xs text-charcoal-light dark:text-gray-400'>
-      <div role='radiogroup' aria-label='返信できる人' class='flex flex-wrap items-center gap-3'>
+    <div class='flex flex-col text-sm text-muted'>
+      <div role='radiogroup' aria-label='返信できる人' class='flex flex-wrap items-center gap-x-3'>
         <span>返信できる人</span>
         {replyModes.map((mode) => (
           <label
             key={mode.value}
-            class={`flex items-center gap-1 ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+            class={`flex min-h-10 items-center gap-1.5 touch:min-h-11 ${
+              disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+            }`}
           >
             <input
               type='radio'
@@ -62,12 +64,14 @@ export const BlueskyInteractionSettings = ({ value, onChange, name, disabled = f
           role='group'
           aria-label='返信できる人の指定'
           aria-describedby={noAudience ? descriptionId : undefined}
-          class='ml-4 flex flex-wrap gap-3'
+          class='ml-4 flex flex-wrap gap-x-3'
         >
           {audiences.map((audience) => (
             <label
               key={audience.value}
-              class={`flex items-center gap-1 ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+              class={`flex min-h-10 items-center gap-1.5 touch:min-h-11 ${
+                disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+              }`}
             >
               <input
                 type='checkbox'
@@ -83,9 +87,14 @@ export const BlueskyInteractionSettings = ({ value, onChange, name, disabled = f
         </div>
       )}
       {noAudience && <p id={descriptionId}>{NO_AUDIENCE_NOTICE}</p>}
-      <label class={`flex items-center gap-1 ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
+      <label
+        class={`flex min-h-10 items-center gap-1.5 touch:min-h-11 ${
+          disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+        }`}
+      >
         <input
           type='checkbox'
+          role='switch'
           name={`${name}-quote-disabled`}
           checked={value.quoteDisabled}
           disabled={disabled}

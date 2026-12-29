@@ -1,58 +1,55 @@
-import type { Child, PropsWithChildren } from 'hono/jsx';
+import { type Child, type PropsWithChildren, useEffect, useState } from 'hono/jsx';
+
+import { CloseButton } from './CloseButton.tsx';
+import { Dialog } from './Dialog.tsx';
 
 type Props = PropsWithChildren<{
   id: string;
   actions?: Child;
-  showCloseButton?: boolean;
   contentClass?: string;
   /** モバイルで全画面表示にする（PCではmax-width適用） */
   fullScreen?: boolean;
 }>;
 
+const isOpenHash = (id: string): boolean => globalThis.window?.location.hash === `#${id}`;
+
+/** URL の #id で開くダイアログ。閉じている間も中身は残す */
 export const Modal = ({
   id,
   children,
   actions,
-  showCloseButton = true,
   contentClass,
   fullScreen = false,
-}: PropsWithChildren<Props>) => (
-  <div class='hidden target:block' id={id}>
-    {/* Backdrop - clicking closes the modal */}
-    <a
-      href='#'
-      class='w-full h-full bg-charcoal/50 backdrop-blur-sm fixed inset-0 z-50 cursor-default'
-      aria-label='Close modal'
-    />
-    {/* Modal content - positioned on top of backdrop */}
-    <div
+}: PropsWithChildren<Props>) => {
+  const [isOpen, setIsOpen] = useState(() => isOpenHash(id));
+
+  useEffect(() => {
+    const onHashChange = () => setIsOpen(isOpenHash(id));
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [id]);
+
+  const close = () => {
+    // '#' への移動はページの先頭までスクロールするので、履歴だけを書き換える
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    setIsOpen(false);
+  };
+
+  return (
+    <Dialog
+      id={id}
+      open={isOpen}
+      onClose={close}
+      returnFocusSelector={`a[href$="#${id}"]`}
       class={fullScreen
-        ? 'fixed inset-0 z-50 flex items-center justify-center pointer-events-none md:p-4'
-        : 'fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none'}
+        ? `h-full w-full overflow-y-auto p-3 md:h-auto md:max-w-2xl md:rounded-dialog md:p-5 ${contentClass ?? ''}`
+        : `overflow-y-auto rounded-dialog p-5 ${contentClass ?? 'w-[calc(100%-32px)] max-w-md'}`}
     >
-      <div
-        class={fullScreen
-          ? `bg-cream dark:bg-gray-800 md:rounded-clay shadow-clay dark:shadow-clay-dark p-4 md:p-6 relative pointer-events-auto w-full h-full md:h-auto md:max-h-[90vh] md:max-w-2xl flex flex-col ${
-            contentClass ?? ''
-          }`
-          : contentClass
-          ? `bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-6 relative pointer-events-auto ${contentClass}`
-          : 'bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-6 w-full max-w-md relative pointer-events-auto'}
-      >
-        {children}
-        {(showCloseButton || actions) && (
-          <div class='flex mt-3 gap-2 justify-end'>
-            {showCloseButton && (
-              <a href='#'>
-                <button class='px-4 py-1.5 text-charcoal-light dark:text-gray-400 hover:text-charcoal dark:hover:text-gray-200 text-sm transition-colors'>
-                  Close
-                </button>
-              </a>
-            )}
-            {actions}
-          </div>
-        )}
+      <div class='flex flex-shrink-0 justify-end'>
+        <CloseButton onClick={close} />
       </div>
-    </div>
-  </div>
-);
+      {children}
+      {actions !== undefined && <div class='mt-3 flex justify-end gap-2'>{actions}</div>}
+    </Dialog>
+  );
+};

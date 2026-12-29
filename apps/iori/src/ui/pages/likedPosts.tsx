@@ -8,8 +8,12 @@ import { clearAllCache } from '../api/responseCache.ts';
 import { updateStatusesByPostId } from '../api/status.ts';
 import { BlueskyLikedPosts } from '../components/BlueskyLikedPosts.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
+import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import { PageHeader } from '../components/PageHeader.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { statusActionProps } from '../components/statusActionProps.ts';
+import { textButtonClass } from '../components/styles.ts';
+import { TabList } from '../components/Tabs.tsx';
 import { appendUniqueById } from '../hooks/appendUnique.ts';
 import { canStartPageLoadMore } from '../hooks/loadMoreGuard.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
@@ -54,7 +58,11 @@ const FediverseLikedPosts = () => {
           return;
         }
         if (cached !== null) return;
-        setError(fetchError instanceof TypeError ? 'Network error. Please try again.' : 'Failed to load liked posts');
+        setError(
+          fetchError instanceof TypeError
+            ? '通信に失敗しました。もう一度お試しください'
+            : 'いいねした投稿を読み込めませんでした',
+        );
       } finally {
         setIsLoading(false);
         setIsFirstPageSettled(true);
@@ -89,24 +97,11 @@ const FediverseLikedPosts = () => {
   const reply = useReplyDialog();
 
   if (isLoading) {
-    return (
-      <>
-        <div class='flex items-center justify-center py-8'>
-          <svg class='animate-spin h-8 w-8 text-terracotta' viewBox='0 0 24 24'>
-            <circle class='opacity-25' cx='12' cy='12' r='10' stroke='currentColor' stroke-width='4' fill='none' />
-            <path
-              class='opacity-75'
-              fill='currentColor'
-              d='M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z'
-            />
-          </svg>
-        </div>
-      </>
-    );
+    return <Loading />;
   }
 
   if (error) {
-    return <p class='text-charcoal-light dark:text-gray-400'>{error}</p>;
+    return <Notice tone='error' class='py-4'>{error}</Notice>;
   }
 
   if (!data) return null;
@@ -114,7 +109,7 @@ const FediverseLikedPosts = () => {
   return (
     <>
       <FediverseReplyModal dialog={reply} />
-      <div class='space-y-6 py-2'>
+      <div>
         {data.statuses.length > 0
           ? (
             data.statuses.map((status) => (
@@ -127,31 +122,7 @@ const FediverseLikedPosts = () => {
               />
             ))
           )
-          : (
-            <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-8 text-center'>
-              <div class='w-16 h-16 mx-auto mb-4 rounded-clay bg-sand-light dark:bg-gray-700 flex items-center justify-center shadow-clay-sm'>
-                <svg
-                  class='w-8 h-8 text-charcoal-light dark:text-gray-500'
-                  fill='none'
-                  stroke='currentColor'
-                  viewBox='0 0 24 24'
-                >
-                  <path
-                    stroke-linecap='round'
-                    stroke-linejoin='round'
-                    stroke-width='2'
-                    d='M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z'
-                  />
-                </svg>
-              </div>
-              <p class='text-charcoal-light dark:text-gray-400'>
-                No liked posts yet
-              </p>
-              <p class='text-sm text-warm-gray-dark dark:text-gray-500 mt-1'>
-                Posts you like will appear here.
-              </p>
-            </div>
-          )}
+          : <EmptyText>いいねした投稿はまだありません</EmptyText>}
       </div>
     </>
   );
@@ -182,37 +153,21 @@ const LikedPostsPage = () => {
 
   return (
     <section class='mb-8'>
-      <div class='flex items-baseline justify-between mb-6'>
-        <h1 class='text-2xl font-bold text-charcoal dark:text-white'>Liked Posts</h1>
-        <div class='flex gap-4'>
-          <a href='/bookmarks' class='md:hidden text-sm text-terracotta hover:underline dark:text-terracotta-light'>
-            ブックマーク
-          </a>
-          <a href='/feeds' class='md:hidden text-sm text-terracotta hover:underline dark:text-terracotta-light'>
-            フィード
-          </a>
+      <PageHeader title='いいねした投稿'>
+        <div class='flex flex-shrink-0 gap-4 md:hidden'>
+          <a href='/bookmarks' class={textButtonClass}>ブックマーク</a>
+          <a href='/feeds' class={textButtonClass}>フィード</a>
         </div>
-      </div>
+      </PageHeader>
 
       {blueskyEnabled && (
-        <div role='tablist' class='flex flex-wrap gap-2 mb-6'>
-          {LIKED_POSTS_SOURCE_TABS.map((tab) => (
-            <button
-              key={tab.source}
-              type='button'
-              role='tab'
-              aria-selected={tab.source === shown}
-              class={`rounded-clay px-4 py-2 shadow-clay-sm ${
-                tab.source === shown
-                  ? 'bg-terracotta text-white'
-                  : 'bg-cream dark:bg-gray-800 text-charcoal dark:text-gray-100'
-              }`}
-              onClick={() => handleSelectSource(tab.source)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <TabList
+          idPrefix='likes'
+          label='いいねした投稿の取得元'
+          tabs={LIKED_POSTS_SOURCE_TABS.map((tab) => ({ id: tab.source, label: tab.label }))}
+          selected={shown}
+          onSelect={handleSelectSource}
+        />
       )}
 
       {isBlueskyPending ? null : shown === 'bluesky' ? <BlueskyLikedPosts /> : <FediverseLikedPosts />}

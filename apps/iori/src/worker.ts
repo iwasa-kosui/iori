@@ -232,7 +232,13 @@ export default {
           sessionResolver: runtime.oauth.sessionResolver,
         });
         app.route('/auth/passkey', createWorkerPasskeyRouter({ ...runtime.passkey, authn }));
-        app.route('/', createWorkerOAuthRouter(runtime.oauth));
+        app.route(
+          '/',
+          createWorkerOAuthRouter({
+            ...runtime.oauth,
+            loadLocale: async () => (await runtime.instanceSettings.getInstanceSettingsUseCase.run()).val.locale,
+          }),
+        );
         app.route('/api', createWorkerMastodonAppsRouter({ ...runtime.oauth, authn }));
         const createContext = (mastodonRequest: Request) =>
           runtime.federation.createContext(mastodonRequest, undefined);
@@ -416,7 +422,8 @@ export default {
               : { status: 'notFound' };
           },
           loadSiteName: async () => (await runtime.instanceSettings.getInstanceSettingsUseCase.run()).val.siteName,
-          loadFont: (text) => fetchOgFont({ text }),
+          // 省略の記号も、取得するフォントに含める
+          loadFont: (text) => fetchOgFont({ text: `${text}…` }),
           render: renderWorkerOgImage,
           now: Date.now,
           failures: ogImageFailures,

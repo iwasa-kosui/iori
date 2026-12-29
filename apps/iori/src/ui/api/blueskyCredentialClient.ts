@@ -71,14 +71,14 @@ export type BlueskyCredentialInput = Readonly<{
 
 const SAVE_FAILED_MESSAGE = '保存できませんでした。';
 const KEY_MISSING_MESSAGE = '登録するにはサーバーの設定が必要です。';
-const SWITCH_IN_PROGRESS_MESSAGE = 'アカウントの切り替え中です。終わるまでお待ちください。';
+const SWITCH_IN_PROGRESS_MESSAGE = 'アカウントの切り替え中です。完了するまでお待ちください。';
 const SWITCH_FAILED_MESSAGE = '切り替えられませんでした。';
-const DELETE_FAILED_MESSAGE = '登録を消せませんでした。';
-const LINKED_ELSEWHERE_MESSAGE = 'この Bluesky アカウントは、ほかのユーザーがつないでいます。';
+const DELETE_FAILED_MESSAGE = '連携を解除できませんでした。';
+const LINKED_ELSEWHERE_MESSAGE = 'この Bluesky アカウントは、ほかのユーザーが連携しています。';
 
 const SAVE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   invalid_password: 'iori のパスワードが違います。',
-  bluesky_login_failed: 'Bluesky にログインできませんでした。ハンドルとアプリパスワードを確かめてください。',
+  bluesky_login_failed: 'Bluesky にログインできませんでした。ハンドルとアプリパスワードを確認してください。',
   switch_in_progress: SWITCH_IN_PROGRESS_MESSAGE,
   credential_key_missing: KEY_MISSING_MESSAGE,
   account_linked_elsewhere: LINKED_ELSEWHERE_MESSAGE,
@@ -99,7 +99,7 @@ export const blueskyCredentialDeleteFailureMessage = (error: unknown): string =>
 
 const SWITCH_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   invalid_password: 'iori のパスワードが違います。',
-  bluesky_login_failed: 'Bluesky にログインできませんでした。ハンドルとアプリパスワードを確かめてください。',
+  bluesky_login_failed: 'Bluesky にログインできませんでした。ハンドルとアプリパスワードを確認してください。',
   did_changed: 'アカウントの状態が変わりました。もう一度やり直してください。',
   switch_in_progress: SWITCH_IN_PROGRESS_MESSAGE,
   credential_key_missing: KEY_MISSING_MESSAGE,
@@ -147,8 +147,8 @@ export const blueskyCredentialSourceLabel = (source: BlueskyCredentialStatus['so
 };
 
 export const blueskyCredentialChatLabel = (chatPermitted: boolean | null): string => {
-  if (chatPermitted === true) return '使えます';
-  if (chatPermitted === false) return '使えません';
+  if (chatPermitted === true) return '利用できます';
+  if (chatPermitted === false) return '利用できません';
   return '未確認';
 };
 

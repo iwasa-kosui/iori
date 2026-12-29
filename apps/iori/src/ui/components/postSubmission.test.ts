@@ -5,8 +5,6 @@ import { DEFAULT_BLUESKY_INTERACTION_DRAFT } from './blueskyInteractionDraft.ts'
 import {
   canSubmitPost,
   editParams,
-  mediaOverflowNotice,
-  mediaSlotsLeft,
   type PostFormValue,
   quoteParams,
   replyParams,
@@ -41,23 +39,10 @@ describe('canSubmitPost', () => {
     expect(canSubmitPost('hello', true, false)).toBe(false);
     expect(canSubmitPost('hello', false, true)).toBe(false);
   });
-});
 
-describe('mediaSlotsLeft', () => {
-  it('returns the remaining slots and never goes negative', () => {
-    expect(mediaSlotsLeft(1, 4)).toBe(3);
-    expect(mediaSlotsLeft(4, 4)).toBe(0);
-    expect(mediaSlotsLeft(5, 4)).toBe(0);
-    expect(mediaSlotsLeft(10, Number.POSITIVE_INFINITY)).toBe(Number.POSITIVE_INFINITY);
-  });
-});
-
-describe('mediaOverflowNotice', () => {
-  it('残りの枠を超えて選んだ枚数を知らせ、収まるときと上限なしのときは null にする', () => {
-    expect(mediaOverflowNotice(6, 4, 4)).toBe('画像は4枚までです。2枚は追加しませんでした');
-    expect(mediaOverflowNotice(3, 2, 4)).toBe('画像は4枚までです。1枚は追加しませんでした');
-    expect(mediaOverflowNotice(4, 4, 4)).toBeNull();
-    expect(mediaOverflowNotice(10, Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY)).toBeNull();
+  it('画像があれば、本文が空でも送れる', () => {
+    expect(canSubmitPost('', false, false, 1)).toBe(true);
+    expect(canSubmitPost('', true, false, 1)).toBe(false);
   });
 });
 
@@ -206,7 +191,7 @@ describe('submitPost', () => {
 
     expect(result).toEqual({
       kind: 'failed',
-      message: 'Failed to save the image description. Please try again.',
+      message: '画像の説明の保存に失敗しました。もう一度お試しください。',
     });
     expect(create).not.toHaveBeenCalled();
     expect(onPosted).not.toHaveBeenCalled();
@@ -224,7 +209,7 @@ describe('submitPost', () => {
       onPosted,
     });
 
-    expect(result).toEqual({ kind: 'failed', message: 'Failed to post. Please try again.' });
+    expect(result).toEqual({ kind: 'failed', message: '投稿に失敗しました。もう一度お試しください。' });
     expect(onPosted).not.toHaveBeenCalled();
   });
 
@@ -364,7 +349,7 @@ describe('submitPost to Bluesky only', () => {
       onPosted,
     });
 
-    expect(result).toEqual({ kind: 'failed', message: 'Failed to post: Bluesky に送れる本文は 300 文字までです' });
+    expect(result).toEqual({ kind: 'failed', message: '投稿に失敗しました: Bluesky に送れる本文は 300 文字までです' });
     expect(create).not.toHaveBeenCalled();
     expect(onPosted).not.toHaveBeenCalled();
   });

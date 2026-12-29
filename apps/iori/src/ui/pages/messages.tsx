@@ -14,10 +14,21 @@ import {
   markBlueskyChatRead,
   sendBlueskyChatMessage,
 } from '../api/blueskyChatClient.ts';
-import { MESSAGES_READ_EVENT } from '../api/messageBadge.ts';
+import { fetchBlueskyCredential } from '../api/blueskyCredentialClient.ts';
+import { fetchUnreadMessagesBySource, MESSAGES_READ_EVENT, type UnreadMessages } from '../api/messageBadge.ts';
 import { BlueskyChatComposer } from '../components/BlueskyChatComposer.tsx';
 import { BlueskyChatConvoRow } from '../components/BlueskyChatConvoRow.tsx';
 import { BlueskyChatMessageItem } from '../components/BlueskyChatMessageItem.tsx';
+import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import { PageHeader } from '../components/PageHeader.tsx';
+import {
+  cardClass,
+  listCardClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  sectionHeadingClass,
+} from '../components/styles.ts';
+import { TabList, tabPanelProps, useTabParam } from '../components/Tabs.tsx';
 import { appendUniqueById } from '../hooks/appendUnique.ts';
 import {
   chatErrorMessageOf,
@@ -35,10 +46,6 @@ import { FediverseConversationPage, FediverseConversationSection } from './fediv
 const POLL_INTERVAL_MS = 10 * 1000;
 const NEAR_BOTTOM_PX = 200;
 
-const mutedClass = 'text-charcoal-light dark:text-gray-400';
-const secondaryButtonClass =
-  'px-4 py-2 rounded-xl text-sm text-charcoal dark:text-gray-200 bg-sand-light dark:bg-gray-700 hover:opacity-80 transition-opacity disabled:opacity-50';
-
 const isNearBottom = (): boolean =>
   document.documentElement.scrollHeight - window.scrollY - window.innerHeight < NEAR_BOTTOM_PX;
 
@@ -47,11 +54,17 @@ const notifyRead = (): void => {
 };
 
 const ConvoSection = (
-  { title, convos, now }: Readonly<{ title: string; convos: readonly IoriBlueskyChatConvoBody[]; now: number }>,
+  { title, convos, now }: Readonly<{
+    title: string | undefined;
+    convos: readonly IoriBlueskyChatConvoBody[];
+    now: number;
+  }>,
 ) => (
-  <div class='space-y-3'>
-    <h3 class='text-base font-bold text-charcoal dark:text-white'>{title}</h3>
-    {convos.map((convo) => <BlueskyChatConvoRow key={convo.id} convo={convo} now={now} />)}
+  <div>
+    {title !== undefined && <h2 class={sectionHeadingClass}>{title}</h2>}
+    <div class={listCardClass}>
+      {convos.map((convo) => <BlueskyChatConvoRow key={convo.id} convo={convo} now={now} />)}
+    </div>
   </div>
 );
 
@@ -97,36 +110,81 @@ const BlueskyConvoSection = () => {
   const { requests, accepted } = splitConvos(convos ?? []);
 
   return (
-    <section class='space-y-3' data-testid='bluesky-section'>
-      <h2 class='text-lg font-bold text-charcoal dark:text-white'>Bluesky</h2>
-      {error !== null && <p role='alert' class='text-sm text-red-600 dark:text-red-400'>{error}</p>}
+    <section data-testid='bluesky-section' class='space-y-4'>
+      {error !== null && <Notice tone='error'>{error}</Notice>}
       {convos === null
-        ? error === null && <p class={mutedClass}>Loading...</p>
+        ? error === null && <Loading />
         : (
-          <div class='space-y-6'>
+          <>
             {requests.length > 0 && <ConvoSection title='リクエスト' convos={requests} now={now} />}
-            {accepted.length > 0 && <ConvoSection title='会話' convos={accepted} now={now} />}
-            {requests.length === 0 && accepted.length === 0 && <p class={mutedClass}>まだ会話がありません。</p>}
-            {cursor !== undefined && (
-              <button type='button' onClick={loadMore} disabled={isLoadingMore} class={secondaryButtonClass}>
-                {isLoadingMore ? '読み込み中' : 'さらに読み込む'}
-              </button>
+            {accepted.length > 0 && (
+              <ConvoSection title={requests.length > 0 ? '会話' : undefined} convos={accepted} now={now} />
             )}
-          </div>
+            {requests.length === 0 && accepted.length === 0 && <EmptyText>まだ会話がありません</EmptyText>}
+            {cursor !== undefined && (
+              <div class='text-center'>
+                <button type='button' onClick={loadMore} disabled={isLoadingMore} class={secondaryButtonClass}>
+                  {isLoadingMore ? '読み込み中...' : 'さらに読み込む'}
+                </button>
+              </div>
+            )}
+          </>
         )}
     </section>
   );
 };
 
-const ConvoListPage = () => (
-  <>
-    <h1 class='text-2xl font-bold text-charcoal dark:text-white mb-6'>メッセージ</h1>
-    <div class='space-y-10'>
-      <FediverseConversationSection />
-      <BlueskyConvoSection />
-    </div>
-  </>
-);
+const MESSAGE_SOURCES = ['fediverse', 'bluesky'] as const;
+
+const countOf = (unread: UnreadMessages): number | undefined => typeof unread === 'number' ? unread : undefined;
+
+const ConvoListPage = () => {
+  const [source, selectSource] = useTabParam(MESSAGE_SOURCES);
+  // 連携の有無を確認できないときは、Bluesky のタブを出して中でエラーを見せる
+  const [hasBluesky, setHasBluesky] = useState<boolean | undefined>(undefined);
+  const [unread, setUnread] = useState<Readonly<{ fediverse: UnreadMessages; bluesky: UnreadMessages }>>({
+    fediverse: undefined,
+    bluesky: undefined,
+  });
+
+  useEffect(() => {
+    fetchBlueskyCredential().then(
+      (credential) => setHasBluesky(credential.source !== 'none'),
+      () => setHasBluesky(true),
+    );
+    void fetchUnreadMessagesBySource(fetch).then(setUnread);
+  }, []);
+
+  return (
+    <>
+      <PageHeader title='メッセージ' />
+      {hasBluesky === true && (
+        <TabList
+          idPrefix='messages'
+          label='メッセージの種類'
+          hasPanels
+          tabs={[
+            { id: 'fediverse', label: 'Fediverse', count: countOf(unread.fediverse) },
+            { id: 'bluesky', label: 'Bluesky', count: countOf(unread.bluesky) },
+          ]}
+          selected={source}
+          onSelect={selectSource}
+        />
+      )}
+      <div
+        key='fediverse'
+        {...(hasBluesky === true ? tabPanelProps('messages', 'fediverse', source) : {})}
+      >
+        <FediverseConversationSection />
+      </div>
+      {hasBluesky === true && (
+        <div key='bluesky' {...tabPanelProps('messages', 'bluesky', source)}>
+          <BlueskyConvoSection />
+        </div>
+      )}
+    </>
+  );
+};
 
 const ConvoPage = ({ convoId }: Readonly<{ convoId: string }>) => {
   const [convo, setConvo] = useState<IoriBlueskyChatConvoBody | null>(null);
@@ -265,62 +323,51 @@ const ConvoPage = ({ convoId }: Readonly<{ convoId: string }>) => {
     }
   };
 
-  const backLink = (
-    <a href='/messages' class='text-sm text-terracotta hover:underline dark:text-terracotta-light'>← メッセージ</a>
-  );
+  const back = { href: '/messages?tab=bluesky', label: 'メッセージ' };
 
   if (loadError !== null) {
     return (
       <>
-        <div class='mb-4'>{backLink}</div>
-        <p role='alert' class='text-red-600 dark:text-red-400'>{loadError}</p>
+        <PageHeader title='メッセージ' back={back} />
+        <Notice tone='error'>{loadError}</Notice>
       </>
     );
   }
-  if (convo === null || !isLoaded) return <p class={mutedClass}>Loading...</p>;
+  if (convo === null || !isLoaded) return <Loading />;
 
   const peer = convo.peers[0];
   const now = Date.now();
 
   return (
-    <>
-      <header class='mb-4 space-y-2'>
-        {backLink}
-        <h1 class='truncate text-xl font-bold text-charcoal dark:text-white'>
-          {peer === undefined
-            ? convoTitle(convo.peers)
-            : (
-              <a href={blueskyProfilePathOf(peer.did)} class='hover:underline'>
-                {convoTitle(convo.peers)}
-                <span class={`ml-2 text-sm font-normal ${mutedClass}`}>@{peer.handle}</span>
-              </a>
-            )}
-        </h1>
-      </header>
+    <div class='chat'>
+      <PageHeader
+        back={back}
+        title={peer === undefined
+          ? convoTitle(convo.peers)
+          : (
+            <a href={blueskyProfilePathOf(peer.did)} class='hover:underline'>
+              {convoTitle(convo.peers)}
+              <span class='ml-2 text-sm font-normal text-muted'>@{peer.handle}</span>
+            </a>
+          )}
+      />
       {convo.status === 'request' && (
-        <div class='mb-4 flex items-center justify-between gap-3 rounded-clay bg-sand-light dark:bg-gray-800 p-4'>
-          <p class='text-sm text-charcoal dark:text-gray-100'>メッセージのリクエストです</p>
-          <button
-            type='button'
-            onClick={accept}
-            disabled={isAccepting}
-            class='px-4 py-2 rounded-xl bg-terracotta text-white text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-50'
-          >
-            承諾する
-          </button>
+        <div class={`${cardClass} mb-4 flex items-center justify-between gap-3 p-3`}>
+          <p class='px-1 text-sm text-ink'>メッセージのリクエストです</p>
+          <button type='button' onClick={accept} disabled={isAccepting} class={primaryButtonClass}>承諾する</button>
         </div>
       )}
       {olderCursor !== undefined && (
         <div class='mb-4 text-center'>
           <button type='button' onClick={loadOlder} disabled={isLoadingOlder} class={secondaryButtonClass}>
-            {isLoadingOlder ? '読み込み中' : '以前のメッセージを読み込む'}
+            {isLoadingOlder ? '読み込み中...' : '以前のメッセージを読み込む'}
           </button>
         </div>
       )}
       {messages.length === 0
-        ? <p class={mutedClass}>まだメッセージはありません。</p>
+        ? <EmptyText>まだメッセージはありません</EmptyText>
         : (
-          <ul class='space-y-3'>
+          <ul class='mb-4 space-y-2'>
             {messages.map((message, index) => (
               <BlueskyChatMessageItem
                 key={message.id ?? `unsupported-${index}`}
@@ -339,13 +386,13 @@ const ConvoPage = ({ convoId }: Readonly<{ convoId: string }>) => {
         onChange={setText}
         onSend={() => void send()}
       />
-    </>
+    </div>
   );
 };
 
 const App = () => {
   const route = chatRouteOfPath(window.location.pathname);
-  if (route === undefined) return <p class={mutedClass}>この会話は見つかりません。</p>;
+  if (route === undefined) return <EmptyText>この会話は見つかりません。</EmptyText>;
   if (route.kind === 'list') return <ConvoListPage />;
   return route.kind === 'fediverseConvo'
     ? <FediverseConversationPage conversationKey={route.key} />

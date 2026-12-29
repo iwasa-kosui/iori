@@ -23,14 +23,25 @@ import { ActorLink } from '../components/ActorLink.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { FollowToggleButton } from '../components/FollowToggleButton.tsx';
 import { MessageButton } from '../components/MessageButton.tsx';
+import { Modal } from '../components/Modal.tsx';
+import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { PostView } from '../components/PostView.tsx';
-import { ProfileBanner } from '../components/ProfileBanner.tsx';
+import { ProfileHeader } from '../components/ProfileHeader.tsx';
 import { statusActionProps, type StatusActions } from '../components/statusActionProps.ts';
+import {
+  inputClass,
+  postContentClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  textButtonClass,
+} from '../components/styles.ts';
+import { showToast } from '../components/toast.ts';
 import { appendUniqueById } from '../hooks/appendUnique.ts';
 import { fediverseChatPath, fediverseErrorMessageOf } from '../hooks/fediverseConversation.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useReplyDialog, type UseReplyDialogReturn } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
+import { ProfileViewer } from './profileViewer.ts';
 
 const ACCOUNT_LIST_LIMIT = 80;
 
@@ -43,13 +54,13 @@ type Props = Readonly<{
   isLoggedIn: boolean;
   actions?: StatusActions;
   reply?: UseReplyDialogReturn;
-  /** ログインしていて、表示中のアカウントが自分ではないときだけ渡す */
+  viewer: ProfileViewer;
+  /** 見ている人が自分以外のアカウントを見ているときだけ渡す */
   followToggle?: FollowToggle;
   message?: MessageAction;
 }>;
 
 type FollowToggle = Readonly<{
-  following: boolean;
   disabled: boolean;
   onToggle: () => unknown;
 }>;
@@ -69,6 +80,7 @@ export const LocalUserPage = ({
   isLoggedIn,
   actions,
   reply,
+  viewer,
   followToggle,
   message,
 }: Props) => {
@@ -78,234 +90,104 @@ export const LocalUserPage = ({
 
   return (
     <>
-      <div class='flex items-center justify-between mb-6'>
-        <a
-          href='/'
-          class='text-2xl font-bold text-charcoal dark:text-white hover:text-terracotta dark:hover:text-terracotta-light transition-colors'
-        >
+      <div class='mb-2 flex min-h-10 items-center justify-between gap-3'>
+        <a href='/' class='min-w-0 truncate py-2 text-sm font-bold text-ink hover:underline'>
           {readSiteName(document, location.hostname)}
         </a>
-        <a
-          href='/about'
-          class='text-sm text-charcoal-light dark:text-gray-400 hover:text-terracotta dark:hover:text-terracotta-light transition-colors'
-        >
-          このサイトについて
-        </a>
+        <a href='/about' class={textButtonClass}>このサイトについて</a>
       </div>
-      <section class='mb-8'>
-        <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-6 clay-hover-lift hover:shadow-clay-hover dark:hover:shadow-clay-dark-hover blob-bg'>
-          {headerUrl && <ProfileBanner url={headerUrl} />}
-          <div class='flex items-center gap-4 mb-4 relative z-10'>
-            <div class='w-16 h-16 blob-avatar bg-terracotta dark:bg-gray-600 flex items-center justify-center text-white text-2xl font-bold flex-shrink-0 shadow-clay-sm'>
-              {logoUrl
-                ? (
-                  <img
-                    src={logoUrl}
-                    alt='User Logo'
-                    class='w-16 h-16 blob-avatar object-cover'
-                  />
-                )
-                : (
-                  displayName.charAt(0).toUpperCase()
-                )}
-            </div>
-            <div class='flex-1 min-w-0'>
-              <h1 class='text-2xl font-bold text-charcoal dark:text-white truncate'>
-                {displayName}
-              </h1>
-              <p class='text-charcoal-light dark:text-gray-400 truncate'>{handle}</p>
-            </div>
-          </div>
+      <ProfileHeader
+        bannerUrl={headerUrl === undefined || headerUrl === '' ? undefined : headerUrl}
+        avatarUrl={logoUrl === undefined || logoUrl === '' ? undefined : logoUrl}
+        initial={displayName.charAt(0).toUpperCase()}
+        name={displayName}
+        handle={handle}
+        actions={viewer.kind === 'self'
+          ? <a href='/settings/profile' class={secondaryButtonClass}>編集</a>
+          : viewer.kind === 'guest'
+          ? <a href='#remote-follow' class={primaryButtonClass}>リモートフォロー</a>
+          : viewer.kind === 'other' && followToggle !== undefined
+          ? (
+            <>
+              {message !== undefined && <MessageButton disabled={message.disabled} onClick={message.onOpen} />}
+              <FollowToggleButton
+                following={viewer.following}
+                disabled={followToggle.disabled}
+                onClick={followToggle.onToggle}
+              />
+            </>
+          )
+          : undefined}
+      >
+        {account.note !== '' && <div class={postContentClass} dangerouslySetInnerHTML={{ __html: account.note }} />}
+        <div class='flex flex-wrap items-center gap-x-4 text-sm text-muted'>
+          <a href='#following' class='inline-flex min-h-10 items-center gap-1 hover:text-ink touch:min-h-11'>
+            <span class='font-bold text-ink'>{account.following_count}</span>フォロー中
+          </a>
+          <a href='#followers' class='inline-flex min-h-10 items-center gap-1 hover:text-ink touch:min-h-11'>
+            <span class='font-bold text-ink'>{account.followers_count}</span>フォロワー
+          </a>
+          <span class='inline-flex min-h-10 items-center gap-1 touch:min-h-11'>
+            <span class='font-bold text-ink'>{account.statuses_count}</span>投稿
+          </span>
+        </div>
+        {message?.error !== undefined && <Notice tone='error'>{message.error}</Notice>}
+      </ProfileHeader>
 
-          <div class='flex flex-wrap items-center gap-4'>
-            <div class='flex gap-6 text-sm'>
-              <div>
-                <span class='font-semibold text-charcoal dark:text-white'>
-                  {account.followers_count}
-                </span>
-                <a
-                  class='text-charcoal-light dark:text-gray-400 ml-1 hover:text-terracotta dark:hover:text-terracotta-light transition-colors'
-                  href='#followers'
-                >
-                  Followers
-                </a>
-              </div>
-              <div>
-                <span class='font-semibold text-charcoal dark:text-white'>
-                  {account.following_count}
-                </span>
-                <a
-                  class='text-charcoal-light dark:text-gray-400 ml-1 hover:text-terracotta dark:hover:text-terracotta-light transition-colors'
-                  href='#following'
-                >
-                  Following
-                </a>
-              </div>
-              <div>
-                <span class='font-semibold text-charcoal dark:text-white'>
-                  {account.statuses_count}
-                </span>
-                <span class='text-charcoal-light dark:text-gray-400 ml-1'>Posts</span>
-              </div>
+      <Modal id='followers'>
+        <h2 class='mb-3 text-lg font-bold text-ink'>フォロワー</h2>
+        {followers.length > 0
+          ? (
+            <div class='max-h-64 space-y-1 overflow-y-auto'>
+              {followers.map((follower) => <ActorLink key={follower.id} account={follower} />)}
             </div>
-            {followToggle !== undefined
-              ? (
-                <div class='ml-auto flex items-center gap-3'>
-                  <FollowToggleButton
-                    following={followToggle.following}
-                    disabled={followToggle.disabled}
-                    onClick={followToggle.onToggle}
-                  />
-                  {message !== undefined && <MessageButton disabled={message.disabled} onClick={message.onOpen} />}
-                </div>
-              )
-              : (
-                <a
-                  href='#remote-follow'
-                  class='ml-auto px-4 py-2 bg-terracotta hover:bg-terracotta-dark text-white text-sm font-medium rounded-clay transition-all shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98]'
-                >
-                  Remote Follow
-                </a>
+          )
+          : <p class='text-sm text-muted'>フォロワーはいません</p>}
+      </Modal>
+
+      <Modal id='following'>
+        <h2 class='mb-3 text-lg font-bold text-ink'>フォロー中</h2>
+        {following.length > 0
+          ? (
+            <div class='max-h-64 space-y-1 overflow-y-auto'>
+              {following.map((followed) => <ActorLink key={followed.id} account={followed} />)}
+            </div>
+          )
+          : <p class='text-sm text-muted'>フォローしているアカウントはありません</p>}
+      </Modal>
+
+      <Modal id='remote-follow'>
+        <h2 class='mb-4 text-lg font-bold text-ink'>リモートフォロー</h2>
+        <form method='post' action={`/users/${account.username}/remote-follow`} class='space-y-3'>
+          <input
+            type='text'
+            name='handle'
+            aria-label='自分のハンドル'
+            placeholder='@you@your-server.example'
+            required
+            class={inputClass}
+          />
+          <button type='submit' class={`${primaryButtonClass} w-full`}>利用中のサーバーに移動</button>
+        </form>
+        <p class='mt-5 text-sm text-muted'>ハンドルをコピーして、利用中のサーバーで検索することもできます。</p>
+        <div class='mt-1 flex items-center gap-3'>
+          <code class='min-w-0 flex-1 break-all text-sm text-ink'>{handle}</code>
+          <button
+            type='button'
+            onClick={() =>
+              navigator.clipboard.writeText(handle).then(
+                () => showToast('コピーしました'),
+                () => showToast('コピーできませんでした', 'error'),
               )}
-          </div>
-          {message?.error !== undefined && (
-            <p role='alert' class='mt-3 relative z-10 text-sm text-red-600 dark:text-red-400'>{message.error}</p>
-          )}
+            class={secondaryButtonClass}
+          >
+            コピー
+          </button>
         </div>
+      </Modal>
 
-        <div>
-          <div class='hidden target:block' id='followers'>
-            <a
-              href='#'
-              class='w-full h-full bg-charcoal/50 backdrop-blur-sm fixed inset-0 z-50 cursor-default'
-              aria-label='Close modal'
-            />
-            <div class='fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none'>
-              <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-6 w-full max-w-md pointer-events-auto'>
-                <h2 class='text-lg font-semibold text-charcoal dark:text-white mb-3'>
-                  Followers
-                </h2>
-                {followers.length > 0
-                  ? (
-                    <div class='space-y-1 max-h-48 overflow-y-auto'>
-                      {followers.map((follower) => <ActorLink key={follower.id} account={follower} />)}
-                    </div>
-                  )
-                  : (
-                    <p class='text-charcoal-light dark:text-gray-400 text-sm'>
-                      No followers yet
-                    </p>
-                  )}
-                <div class='flex mt-3 justify-end'>
-                  <a href='#'>
-                    <button class='px-4 py-1.5 text-charcoal-light dark:text-gray-400 hover:text-charcoal dark:hover:text-gray-200 text-sm transition-colors'>
-                      Close
-                    </button>
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class='hidden target:block' id='following'>
-            <a
-              href='#'
-              class='w-full h-full bg-charcoal/50 backdrop-blur-sm fixed inset-0 z-50 cursor-default'
-              aria-label='Close modal'
-            />
-            <div class='fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none'>
-              <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-6 w-full max-w-md pointer-events-auto'>
-                <h2 class='text-lg font-semibold text-charcoal dark:text-white mb-3'>
-                  Following
-                </h2>
-                {following.length > 0
-                  ? (
-                    <div class='space-y-1 max-h-48 overflow-y-auto'>
-                      {following.map((followed) => <ActorLink key={followed.id} account={followed} />)}
-                    </div>
-                  )
-                  : (
-                    <p class='text-charcoal-light dark:text-gray-400 text-sm'>
-                      Not following anyone yet
-                    </p>
-                  )}
-                <div class='flex mt-3 justify-end'>
-                  <a href='#'>
-                    <button class='px-4 py-1.5 text-charcoal-light dark:text-gray-400 hover:text-charcoal dark:hover:text-gray-200 text-sm transition-colors'>
-                      Close
-                    </button>
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class='hidden target:block' id='remote-follow'>
-            <a
-              href='#'
-              class='w-full h-full bg-charcoal/50 backdrop-blur-sm fixed inset-0 z-50 cursor-default'
-              aria-label='Close modal'
-            />
-            <div class='fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none'>
-              <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-6 w-full max-w-md pointer-events-auto'>
-                <h2 class='text-lg font-semibold text-charcoal dark:text-white mb-4'>
-                  Remote Follow
-                </h2>
-
-                <form method='post' action={`/users/${account.username}/remote-follow`} class='space-y-3'>
-                  <input
-                    type='text'
-                    name='handle'
-                    placeholder='@you@your-server.example'
-                    required
-                    class='w-full px-4 py-3 rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset transition-all'
-                  />
-                  <button
-                    type='submit'
-                    class='w-full px-4 py-2 bg-terracotta hover:bg-terracotta-dark text-white font-medium rounded-clay transition-all shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98]'
-                  >
-                    Proceed to your server
-                  </button>
-                </form>
-
-                <div class='flex items-center gap-3 my-4'>
-                  <div class='flex-1 h-px bg-warm-gray-dark dark:bg-gray-600' />
-                  <span class='text-xs text-charcoal-light dark:text-gray-500 uppercase'>or</span>
-                  <div class='flex-1 h-px bg-warm-gray-dark dark:bg-gray-600' />
-                </div>
-
-                <div>
-                  <p class='text-xs text-charcoal-light dark:text-gray-400 mb-2'>
-                    Copy handle to search manually on your server:
-                  </p>
-                  <div class='flex items-center gap-2 p-3 bg-sand-light/50 dark:bg-gray-700/50 rounded-xl shadow-clay-inset'>
-                    <code class='flex-1 text-sm text-charcoal dark:text-gray-300 break-all'>{handle}</code>
-                    <button
-                      type='button'
-                      onclick={`navigator.clipboard.writeText('${handle}'); this.textContent = 'Copied!'; setTimeout(() => this.textContent = 'Copy', 1500)`}
-                      class='px-3 py-1.5 bg-warm-gray dark:bg-gray-600 text-charcoal dark:text-gray-300 text-xs rounded-lg hover:bg-warm-gray-dark dark:hover:bg-gray-500 transition-colors flex-shrink-0 shadow-clay-sm'
-                    >
-                      Copy
-                    </button>
-                  </div>
-                </div>
-
-                <div class='flex mt-4 justify-end'>
-                  <a href='#'>
-                    <button class='px-4 py-1.5 text-charcoal-light dark:text-gray-400 hover:text-charcoal dark:hover:text-gray-200 text-sm transition-colors'>
-                      Close
-                    </button>
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class='space-y-6 py-2'>
+      <section aria-label='投稿'>
         {reply !== undefined && <FediverseReplyModal dialog={reply} />}
-        <h2 class='text-lg font-semibold text-charcoal dark:text-white'>Posts</h2>
         {statuses.length > 0
           ? (
             statuses.map((status) => (
@@ -318,11 +200,7 @@ export const LocalUserPage = ({
               />
             ))
           )
-          : (
-            <div class='bg-white dark:bg-gray-800 rounded-3xl shadow-sm p-6 text-center'>
-              <p class='text-gray-500 dark:text-gray-400'>No posts yet</p>
-            </div>
-          )}
+          : <EmptyText>投稿はまだありません</EmptyText>}
       </section>
     </>
   );
@@ -334,8 +212,7 @@ type LocalUserData = Readonly<{
   following: readonly Account[];
   statuses: readonly Status[];
   nextMaxId: string | undefined;
-  /** ログインしていて、自分以外のアカウントを見ているときのフォロー状態 */
-  isFollowing: boolean | undefined;
+  viewer: ProfileViewer;
 }>;
 
 const getUsernameFromUrl = () => {
@@ -349,16 +226,16 @@ const getIsLoggedIn = (): boolean => {
   return root?.dataset.isLoggedIn === 'true';
 };
 
-// 自分のページではフォローボタンを出さない。取得に失敗したときもボタンを出さずにページは表示する
-const fetchFollowingState = async (accountId: string): Promise<boolean | undefined> => {
+// 取得に失敗したときは、ボタンを出さずにページは表示する
+const fetchViewer = async (accountId: string): Promise<ProfileViewer> => {
   try {
     const [me, relationship] = await Promise.all([
       fetchVerifyCredentials(),
       fetchRelationshipOrSignedOut(accountId),
     ]);
-    return me.id === accountId || !relationship.isLoggedIn ? undefined : relationship.isFollowing;
+    return ProfileViewer.signedIn(me.id, accountId, relationship);
   } catch {
-    return undefined;
+    return ProfileViewer.unknown;
   }
 };
 
@@ -382,11 +259,11 @@ const App = () => {
           window.location.replace(remotePath);
           return;
         }
-        const [page, followers, following, isFollowing] = await Promise.all([
+        const [page, followers, following, viewer] = await Promise.all([
           fetchAccountStatuses(account.id, { excludeReblogs: true }),
           fetchFollowers(account.id, { limit: ACCOUNT_LIST_LIMIT }),
           fetchFollowing(account.id, { limit: ACCOUNT_LIST_LIMIT }),
-          isLoggedIn ? fetchFollowingState(account.id) : Promise.resolve(undefined),
+          isLoggedIn ? fetchViewer(account.id) : Promise.resolve(ProfileViewer.guest),
         ]);
         setData({
           account,
@@ -394,12 +271,12 @@ const App = () => {
           following: following.items,
           statuses: page.items,
           nextMaxId: page.nextMaxId,
-          isFollowing,
+          viewer,
         });
       } catch (error) {
         setData({
           error: isNotFoundError(error)
-            ? `The user with username "${username}" was not found.`
+            ? `ユーザー「${username}」は見つかりません`
             : error instanceof Error
             ? error.message
             : String(error),
@@ -444,12 +321,17 @@ const App = () => {
   const reply = useReplyDialog();
 
   const toggleFollow = async () => {
-    if (loaded === undefined || loaded.isFollowing === undefined) return;
-    const action = loaded.isFollowing ? 'unfollow' : 'follow';
+    if (loaded === undefined || loaded.viewer.kind !== 'other') return;
+    const isFollowing = loaded.viewer.following;
+    const action = isFollowing ? 'フォロー解除' : 'フォロー';
     setIsTogglingFollow(true);
     try {
-      const relationship = await (loaded.isFollowing ? unfollow : follow)(loaded.account.id);
-      setData((prev) => prev === null || 'error' in prev ? prev : { ...prev, isFollowing: relationship.following });
+      const relationship = await (isFollowing ? unfollow : follow)(loaded.account.id);
+      setData((prev) =>
+        prev === null || 'error' in prev
+          ? prev
+          : { ...prev, viewer: ProfileViewer.following(prev.viewer, relationship.following) }
+      );
     } catch (error) {
       console.error(`Failed to ${action}:`, error);
       alert(failureMessage(action, error));
@@ -475,11 +357,11 @@ const App = () => {
   };
 
   if (data === null) {
-    return <div class='text-gray-500 dark:text-gray-400'>Loading...</div>;
+    return <Loading />;
   }
 
   if ('error' in data) {
-    return <div class='text-red-500'>Error: {data.error}</div>;
+    return <Notice tone='error'>{data.error}</Notice>;
   }
 
   return (
@@ -492,12 +374,13 @@ const App = () => {
       isLoggedIn={isLoggedIn}
       actions={actions}
       reply={reply}
-      followToggle={data.isFollowing === undefined
-        ? undefined
-        : { following: data.isFollowing, disabled: isTogglingFollow, onToggle: toggleFollow }}
-      message={data.isFollowing === undefined
-        ? undefined
-        : { disabled: isOpeningMessage, error: messageError, onOpen: openMessage }}
+      viewer={data.viewer}
+      followToggle={data.viewer.kind === 'other'
+        ? { disabled: isTogglingFollow, onToggle: toggleFollow }
+        : undefined}
+      message={data.viewer.kind === 'other'
+        ? { disabled: isOpeningMessage, error: messageError, onOpen: openMessage }
+        : undefined}
     />
   );
 };

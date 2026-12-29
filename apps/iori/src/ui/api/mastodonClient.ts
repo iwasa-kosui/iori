@@ -87,7 +87,9 @@ export const isNotFoundError = (error: unknown): boolean => isMastodonApiError(e
 export const isUnprocessableError = (error: unknown): boolean => isMastodonApiError(error) && error.status === 422;
 
 export const failureMessage = (action: string, error: unknown): string =>
-  isMastodonApiError(error) ? `Failed to ${action}: ${error.message}` : `Failed to ${action}. Please try again.`;
+  isMastodonApiError(error)
+    ? `${action}に失敗しました: ${error.message}`
+    : `${action}に失敗しました。もう一度お試しください。`;
 
 export const BLUESKY_LOGIN_FAILED_ERROR = 'Bluesky login failed';
 

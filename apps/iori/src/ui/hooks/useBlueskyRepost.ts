@@ -57,8 +57,8 @@ export const useBlueskyRepost = (
             updateItems,
           });
         } catch (error) {
-          const action = reposted ? 'repost' : 'undo repost';
-          console.error(`Failed to ${action}:`, error);
+          const action = reposted ? 'リポスト' : 'リポストの取り消し';
+          console.error(`Failed: ${action}`, error);
           alert(blueskyFailureMessage(action, error));
         } finally {
           setPendingUris((prev) => {

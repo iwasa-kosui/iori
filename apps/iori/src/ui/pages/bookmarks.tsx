@@ -8,8 +8,11 @@ import { clearAllCache } from '../api/responseCache.ts';
 import { updateStatusesByPostId } from '../api/status.ts';
 import { BlueskyBookmarksList } from '../components/BlueskyBookmarksList.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
+import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import { PageHeader } from '../components/PageHeader.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { statusActionProps } from '../components/statusActionProps.ts';
+import { TabList } from '../components/Tabs.tsx';
 import { appendUniqueById } from '../hooks/appendUnique.ts';
 import { canStartPageLoadMore } from '../hooks/loadMoreGuard.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
@@ -55,7 +58,11 @@ const FediverseBookmarks = () => {
           return;
         }
         if (cached !== null) return;
-        setError(fetchError instanceof TypeError ? 'Network error. Please try again.' : 'Failed to load bookmarks');
+        setError(
+          fetchError instanceof TypeError
+            ? '通信に失敗しました。もう一度お試しください'
+            : 'ブックマークを読み込めませんでした',
+        );
       } finally {
         setIsLoading(false);
         setIsFirstPageSettled(true);
@@ -92,16 +99,7 @@ const FediverseBookmarks = () => {
   if (isLoading) {
     return (
       <section class='mb-8'>
-        <div class='flex items-center justify-center py-8'>
-          <svg class='animate-spin h-8 w-8 text-terracotta' viewBox='0 0 24 24'>
-            <circle class='opacity-25' cx='12' cy='12' r='10' stroke='currentColor' stroke-width='4' fill='none' />
-            <path
-              class='opacity-75'
-              fill='currentColor'
-              d='M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z'
-            />
-          </svg>
-        </div>
+        <Loading />
       </section>
     );
   }
@@ -109,7 +107,7 @@ const FediverseBookmarks = () => {
   if (error) {
     return (
       <section class='mb-8'>
-        <p class='text-charcoal-light dark:text-gray-400'>{error}</p>
+        <Notice tone='error' class='py-4'>{error}</Notice>
       </section>
     );
   }
@@ -119,7 +117,7 @@ const FediverseBookmarks = () => {
   return (
     <section class='mb-8'>
       <FediverseReplyModal dialog={reply} />
-      <div class='space-y-6 py-2'>
+      <div>
         {data.statuses.length > 0
           ? (
             data.statuses.map((status) => (
@@ -132,28 +130,7 @@ const FediverseBookmarks = () => {
               />
             ))
           )
-          : (
-            <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-8 text-center'>
-              <div class='w-16 h-16 mx-auto mb-4 rounded-clay bg-sand-light dark:bg-gray-700 flex items-center justify-center shadow-clay-sm'>
-                <svg
-                  class='w-8 h-8 text-charcoal-light dark:text-gray-500'
-                  fill='none'
-                  stroke='currentColor'
-                  viewBox='0 0 24 24'
-                >
-                  <path
-                    stroke-linecap='round'
-                    stroke-linejoin='round'
-                    stroke-width='2'
-                    d='M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z'
-                  />
-                </svg>
-              </div>
-              <p class='text-charcoal-light dark:text-gray-400'>
-                ブックマークした投稿はまだありません
-              </p>
-            </div>
-          )}
+          : <EmptyText>ブックマークした投稿はまだありません</EmptyText>}
       </div>
     </section>
   );
@@ -185,26 +162,15 @@ const BookmarksPage = () => {
 
   return (
     <section class='mb-8'>
-      <h1 class='text-2xl font-bold text-charcoal dark:text-white mb-6'>Bookmarks</h1>
+      <PageHeader title='ブックマーク' />
       {blueskyEnabled === true && (
-        <div role='tablist' class='flex flex-wrap gap-2 mb-6'>
-          {BOOKMARKS_SOURCE_TABS.map((tab) => (
-            <button
-              key={tab.source}
-              type='button'
-              role='tab'
-              aria-selected={tab.source === visible}
-              class={`rounded-clay px-4 py-2 shadow-clay-sm ${
-                tab.source === visible
-                  ? 'bg-terracotta text-white'
-                  : 'bg-cream dark:bg-gray-800 text-charcoal dark:text-gray-100'
-              }`}
-              onClick={() => handleSelectSource(tab.source)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <TabList
+          idPrefix='bookmarks'
+          label='ブックマークの取得元'
+          tabs={BOOKMARKS_SOURCE_TABS.map((tab) => ({ id: tab.source, label: tab.label }))}
+          selected={source}
+          onSelect={handleSelectSource}
+        />
       )}
       {visible === 'fediverse' && <FediverseBookmarks />}
       {visible === 'bluesky' && <BlueskyBookmarksList />}

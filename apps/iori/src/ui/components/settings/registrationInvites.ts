@@ -1,5 +1,5 @@
 import type { Translator } from '../../../i18n/translator.ts';
-import { isMastodonApiError, type RegistrationInviteStatus, type RegistrationMode } from '../../api/mastodonClient.ts';
+import { isMastodonApiError, type RegistrationInviteStatus } from '../../api/mastodonClient.ts';
 
 export type InviteFailure = 'used' | 'notFound' | 'forbidden' | 'failed';
 
@@ -37,6 +37,3 @@ export const formatInviteDate = (iso: string): string => {
   if (Number.isNaN(date.getTime())) return iso;
   return new Intl.DateTimeFormat('ja-JP', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 };
-
-export const shouldNoteInviteUnavailable = (mode: RegistrationMode | undefined): boolean =>
-  mode !== undefined && mode !== 'invite';

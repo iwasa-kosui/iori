@@ -325,6 +325,7 @@ export type IoriInstanceSettingsRuntimePorts = Readonly<{
   getInstanceSettingsUseCase: GetInstanceSettingsUseCase;
   updateInstanceSettingsUseCase: UpdateInstanceSettingsUseCase;
   adminUsersResolver: AdminUsersResolver;
+  aiAvailable: boolean;
 }>;
 export type IoriAdminRuntimePorts = Readonly<{
   origin: string;

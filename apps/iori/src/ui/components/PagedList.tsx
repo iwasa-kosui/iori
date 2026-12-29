@@ -1,9 +1,7 @@
 import type { PagedListPage, PagedListState } from '../hooks/pagedListState.ts';
 import { usePagedList } from '../hooks/usePagedList.ts';
-
-const mutedTextClass = 'text-charcoal-light dark:text-gray-400 mb-4';
-const retryButtonClass =
-  'rounded-clay bg-terracotta text-white px-4 py-2 shadow-clay-sm disabled:opacity-50 disabled:cursor-not-allowed';
+import { EmptyText, LoadFailure, Loading } from './Notice.tsx';
+import { listCardClass, secondaryButtonClass } from './styles.ts';
 
 type BodyProps<T> = Readonly<{
   state: PagedListState<T>;
@@ -14,31 +12,18 @@ type BodyProps<T> = Readonly<{
 }>;
 
 export const PagedListBody = <T,>({ state, emptyMessage, renderItem, onRetryFirst, onRetryMore }: BodyProps<T>) => {
-  if (state.kind === 'loading') return <p class={mutedTextClass}>読み込んでいます</p>;
-  if (state.kind === 'error') {
-    return (
-      <div class='space-y-3'>
-        <p class={mutedTextClass}>{state.message}</p>
-        <button type='button' class={retryButtonClass} onClick={onRetryFirst}>もう一度読み込む</button>
-      </div>
-    );
-  }
-  if (state.items.length === 0 && state.cursor === undefined) {
-    return (
-      <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-8 text-center'>
-        <p class='text-charcoal-light dark:text-gray-400'>{emptyMessage}</p>
-      </div>
-    );
-  }
+  if (state.kind === 'loading') return <Loading />;
+  if (state.kind === 'error') return <LoadFailure message={state.message} onRetry={onRetryFirst} />;
+  if (state.items.length === 0 && state.cursor === undefined) return <EmptyText>{emptyMessage}</EmptyText>;
   const retryCursor = state.loadMoreFailed === null ? undefined : state.cursor;
   return (
     <>
-      <div class='space-y-3 py-2'>{state.items.map(renderItem)}</div>
-      {state.items.length === 0 && retryCursor === undefined && <p class={mutedTextClass}>読み込んでいます</p>}
+      {state.items.length > 0 && <div class={listCardClass}>{state.items.map(renderItem)}</div>}
+      {state.items.length === 0 && retryCursor === undefined && <Loading />}
       {retryCursor !== undefined && (
-        <div class='py-4 space-y-3'>
-          <p class='text-charcoal-light dark:text-gray-400'>{state.loadMoreFailed}</p>
-          <button type='button' class={retryButtonClass} onClick={() => onRetryMore(retryCursor)}>
+        <div class='space-y-3 py-4 text-center'>
+          <p class='text-sm text-danger'>{state.loadMoreFailed}</p>
+          <button type='button' class={secondaryButtonClass} onClick={() => onRetryMore(retryCursor)}>
             もう一度読み込む
           </button>
         </div>

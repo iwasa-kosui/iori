@@ -9,94 +9,50 @@ import {
 } from '../../api/blueskyProfileClient.ts';
 import { readTranslator } from '../../api/instanceSettings.ts';
 import { fetchVerifyCredentials, isUnauthorizedError, updateProfile } from '../../api/mastodonClient.ts';
+import { writeMeCache } from '../../api/pageCache.ts';
 import { profileHeaderUrl } from '../../api/profileHeader.ts';
-import { useBlueskyStatus } from '../../hooks/useBlueskyStatus.ts';
-import { blueskyProfileImageProblem, buildBlueskyProfileFormData } from '../blueskyProfileEdit.ts';
+import { applySidebarAccount } from '../../api/sidebarAccount.ts';
+import {
+  BLUESKY_DESCRIPTION_MAX_GRAPHEMES,
+  BLUESKY_DISPLAY_NAME_MAX_GRAPHEMES,
+  blueskyProfileImageProblem,
+  buildBlueskyProfileFormData,
+  countGraphemes,
+  isWithinGraphemeLimit,
+} from '../blueskyProfileEdit.ts';
 import { downscaleImageForUpload } from '../imageDownscale.ts';
+import { Loading, Notice } from '../Notice.tsx';
 import {
   blueskySyncTextProblem,
   type ProfileSyncForm,
   readProfileSyncForm,
   toBlueskyProfileSubmission,
 } from '../profileBlueskySync.ts';
-import { ProfileFormFields } from '../ProfileFormFields.tsx';
-import { isEmptyProfileUpdate, toProfileUpdate } from '../profileUpdate.ts';
-import { SettingsSection } from './SettingsSection.tsx';
+import { isEmptyProfileUpdate, profileImageProblem, toProfileUpdate } from '../profileUpdate.ts';
+import { SaveBar } from '../SaveBar.tsx';
+import { cardClass, inputClass } from '../styles.ts';
+import { showToast } from '../toast.ts';
+import { isImageSlotChanged, withImageSlots } from '../upload/imageSlot.ts';
+import { ProfileImagesEditor } from '../upload/ProfileImagesEditor.tsx';
+import { type PreparedImage, useImageSlot } from '../upload/useImageSlot.ts';
+import { BlueskySyncChoice } from './blueskySyncChoice.ts';
+import { focusTitleIfLost } from './focus.ts';
+import { rowPaddingClass, SettingRow } from './SettingRow.tsx';
+import { notifySettingsChanged } from './settingsChanged.ts';
+import { TextDrafts } from './textDrafts.ts';
+import { useUnsavedWarning } from './useUnsavedWarning.ts';
 
-type BlueskySyncProps = Readonly<{
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}>;
+type TextField = 'displayName' | 'note';
 
-type Props = Readonly<{
-  me: CredentialAccount | undefined;
-  loadFailed: boolean;
-  isSubmitting: boolean;
-  errorText: string | undefined;
-  savedMessage: string | undefined;
-  formKey: number;
-  /** Bluesky のアカウントをつないでいるときだけ渡す。Bluesky へも同じ内容を保存するかの選択 */
-  blueskySync?: BlueskySyncProps | undefined;
-  onSubmit: (e: Event) => void;
-}>;
+const ACCEPT = 'image/jpeg,image/png,image/gif,image/webp';
 
-export const ProfileSettingsForm = (
-  { me, loadFailed, isSubmitting, errorText, savedMessage, formKey, blueskySync, onSubmit }: Props,
-) => {
-  const t = readTranslator(document);
-  return (
-    <SettingsSection id='profile' title={t('profileSettings.title')}>
-      {me === undefined
-        ? (
-          <p class='text-charcoal-light dark:text-gray-400'>
-            {loadFailed ? t('profileSettings.loadFailed') : t('common.loading')}
-          </p>
-        )
-        : (
-          <form
-            key={formKey}
-            onSubmit={onSubmit}
-            class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-5'
-          >
-            <ProfileFormFields
-              idPrefix='settings-profile'
-              displayName={me.display_name}
-              note={me.source.note}
-              headerUrl={profileHeaderUrl(me.header)}
-              errorText={errorText}
-            />
-            {blueskySync !== undefined && (
-              <div class='mb-3'>
-                <label class='flex items-center gap-2 text-sm text-charcoal dark:text-gray-200'>
-                  <input
-                    type='checkbox'
-                    checked={blueskySync.checked}
-                    onChange={(e: Event) => blueskySync.onChange((e.currentTarget as HTMLInputElement).checked)}
-                  />
-                  {t('profileSettings.blueskySync')}
-                </label>
-                <p class='text-xs text-charcoal-light dark:text-gray-400 mt-1'>
-                  {t('profileSettings.blueskySyncHint')}
-                </p>
-              </div>
-            )}
-            {savedMessage !== undefined && (
-              <p role='status' class='text-sage-dark dark:text-sage text-sm mb-3'>{savedMessage}</p>
-            )}
-            <div class='flex justify-end'>
-              <button
-                type='submit'
-                disabled={isSubmitting}
-                class='px-5 py-2 bg-terracotta hover:bg-terracotta-dark disabled:opacity-50 text-white text-sm font-medium rounded-clay transition-all shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98]'
-              >
-                {isSubmitting ? t('common.saving') : t('common.save')}
-              </button>
-            </div>
-          </form>
-        )}
-    </SettingsSection>
-  );
+// 形式と容量の上限はドメインの検査に任せる
+const prepareProfileImage = (label: 'avatar' | 'header') => async (file: File): Promise<PreparedImage> => {
+  const problem = await profileImageProblem({ [label]: file });
+  return problem === undefined ? { file } : { problem };
 };
+const prepareAvatar = prepareProfileImage('avatar');
+const prepareHeader = prepareProfileImage('header');
 
 type BlueskyImages = Readonly<{ avatar: File | undefined; banner: File | undefined }>;
 
@@ -115,51 +71,92 @@ const prepareBlueskyImages = async (
   return { images: { avatar, banner }, problem };
 };
 
-type SectionProps = Readonly<{
-  onLoaded?: (() => void) | undefined;
-  onBlueskyProfileSaved?: (() => void) | undefined;
+/** Bluesky にも反映するときだけ、Bluesky の文字数の上限を示す */
+const Counter = ({ text, max }: Readonly<{ text: string; max: number }>) => (
+  <span class={`text-sm ${isWithinGraphemeLimit(text, max) ? 'text-muted' : 'text-danger'}`}>
+    {countGraphemes(text)} / {max}
+  </span>
+);
+
+type Props = Readonly<{
+  blueskyConnected: boolean;
+  onBlueskySynced: () => void;
 }>;
 
-export const ProfileSettingsSection = ({ onLoaded, onBlueskyProfileSaved }: SectionProps) => {
+export const ProfileSettingsSection = ({ blueskyConnected, onBlueskySynced }: Props) => {
   const t = readTranslator(document);
-  const { status: blueskyStatus } = useBlueskyStatus();
   const [me, setMe] = useState<CredentialAccount | undefined>(undefined);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [drafts, setDrafts] = useState<TextDrafts<TextField>>(TextDrafts.empty);
+  const [sync, setSync] = useState<BlueskySyncChoice>(BlueskySyncChoice.off);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [sending, setSending] = useState<Readonly<Record<TextField, string>> | undefined>(undefined);
   const [errorText, setErrorText] = useState<string | undefined>(undefined);
-  const [savedMessage, setSavedMessage] = useState<string | undefined>(undefined);
-  const [formKey, setFormKey] = useState(0);
-  const [syncToBluesky, setSyncToBluesky] = useState(false);
+  const avatar = useImageSlot(prepareAvatar);
+  const header = useImageSlot(prepareHeader);
 
-  const blueskyConnected = blueskyStatus?.enabled === true;
+  const savedTexts = me === undefined ? {} : { displayName: me.display_name, note: me.source.note };
+  const isChanged = !TextDrafts.isEmpty(TextDrafts.unsaved(drafts, savedTexts, sending))
+    || isImageSlotChanged(avatar.slot) || isImageSlotChanged(header.slot);
+  const isPreparing = avatar.slot.intake.kind === 'preparing' || header.slot.intake.kind === 'preparing';
+  useUnsavedWarning(isChanged);
 
   useEffect(() => {
-    fetchVerifyCredentials().then((account) => {
-      setMe(account);
-      onLoaded?.();
-    }, (error) => {
+    fetchVerifyCredentials().then(setMe, (error) => {
       if (isUnauthorizedError(error)) {
         window.location.href = '/sign-in';
         return;
       }
       setLoadFailed(true);
-      onLoaded?.();
     });
   }, []);
 
+  if (me === undefined) {
+    return (
+      <section id='profile' class={`${cardClass} px-5 py-3`}>
+        {loadFailed ? <Notice tone='error'>{t('profileSettings.loadFailed')}</Notice> : <Loading />}
+      </section>
+    );
+  }
+
+  const displayName = drafts.displayName ?? me.display_name;
+  const note = drafts.note ?? me.source.note;
+
+  const edit = (field: TextField, saved: string, value: string) =>
+    setDrafts((current) => TextDrafts.edit(current, field, saved, value, sending));
+
+  const discard = () => {
+    setDrafts(TextDrafts.empty());
+    setSync(BlueskySyncChoice.discard);
+    setErrorText(undefined);
+    avatar.reset();
+    header.reset();
+    focusTitleIfLost();
+  };
+
+  const finish = (sent: Readonly<Record<TextField, string>>, message: string) => {
+    setDrafts((current) => TextDrafts.settle(current, sent));
+    avatar.reset();
+    header.reset();
+    showToast(message);
+    notifySettingsChanged();
+    focusTitleIfLost();
+  };
+
   const handleSubmit = async (e: Event) => {
     e.preventDefault();
-    if (me === undefined || isSubmitting) return;
-    setSavedMessage(undefined);
+    if (isSubmitting || isPreparing) return;
     setErrorText(undefined);
-    const form = new FormData(e.currentTarget as HTMLFormElement);
+    const sent = { displayName, note };
+    const fields = new FormData();
+    fields.set('display_name', displayName);
+    fields.set('note', note);
+    const form = withImageSlots(fields, { avatar: avatar.slot, header: header.slot });
     const update = toProfileUpdate(form, { displayName: me.display_name, note: me.source.note });
-    const syncForm = blueskyConnected && syncToBluesky ? readProfileSyncForm(form) : undefined;
-    if (syncForm === undefined && isEmptyProfileUpdate(update)) {
-      setSavedMessage(t('profileSettings.noChanges'));
-      return;
-    }
+    const syncForm = blueskyConnected && sync.kind === 'on' ? readProfileSyncForm(form) : undefined;
+    if (syncForm === undefined && isEmptyProfileUpdate(update)) return;
     setIsSubmitting(true);
+    setSending(sent);
     try {
       // Bluesky に送れない内容は、片方だけ保存されて終わらないよう、どちらにも保存する前に止める
       const textProblem = syncForm === undefined ? undefined : blueskySyncTextProblem(syncForm);
@@ -171,10 +168,15 @@ export const ProfileSettingsSection = ({ onLoaded, onBlueskyProfileSaved }: Sect
         setErrorText(problem);
         return;
       }
-      if (!isEmptyProfileUpdate(update)) setMe(await updateProfile(update));
+      if (!isEmptyProfileUpdate(update)) {
+        const account = await updateProfile(update);
+        setMe(account);
+        // サイドバーは画面の外にあるので、保存した内容をここで反映する
+        writeMeCache(account);
+        applySidebarAccount(document, account);
+      }
       if (syncForm === undefined || prepared === undefined) {
-        setFormKey((key) => key + 1);
-        setSavedMessage(t('profileSettings.saved'));
+        finish(sent, t('common.saved'));
         return;
       }
       try {
@@ -184,32 +186,98 @@ export const ProfileSettingsSection = ({ onLoaded, onBlueskyProfileSaved }: Sect
         );
       } catch (error) {
         console.error('Failed to save the Bluesky profile:', error);
-        // 選んだ画像を残して、もう一度保存を押せばやり直せるようにする
+        // 選んだ画像と反映の選択を残して、もう一度保存を押せばやり直せるようにする
+        setSync(BlueskySyncChoice.toggle(true));
         setErrorText(
           t('profileSettings.blueskySyncFailed', { reason: ownBlueskyProfileSaveFailureMessage(error) }),
         );
         return;
       }
-      setFormKey((key) => key + 1);
-      setSavedMessage(t('profileSettings.savedWithBluesky'));
-      onBlueskyProfileSaved?.();
+      setSync(BlueskySyncChoice.synced);
+      onBlueskySynced();
+      finish(sent, t('profileSettings.savedWithBluesky'));
     } catch (error) {
-      setErrorText(error instanceof Error ? error.message : String(error));
+      console.error('Failed to save the profile:', error);
+      // 送信中に保存済みの値へ戻した項目は、失敗したら変更ではなくなる
+      setDrafts((current) =>
+        TextDrafts.unsaved(current, { displayName: me.display_name, note: me.source.note }, undefined)
+      );
+      setErrorText('プロフィールを保存できませんでした。もう一度保存してください');
     } finally {
       setIsSubmitting(false);
+      setSending(undefined);
     }
   };
 
+  const showsCounter = blueskyConnected && sync.kind === 'on';
+
   return (
-    <ProfileSettingsForm
-      me={me}
-      loadFailed={loadFailed}
-      isSubmitting={isSubmitting}
-      errorText={errorText}
-      savedMessage={savedMessage}
-      formKey={formKey}
-      blueskySync={blueskyConnected ? { checked: syncToBluesky, onChange: setSyncToBluesky } : undefined}
-      onSubmit={handleSubmit}
-    />
+    <section id='profile' class={`${cardClass} overflow-hidden pb-3`}>
+      <form onSubmit={handleSubmit}>
+        <ProfileImagesEditor
+          isSaving={isSubmitting}
+          banner={{
+            label: 'バナー',
+            accept: ACCEPT,
+            currentUrl: profileHeaderUrl(me.header),
+            canRemove: true,
+            control: header,
+          }}
+          avatar={{
+            label: 'プロフィール画像',
+            accept: ACCEPT,
+            currentUrl: me.avatar === '' ? undefined : me.avatar,
+            canRemove: false,
+            control: avatar,
+          }}
+        />
+        <div class='pt-2'>
+          <SettingRow
+            label='表示名'
+            htmlFor='settings-profile-display-name'
+            aside={showsCounter && <Counter text={displayName} max={BLUESKY_DISPLAY_NAME_MAX_GRAPHEMES} />}
+            wide
+          >
+            <input
+              id='settings-profile-display-name'
+              type='text'
+              value={displayName}
+              onInput={(e: Event) => edit('displayName', me.display_name, (e.target as HTMLInputElement).value)}
+              class={inputClass}
+            />
+          </SettingRow>
+          <SettingRow
+            label='自己紹介'
+            htmlFor='settings-profile-note'
+            aside={showsCounter && <Counter text={note} max={BLUESKY_DESCRIPTION_MAX_GRAPHEMES} />}
+            stacked
+          >
+            <textarea
+              id='settings-profile-note'
+              value={note}
+              rows={4}
+              onInput={(e: Event) => edit('note', me.source.note, (e.target as HTMLTextAreaElement).value)}
+              class={inputClass}
+            />
+          </SettingRow>
+          {blueskyConnected && (
+            <SettingRow label={t('profileSettings.blueskySync')} htmlFor='settings-profile-bluesky' inline>
+              <input
+                id='settings-profile-bluesky'
+                type='checkbox'
+                role='switch'
+                checked={sync.kind === 'on'}
+                onChange={(e: Event) =>
+                  setSync(BlueskySyncChoice.toggle((e.currentTarget as HTMLInputElement).checked))}
+              />
+            </SettingRow>
+          )}
+        </div>
+        {errorText !== undefined && <Notice tone='error' class={`pt-2 ${rowPaddingClass}`}>{errorText}</Notice>}
+        {(isChanged || (blueskyConnected && BlueskySyncChoice.needsSave(sync))) && (
+          <SaveBar onReset={discard} isSaving={isSubmitting} disabled={isPreparing} />
+        )}
+      </form>
+    </section>
   );
 };

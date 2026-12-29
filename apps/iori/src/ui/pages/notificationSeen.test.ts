@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Notification } from '../../adaptor/mastodon/entities.ts';
-import { latestBlueskyNotificationAt } from './notificationSeen.ts';
+import { latestBlueskyNotificationAt, unreadNotificationIds } from './notificationSeen.ts';
 
 const bluesky = (createdAt: string): Notification =>
   ({
@@ -40,5 +40,17 @@ describe('latestBlueskyNotificationAt', () => {
     expect(latestBlueskyNotificationAt([bluesky('not a date'), bluesky('2026-01-01T00:00:00.000Z')]))
       .toBe('2026-01-01T00:00:00.000Z');
     expect(latestBlueskyNotificationAt([bluesky('not a date')])).toBeUndefined();
+  });
+});
+
+describe('unreadNotificationIds', () => {
+  const list = [iori('c'), iori('b'), iori('a')];
+
+  it('新しい方から未読の件数ぶんを返す', () => {
+    expect([...unreadNotificationIds(list, 2)]).toEqual(['c', 'b']);
+  });
+
+  it('件数を取得できなければ、どれも未読にしない', () => {
+    expect([...unreadNotificationIds(list, undefined)]).toEqual([]);
   });
 });

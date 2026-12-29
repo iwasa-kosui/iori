@@ -6,6 +6,10 @@ import {
   type PluginSettingsIssueBody,
   type SavePluginSettingsOutcome,
 } from '../../api/mastodonClient.ts';
+import { Notice } from '../Notice.tsx';
+import { inputClass, labelClass, primaryButtonClass } from '../styles.ts';
+import { hasChanges } from './hasChanges.ts';
+import { useUnsavedWarning } from './useUnsavedWarning.ts';
 
 type Values = Readonly<Record<string, unknown>>;
 
@@ -135,10 +139,6 @@ export const partitionIssues = (
   return { byField, general };
 };
 
-const inputClass =
-  'w-full px-4 py-2 rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset';
-const labelClass = 'block text-sm font-medium text-charcoal dark:text-gray-200 mb-1';
-
 type FormProps = Readonly<{
   idPrefix: string;
   schema: Readonly<Record<string, unknown>>;
@@ -147,6 +147,7 @@ type FormProps = Readonly<{
   isSaving: boolean;
   savedMessage: string | undefined;
   errorText: string | undefined;
+  isChanged: boolean;
   onChange: (values: Values) => void;
   onSave: () => void;
 }>;
@@ -240,20 +241,18 @@ const SettingsFieldView = ({ id, field, value, issues, onValue }: FieldProps) =>
     <label
       for={id}
       class={field.kind === 'boolean'
-        ? 'flex items-center gap-2 text-sm text-charcoal dark:text-white cursor-pointer'
+        ? 'flex items-center gap-2 text-sm text-ink cursor-pointer'
         : labelClass}
     >
       {field.kind === 'boolean' && <SettingsFieldInput id={id} field={field} value={value} onValue={onValue} />}
       {field.label}
-      {field.required && <span class='text-terracotta dark:text-terracotta-light' aria-hidden='true'>{' *'}</span>}
+      {field.required && <span class='text-danger' aria-hidden='true'>{' *'}</span>}
     </label>
     {field.kind !== 'boolean' && <SettingsFieldInput id={id} field={field} value={value} onValue={onValue} />}
-    {field.description !== undefined && (
-      <p class='text-xs text-charcoal-light dark:text-gray-400 mt-1'>{field.description}</p>
-    )}
-    {field.kind === 'array' && <p class='text-xs text-charcoal-light dark:text-gray-400 mt-1'>1行に1つ入力します</p>}
+    {field.description !== undefined && <p class='text-xs text-muted mt-1'>{field.description}</p>}
+    {field.kind === 'array' && <p class='text-xs text-muted mt-1'>1行に1つ入力します</p>}
     {issues.map((issue) => (
-      <p key={issue.message} role='alert' class='text-xs text-terracotta dark:text-terracotta-light mt-1'>
+      <p key={issue.message} role='alert' class='text-xs text-danger mt-1'>
         {issue.message}
       </p>
     ))}
@@ -261,14 +260,14 @@ const SettingsFieldView = ({ id, field, value, issues, onValue }: FieldProps) =>
 );
 
 export const PluginSettingsFormView = (
-  { idPrefix, schema, values, issues, isSaving, savedMessage, errorText, onChange, onSave }: FormProps,
+  { idPrefix, schema, values, issues, isSaving, savedMessage, errorText, isChanged, onChange, onSave }: FormProps,
 ) => {
   const fields = readSettingsFields(schema);
   const { byField, general } = partitionIssues(fields, issues);
   return (
     <div class='space-y-4'>
       {general.map((issue) => (
-        <p key={issue.message} role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>
+        <p key={issue.message} role='alert' class='text-sm text-danger'>
           {issue.message}
         </p>
       ))}
@@ -282,20 +281,15 @@ export const PluginSettingsFormView = (
           onValue={(value) => onChange(withValue(values, field.name, value))}
         />
       ))}
-      {errorText !== undefined && (
-        <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>{errorText}</p>
+      {errorText !== undefined && <Notice tone='error'>{errorText}</Notice>}
+      {savedMessage !== undefined && <Notice tone='success'>{savedMessage}</Notice>}
+      {isChanged && (
+        <div class='flex justify-end'>
+          <button type='button' disabled={isSaving} onClick={onSave} class={primaryButtonClass}>
+            {isSaving ? '保存中...' : '保存'}
+          </button>
+        </div>
       )}
-      {savedMessage !== undefined && <p role='status' class='text-sage-dark dark:text-sage text-sm'>{savedMessage}</p>}
-      <div class='flex justify-end'>
-        <button
-          type='button'
-          disabled={isSaving}
-          onClick={onSave}
-          class='px-5 py-2 bg-terracotta hover:bg-terracotta-dark disabled:opacity-50 text-white text-sm font-medium rounded-clay transition-all shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98]'
-        >
-          {isSaving ? '保存中' : '保存'}
-        </button>
-      </div>
     </div>
   );
 };
@@ -336,6 +330,11 @@ export const PluginSettingsEditor = ({ idPrefix, load, save, onSaved }: EditorPr
     setErrorText(undefined);
   };
 
+  const fields = settings === undefined ? [] : readSettingsFields(settings.schema);
+  const hasEdits = settings !== undefined
+    && hasChanges(normalizeSettingsValues(fields, settings.values), normalizeSettingsValues(fields, draft));
+  useUnsavedWarning(hasEdits);
+
   const handleSave = async () => {
     if (isSaving || settings === undefined) return;
     setIsSaving(true);
@@ -364,7 +363,7 @@ export const PluginSettingsEditor = ({ idPrefix, load, save, onSaved }: EditorPr
   };
 
   if (loadFailed) {
-    return <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>設定を読み込めませんでした</p>;
+    return <p role='alert' class='text-sm text-danger'>設定を読み込めませんでした</p>;
   }
   if (settings === undefined) return null;
   return (
@@ -376,6 +375,8 @@ export const PluginSettingsEditor = ({ idPrefix, load, save, onSaved }: EditorPr
       isSaving={isSaving}
       savedMessage={savedMessage}
       errorText={errorText}
+      // 検証に通らない設定は、表示中の既定値をそのまま保存して直せるようにする
+      isChanged={issues.length > 0 || hasEdits}
       onChange={handleChange}
       onSave={handleSave}
     />

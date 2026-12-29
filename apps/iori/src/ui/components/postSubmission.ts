@@ -39,13 +39,10 @@ type SubmitPostDeps = Readonly<{
   onPosted: (status: Status) => void;
 }>;
 
-export const canSubmitPost = (content: string, isUploading: boolean, isPosting: boolean): boolean =>
-  content.trim() !== '' && !isUploading && !isPosting;
+export const hasPostBody = (content: string, imageCount: number): boolean => content.trim() !== '' || imageCount > 0;
 
-export const mediaSlotsLeft = (count: number, max: number): number => Math.max(0, max - count);
-
-export const mediaOverflowNotice = (selectedCount: number, slotsLeft: number, max: number): string | null =>
-  selectedCount > slotsLeft ? `画像は${max}枚までです。${selectedCount - slotsLeft}枚は追加しませんでした` : null;
+export const canSubmitPost = (content: string, isUploading: boolean, isPosting: boolean, imageCount = 0): boolean =>
+  hasPostBody(content, imageCount) && !isUploading && !isPosting;
 
 export const saveMediaDescriptions = async (
   uploaded: readonly UploadedMedia[],
@@ -69,7 +66,7 @@ export const submitPost = async (
   try {
     await saveMediaDescriptions(value.uploaded, deps);
   } catch (err) {
-    return { kind: 'failed', message: failureMessage('save the image description', err) };
+    return { kind: 'failed', message: failureMessage('画像の説明の保存', err) };
   }
   if (value.destination === 'bluesky') {
     if (value.visibility !== 'public') return { kind: 'failed', message: BLUESKY_ONLY_VISIBILITY_ERROR };
@@ -82,7 +79,7 @@ export const submitPost = async (
       });
       return { kind: 'postedToBluesky', url };
     } catch (err) {
-      return { kind: 'failed', message: blueskyFailureMessage('post', err) };
+      return { kind: 'failed', message: blueskyFailureMessage('投稿', err) };
     }
   }
   const spoilerText = value.cw.trim();
@@ -98,7 +95,7 @@ export const submitPost = async (
       ...(value.sensitive ? { sensitive: true } : {}),
     });
   } catch (err) {
-    return { kind: 'failed', message: failureMessage('post', err) };
+    return { kind: 'failed', message: failureMessage('投稿', err) };
   }
   deps.onPosted(status);
   return { kind: 'posted', status };
@@ -120,8 +117,10 @@ export const replyParams = (
   content: string,
   destination: PostDestination,
   visibility?: PostVisibility,
+  mediaIds: readonly string[] = [],
 ): CreateStatusParams => ({
   status: content,
+  ...(mediaIds.length === 0 ? {} : { media_ids: [...mediaIds] }),
   in_reply_to_id: postId,
   content_type: 'text/markdown',
   iori_destination: destination,
@@ -142,8 +141,10 @@ export const quoteParams = (
   postId: string,
   content: string,
   destination: PostDestination,
+  mediaIds: readonly string[] = [],
 ): CreateStatusParams => ({
   status: content,
+  ...(mediaIds.length === 0 ? {} : { media_ids: [...mediaIds] }),
   quoted_status_id: postId,
   content_type: 'text/markdown',
   iori_destination: destination,

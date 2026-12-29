@@ -3,72 +3,37 @@ import { useEffect, useState } from 'hono/jsx';
 import { readTranslator } from '../../api/instanceSettings.ts';
 import { fetchPreferences, isUnauthorizedError, savePreferences } from '../../api/mastodonClient.ts';
 import { replaceDefaultPostVisibility } from '../../hooks/useDefaultPostVisibility.ts';
-import { DEFAULT_POST_VISIBILITY, type PostVisibility } from '../postVisibility.ts';
-import { PostVisibilitySelect } from '../PostVisibilitySelect.tsx';
-import { SettingsSection } from './SettingsSection.tsx';
+import { Notice } from '../Notice.tsx';
+import type { PostVisibility } from '../postVisibility.ts';
+import { hintClass } from '../styles.ts';
+import { VISIBILITY_LABELS } from './catalog.ts';
+import { radioRowClass, rowPaddingClass } from './SettingRow.tsx';
+import { useAutoSave } from './useAutoSave.ts';
 
-type Props = Readonly<{
-  visibility: PostVisibility;
-  loadFailed: boolean;
-  isSaving: boolean;
-  savedMessage: string | undefined;
-  errorText: string | undefined;
-  onChange: (visibility: PostVisibility) => void;
-  onSave: () => void;
-}>;
+const OPTIONS: ReadonlyArray<Readonly<{ value: PostVisibility; description?: string }>> = [
+  { value: 'public' },
+  { value: 'unlisted', description: '公開タイムラインに表示されません' },
+  { value: 'private' },
+];
 
-export const PostingSettingsView = (
-  { visibility, loadFailed, isSaving, savedMessage, errorText, onChange, onSave }: Props,
-) => {
-  const t = readTranslator(document);
-  return (
-    <SettingsSection id='posting' title={t('postingSettings.title')}>
-      <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-5 space-y-3'>
-        <p class='text-sm text-charcoal-light dark:text-gray-400'>{t('postingSettings.description')}</p>
-        {loadFailed && (
-          <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>
-            {t('common.settingsLoadFailed')}
-          </p>
-        )}
-        <PostVisibilitySelect
-          value={visibility}
-          onChange={onChange}
-          name='defaultPostVisibility'
-          id='settings-posting-visibility'
-        />
-        <p class='text-xs text-charcoal-light dark:text-gray-400'>{t('postingSettings.blueskyNotice')}</p>
-        {errorText !== undefined && (
-          <p role='alert' class='text-sm text-terracotta dark:text-terracotta-light'>{errorText}</p>
-        )}
-        {savedMessage !== undefined && <p role='status' class='text-sage-dark dark:text-sage text-sm'>{savedMessage}
-        </p>}
-        <div class='flex justify-end'>
-          <button
-            type='button'
-            disabled={isSaving}
-            onClick={onSave}
-            class='px-5 py-2 bg-terracotta hover:bg-terracotta-dark disabled:opacity-50 text-white text-sm font-medium rounded-clay transition-all shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98]'
-          >
-            {isSaving ? t('common.saving') : t('common.save')}
-          </button>
-        </div>
-      </div>
-    </SettingsSection>
-  );
+const savePreference = async (visibility: PostVisibility | undefined): Promise<PostVisibility> => {
+  const saved = await savePreferences({ defaultPostVisibility: visibility! });
+  replaceDefaultPostVisibility(saved.defaultPostVisibility);
+  return saved.defaultPostVisibility;
 };
 
-export const PostingSettingsSection = () => {
+export const PostingSettingsSection = ({ showsBlueskyNote }: Readonly<{ showsBlueskyNote: boolean }>) => {
   const t = readTranslator(document);
-  const [visibility, setVisibility] = useState<PostVisibility>(DEFAULT_POST_VISIBILITY);
+  const autoSave = useAutoSave<PostVisibility | undefined>(
+    undefined,
+    savePreference,
+    () => '保存できませんでした',
+  );
   const [loadFailed, setLoadFailed] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [savedMessage, setSavedMessage] = useState<string | undefined>(undefined);
-  const [errorText, setErrorText] = useState<string | undefined>(undefined);
+  const isLoaded = autoSave.value !== undefined;
 
   useEffect(() => {
-    fetchPreferences().then((preferences) => {
-      setVisibility(preferences.defaultPostVisibility);
-    }, (error) => {
+    fetchPreferences().then((preferences) => autoSave.load(preferences.defaultPostVisibility), (error) => {
       if (isUnauthorizedError(error)) {
         window.location.href = '/sign-in';
         return;
@@ -77,42 +42,33 @@ export const PostingSettingsSection = () => {
     });
   }, []);
 
-  const handleChange = (next: PostVisibility) => {
-    setVisibility(next);
-    setSavedMessage(undefined);
-    setErrorText(undefined);
-  };
-
-  const handleSave = async () => {
-    if (isSaving) return;
-    setIsSaving(true);
-    setSavedMessage(undefined);
-    setErrorText(undefined);
-    try {
-      const saved = await savePreferences({ defaultPostVisibility: visibility });
-      setVisibility(saved.defaultPostVisibility);
-      replaceDefaultPostVisibility(saved.defaultPostVisibility);
-      setSavedMessage(t('common.saved'));
-    } catch (error) {
-      if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
-        return;
-      }
-      setErrorText(error instanceof Error ? error.message : String(error));
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
   return (
-    <PostingSettingsView
-      visibility={visibility}
-      loadFailed={loadFailed}
-      isSaving={isSaving}
-      savedMessage={savedMessage}
-      errorText={errorText}
-      onChange={handleChange}
-      onSave={handleSave}
-    />
+    <div role='radiogroup' aria-labelledby='settings-visibility-title'>
+      <p id='settings-visibility-title' class={`py-1.5 ${rowPaddingClass}`}>
+        {t('postingSettings.visibilityLabel')}
+      </p>
+      {OPTIONS.map(({ value, description }) => (
+        <label key={value} class={radioRowClass}>
+          <input
+            type='radio'
+            name='defaultPostVisibility'
+            value={value}
+            class='h-5 w-5'
+            checked={autoSave.value === value}
+            disabled={!isLoaded}
+            onChange={() => autoSave.change(value)}
+          />
+          <span>{VISIBILITY_LABELS[value]}</span>
+          {description !== undefined && <span class={`col-start-2 ${hintClass}`}>{description}</span>}
+        </label>
+      ))}
+      {showsBlueskyNote && (
+        <p class={`pb-2 pt-1 ${hintClass} ${rowPaddingClass}`}>{t('postingSettings.blueskyNotice')}</p>
+      )}
+      {autoSave.notice?.kind === 'error' && (
+        <Notice tone='error' class={`pb-2 ${rowPaddingClass}`}>{autoSave.notice.message}</Notice>
+      )}
+      {loadFailed && <Notice tone='error' class={`pb-2 ${rowPaddingClass}`}>{t('common.settingsLoadFailed')}</Notice>}
+    </div>
   );
 };

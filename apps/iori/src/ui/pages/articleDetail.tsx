@@ -6,8 +6,19 @@ import type { Article } from '../../domain/article/article.ts';
 import type { PostWithAuthor } from '../../domain/post/post.ts';
 import { updateStatusesByPostId } from '../api/status.ts';
 import { MarkdownEditor } from '../components/MarkdownEditor.tsx';
+import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import { PageHeader } from '../components/PageHeader.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { likeRepostActionProps } from '../components/statusActionProps.ts';
+import {
+  cardClass,
+  inputClass,
+  linkClass,
+  postContentClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  textButtonClass,
+} from '../components/styles.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { postToStatus } from '../legacyConversion.ts';
 
@@ -49,7 +60,7 @@ const ArticleDetailPage = () => {
   const fetchArticle = async () => {
     const articleId = getArticleIdFromUrl();
     if (!articleId) {
-      setError('Article ID not found');
+      setError('記事が見つかりません');
       setIsLoading(false);
       return;
     }
@@ -178,52 +189,23 @@ const ArticleDetailPage = () => {
   };
 
   if (isLoading) {
-    return (
-      <div class='flex items-center justify-center py-8'>
-        <svg class='animate-spin h-8 w-8 text-terracotta' viewBox='0 0 24 24'>
-          <circle
-            class='opacity-25'
-            cx='12'
-            cy='12'
-            r='10'
-            stroke='currentColor'
-            stroke-width='4'
-            fill='none'
-          />
-          <path
-            class='opacity-75'
-            fill='currentColor'
-            d='M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z'
-          />
-        </svg>
-      </div>
-    );
+    return <Loading />;
   }
 
   if (error) {
     return (
-      <div class='text-center py-8'>
-        <p class='text-terracotta mb-4'>Error: {error}</p>
-        <a
-          href='/articles'
-          class='text-terracotta hover:text-terracotta-dark transition-colors'
-        >
-          記事一覧に戻る
-        </a>
+      <div class='py-8 text-center'>
+        <Notice tone='error'>{error}</Notice>
+        <a href='/articles' class={`${linkClass} inline-flex min-h-11 items-center text-sm`}>記事一覧に戻る</a>
       </div>
     );
   }
 
   if (!data) {
     return (
-      <div class='text-center py-8'>
-        <p class='text-charcoal-light dark:text-gray-400 mb-4'>記事が見つかりませんでした</p>
-        <a
-          href='/articles'
-          class='text-terracotta hover:text-terracotta-dark transition-colors'
-        >
-          記事一覧に戻る
-        </a>
+      <div class='py-8 text-center'>
+        <p class='text-sm text-muted'>記事が見つかりませんでした</p>
+        <a href='/articles' class={`${linkClass} inline-flex min-h-11 items-center text-sm`}>記事一覧に戻る</a>
       </div>
     );
   }
@@ -236,130 +218,82 @@ const ArticleDetailPage = () => {
 
   if (isEditing) {
     return (
-      <div class='flex flex-col h-full'>
-        <div class='flex items-center justify-between mb-4 flex-shrink-0'>
-          <h1 class='text-xl font-bold text-charcoal dark:text-white'>記事を編集する</h1>
-          <div class='flex items-center gap-2'>
-            <button
-              type='button'
-              onClick={() => setIsEditing(false)}
-              disabled={isSaving}
-              class='px-4 py-2 bg-sand hover:bg-sand-light disabled:opacity-50 text-charcoal text-sm font-medium rounded-clay transition-all shadow-clay-sm'
-            >
-              キャンセル
-            </button>
-            <button
-              type='button'
-              onClick={handleSave}
-              disabled={isSaving || editTitle.trim() === '' || editMarkdown.trim() === ''}
-              class='px-4 py-2 bg-sage-dark hover:bg-sage disabled:opacity-50 text-white text-sm font-medium rounded-clay transition-all shadow-clay-sm'
-            >
-              {isSaving ? '保存中...' : '保存する'}
-            </button>
-          </div>
+      <div>
+        <PageHeader title='記事を編集'>
+          <button type='button' onClick={() => setIsEditing(false)} disabled={isSaving} class={textButtonClass}>
+            キャンセル
+          </button>
+          <button
+            type='button'
+            onClick={handleSave}
+            disabled={isSaving || editTitle.trim() === '' || editMarkdown.trim() === ''}
+            class={primaryButtonClass}
+          >
+            {isSaving ? '保存中...' : '保存'}
+          </button>
+        </PageHeader>
+        <div class={`${cardClass} space-y-3 p-3 md:p-4`}>
+          <input
+            type='text'
+            value={editTitle}
+            maxLength={200}
+            disabled={isSaving}
+            aria-label='タイトル'
+            placeholder='タイトル'
+            onInput={(e) => setEditTitle((e.target as HTMLInputElement).value)}
+            class={`${inputClass} font-bold`}
+          />
+          <MarkdownEditor
+            value={editMarkdown}
+            onChange={setEditMarkdown}
+            disabled={isSaving}
+            placeholder='本文（Markdown）'
+            minHeight='400px'
+          />
         </div>
-        <input
-          type='text'
-          value={editTitle}
-          maxLength={200}
-          disabled={isSaving}
-          placeholder='タイトル'
-          onInput={(e) => setEditTitle((e.target as HTMLInputElement).value)}
-          class='w-full mb-4 px-4 py-3 rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset text-xl font-bold'
-        />
-        <MarkdownEditor
-          value={editMarkdown}
-          onChange={setEditMarkdown}
-          disabled={isSaving}
-          placeholder='本文を Markdown で書く'
-          minHeight='400px'
-        />
       </div>
     );
   }
 
   return (
-    <div class='flex flex-col h-full'>
-      {/* Header */}
-      <div class='flex items-center justify-between mb-4 flex-shrink-0'>
-        <a
-          href='/articles'
-          class='text-charcoal-light dark:text-gray-400 hover:text-terracotta dark:hover:text-terracotta-light transition-colors flex items-center gap-2'
-        >
-          <svg class='w-5 h-5' fill='none' viewBox='0 0 24 24' stroke='currentColor'>
-            <path
-              stroke-linecap='round'
-              stroke-linejoin='round'
-              stroke-width='2'
-              d='M15 19l-7-7 7-7'
-            />
-          </svg>
-          記事一覧
-        </a>
+    <div>
+      <PageHeader title='記事' back={{ href: '/articles', label: '記事一覧' }}>
         {isLoggedIn && (
-          <div class='flex items-center gap-2'>
+          <>
             {canEdit && (
-              <button
-                type='button'
-                onClick={handleStartEdit}
-                disabled={isLoadingEdit}
-                class='px-4 py-2 bg-sand hover:bg-sand-light disabled:opacity-50 text-charcoal text-sm font-medium rounded-clay transition-all shadow-clay-sm'
-              >
-                {isLoadingEdit ? '読み込み中...' : '編集する'}
+              <button type='button' onClick={handleStartEdit} disabled={isLoadingEdit} class={secondaryButtonClass}>
+                {isLoadingEdit ? '読み込み中...' : '編集'}
               </button>
             )}
             {article.status === 'draft' || article.status === 'unpublished'
               ? (
-                <button
-                  type='button'
-                  onClick={handlePublish}
-                  disabled={isPublishing}
-                  class='px-4 py-2 bg-sage-dark hover:bg-sage disabled:opacity-50 text-white text-sm font-medium rounded-clay transition-all shadow-clay-sm'
-                >
-                  {isPublishing ? '公開中...' : '公開する'}
+                <button type='button' onClick={handlePublish} disabled={isPublishing} class={primaryButtonClass}>
+                  {isPublishing ? '公開中...' : '公開'}
                 </button>
               )
               : (
-                <button
-                  type='button'
-                  onClick={handleUnpublish}
-                  disabled={isUnpublishing}
-                  class='px-4 py-2 bg-sand hover:bg-sand-light disabled:opacity-50 text-rust text-sm font-medium rounded-clay transition-all shadow-clay-sm'
-                >
+                <button type='button' onClick={handleUnpublish} disabled={isUnpublishing} class={secondaryButtonClass}>
                   {isUnpublishing ? '処理中...' : '非公開にする'}
                 </button>
               )}
-          </div>
+          </>
         )}
-      </div>
+      </PageHeader>
 
-      {/* Article Header */}
-      <div class='mb-8'>
-        <h1 class='text-3xl font-bold text-charcoal dark:text-white mb-3'>
-          {article.title}
-        </h1>
-        <p class='text-charcoal-light dark:text-gray-400'>
-          {article.publishedAt ? formatDate(article.publishedAt) : formatDate(article.createdAt)}
-        </p>
-      </div>
+      <article class={body !== undefined ? `${cardClass} p-4 md:p-6` : ''}>
+        <header class={`mb-4 ${body !== undefined ? '' : 'px-1'}`}>
+          <h2 class='break-words text-2xl font-bold text-ink'>{article.title}</h2>
+          <p class='mt-1 text-sm text-muted'>
+            {article.publishedAt ? formatDate(article.publishedAt) : formatDate(article.createdAt)}
+          </p>
+        </header>
 
-      {/* Thread Content */}
-      <div class='flex-1'>
         {body !== undefined
-          ? (
-            <div
-              class='text-charcoal dark:text-gray-200 prose dark:prose-invert max-w-none [&_a]:text-terracotta dark:[&_a]:text-terracotta-light hover:[&_a]:underline [&_ul]:list-disc [&_ol]:list-decimal [&_li]:ml-5 [&_p]:mb-4 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:p-4 [&_code]:text-sm [&_pre_code]:bg-transparent'
-              dangerouslySetInnerHTML={{ __html: body.html }}
-            />
-          )
+          ? <div class={postContentClass} dangerouslySetInnerHTML={{ __html: body.html }} />
           : thread.length === 0
-          ? (
-            <p class='text-charcoal-light dark:text-gray-400 text-center py-8'>
-              スレッドが見つかりませんでした
-            </p>
-          )
+          ? <EmptyText>スレッドが見つかりませんでした</EmptyText>
           : (
-            <div class='space-y-6 py-2'>
+            <div>
               {threadStatuses.map((status) => (
                 <PostView
                   key={status.id}
@@ -369,7 +303,7 @@ const ArticleDetailPage = () => {
               ))}
             </div>
           )}
-      </div>
+      </article>
     </div>
   );
 };

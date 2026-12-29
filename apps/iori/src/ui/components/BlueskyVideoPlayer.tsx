@@ -22,7 +22,7 @@ type Props = Readonly<{
 type Phase = 'poster' | 'playing' | 'link';
 
 const frameClass = 'relative block w-full max-h-96 overflow-hidden rounded-xl';
-const posterBackgroundClass = 'bg-sand dark:bg-gray-700';
+const posterBackgroundClass = 'bg-field';
 const posterClass = 'absolute inset-0 h-full w-full object-cover';
 
 const observeOffscreen: ObserveOffscreen = (target, onOffscreen) =>

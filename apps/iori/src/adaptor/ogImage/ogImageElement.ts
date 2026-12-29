@@ -1,6 +1,16 @@
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 
+const TITLE_LINE_HEIGHT = 1.4;
+
+// 入りきらない分は lineClamp が末尾を省略する。行数はカードの高さに収まる最大
+const titleStyleOf = (length: number) =>
+  length <= 40
+    ? { fontSize: 56, lineClamp: 4 }
+    : length <= 90
+    ? { fontSize: 44, lineClamp: 5 }
+    : { fontSize: 36, lineClamp: 6 };
+
 export const buildOgImageElement = (title: string, siteName: string) => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const element: any = {
@@ -10,93 +20,49 @@ export const buildOgImageElement = (title: string, siteName: string) => {
         width: '100%',
         height: '100%',
         display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'linear-gradient(135deg, #F8F6F1 0%, #F0EEE9 100%)',
-        position: 'relative',
+        padding: 56,
+        backgroundColor: '#f5f0e7',
+        backgroundImage: 'linear-gradient(225deg, #f4dccb 0%, #f5f0e7 45%)',
       },
-      children: [
-        {
-          type: 'div',
-          props: {
-            style: {
-              position: 'absolute',
-              top: -50,
-              right: -50,
-              width: 400,
-              height: 360,
-              borderRadius: '50%',
-              background: '#D49A82',
-              opacity: 0.15,
-            },
+      children: {
+        type: 'div',
+        props: {
+          style: {
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            width: '100%',
+            height: '100%',
+            padding: '56px 64px',
+            borderRadius: 32,
+            backgroundColor: '#fffcf8',
+            boxShadow: '0 6px 20px rgba(90, 50, 30, 0.08)',
           },
-        },
-        {
-          type: 'div',
-          props: {
-            style: {
-              position: 'absolute',
-              bottom: -30,
-              left: -50,
-              width: 300,
-              height: 280,
-              borderRadius: '50%',
-              background: '#D4C4A8',
-              opacity: 0.2,
-            },
-          },
-        },
-        {
-          type: 'div',
-          props: {
-            style: {
-              position: 'absolute',
-              bottom: 100,
-              right: 100,
-              width: 200,
-              height: 180,
-              borderRadius: '50%',
-              background: '#8FA88B',
-              opacity: 0.12,
-            },
-          },
-        },
-        {
-          type: 'div',
-          props: {
-            style: {
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '0 80px',
-              textAlign: 'center',
-            },
-            children: {
+          children: [
+            {
               type: 'div',
               props: {
                 style: {
-                  fontSize: 56,
+                  display: 'block',
+                  ...titleStyleOf([...title].length),
                   fontWeight: 700,
-                  color: '#5A5450',
-                  lineHeight: 1.3,
-                  maxWidth: 1000,
+                  color: '#3b302a',
+                  lineHeight: TITLE_LINE_HEIGHT,
                   wordBreak: 'break-word',
                 },
                 children: title,
               },
             },
-          },
+            {
+              type: 'div',
+              props: {
+                style: { display: 'flex', fontSize: 28, color: '#75675d' },
+                children: siteName,
+              },
+            },
+          ],
         },
-        {
-          type: 'div',
-          props: {
-            style: { position: 'absolute', bottom: 50, fontSize: 24, color: '#7A746E' },
-            children: siteName,
-          },
-        },
-      ],
+      },
     },
   };
 

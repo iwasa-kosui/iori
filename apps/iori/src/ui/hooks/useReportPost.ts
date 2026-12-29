@@ -50,7 +50,7 @@ export const useReportPost = (): UseReportPostReturn => {
         setIsReported(true);
       } catch (cause) {
         console.error('Failed to report:', cause);
-        setError(failureMessage('report', cause));
+        setError(failureMessage('通報', cause));
       } finally {
         setIsReporting(false);
       }

@@ -100,7 +100,7 @@ describe('NotificationItem', () => {
         },
       }));
 
-      expect(html).toContain('mentioned you');
+      expect(html).toContain('メンションしました');
       expect(html).toContain('hello &lt;b&gt;there&lt;/b&gt;');
       expect(html).toContain('href="https://bsky.app/profile/did:plc:carol/post/3kmention"');
     });

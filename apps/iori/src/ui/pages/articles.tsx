@@ -5,6 +5,21 @@ import type { Article } from '../../domain/article/article.ts';
 import { ARTICLES_URL } from '../api/mastodonClient.ts';
 import { keepsCachedView } from '../api/pageCache.ts';
 import { clearAllCache, readCache, writeCache } from '../api/responseCache.ts';
+import { Dialog } from '../components/Dialog.tsx';
+import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import { PageHeader } from '../components/PageHeader.tsx';
+import { PostMenu, type PostMenuItem } from '../components/PostMenu.tsx';
+import {
+  hintClass,
+  inputClass,
+  labelClass,
+  linkClass,
+  listCardClass,
+  listRowClass,
+  listRowHoverClass,
+  primaryButtonClass,
+  textButtonClass,
+} from '../components/styles.ts';
 import { articleHref } from './articleHref.ts';
 
 type ArticleWithStatus = Article & {
@@ -207,310 +222,165 @@ const ArticlesPage = () => {
     });
   };
 
-  const getStatusBadge = (status: Article['status']) => {
-    switch (status) {
+  const statusLabel = (article: ArticleWithStatus): string => {
+    if (article.isPublishing) return '公開中...';
+    if (article.isUnpublishing) return '処理中...';
+    if (article.isDeleting) return '削除中...';
+    switch (article.status) {
       case 'draft':
-        return (
-          <span class='px-2 py-1 text-xs font-medium rounded-full bg-warm-gray dark:bg-gray-700 text-charcoal-light dark:text-gray-400'>
-            下書き
-          </span>
-        );
+        return '下書き';
       case 'published':
-        return (
-          <span class='px-2 py-1 text-xs font-medium rounded-full bg-sage/30 dark:bg-sage-dark/30 text-sage-dark dark:text-sage'>
-            公開中
-          </span>
-        );
+        return '公開';
       case 'unpublished':
-        return (
-          <span class='px-2 py-1 text-xs font-medium rounded-full bg-sand dark:bg-sand/30 text-rust dark:text-sand'>
-            非公開
-          </span>
-        );
+        return '非公開';
     }
   };
+
+  const menuItemsOf = (article: ArticleWithStatus): readonly PostMenuItem[] => [
+    article.status === 'published'
+      ? {
+        key: 'unpublish',
+        label: '非公開にする',
+        kind: 'action',
+        onSelect: () => article.isUnpublishing ? undefined : handleUnpublish(article.articleId),
+      }
+      : {
+        key: 'publish',
+        label: '公開',
+        kind: 'action',
+        onSelect: () => article.isPublishing ? undefined : handlePublish(article.articleId),
+      },
+    {
+      key: 'delete',
+      label: '削除',
+      kind: 'action',
+      danger: true,
+      onSelect: () => article.isDeleting ? undefined : handleDelete(article.articleId),
+    },
+  ];
 
   const isPublicView = !isLoggedIn || authorFilter !== null;
 
   if (isLoading) {
-    return (
-      <div class='flex items-center justify-center py-8'>
-        <svg class='animate-spin h-8 w-8 text-terracotta' viewBox='0 0 24 24'>
-          <circle
-            class='opacity-25'
-            cx='12'
-            cy='12'
-            r='10'
-            stroke='currentColor'
-            stroke-width='4'
-            fill='none'
-          />
-          <path
-            class='opacity-75'
-            fill='currentColor'
-            d='M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z'
-          />
-        </svg>
-      </div>
-    );
+    return <Loading />;
   }
 
-  if (error) {
-    return (
-      <div class='text-red-500 text-center py-8'>
-        Error: {error}
-      </div>
-    );
-  }
+  if (error) return <Notice tone='error' class='py-8 text-center'>{error}</Notice>;
+
+  const displayArticles = isPublicView ? articles.filter((a) => a.status === 'published') : articles;
+
+  const closeCreateModal = () => {
+    setShowCreateModal(false);
+    setCreateError(null);
+  };
 
   return (
-    <div class='flex flex-col h-full'>
-      {/* Header */}
-      <div class='flex items-center justify-between mb-6 flex-shrink-0'>
-        <h1 class='text-xl font-semibold text-charcoal dark:text-white'>
-          記事
-        </h1>
+    <div>
+      <PageHeader title={authorFilter === null ? '記事' : `@${authorFilter} の記事`}>
+        {authorFilter !== null && (
+          <a href='/articles' class={`${linkClass} inline-flex min-h-11 flex-shrink-0 items-center text-sm`}>
+            すべての記事
+          </a>
+        )}
         {!isPublicView && (
-          <button
-            type='button'
-            onClick={() => setShowCreateModal(true)}
-            class='px-4 py-2 bg-terracotta hover:bg-terracotta-dark text-white text-sm font-medium rounded-clay transition-all shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98] flex items-center gap-2'
-          >
-            <svg class='w-4 h-4' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-              <path stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M12 4v16m8-8H4' />
-            </svg>
+          <button type='button' onClick={() => setShowCreateModal(true)} class={primaryButtonClass}>
             新規作成
           </button>
         )}
-      </div>
+      </PageHeader>
 
-      {authorFilter !== null && (
-        <div class='flex items-center justify-between gap-4 mb-4 flex-shrink-0'>
-          <h2 class='text-lg font-medium text-charcoal dark:text-white truncate'>
-            @{authorFilter} の記事
-          </h2>
-          <a
-            href='/articles'
-            class='text-sm text-terracotta hover:text-terracotta-dark dark:hover:text-terracotta-light transition-colors flex-shrink-0'
-          >
-            すべての記事
-          </a>
-        </div>
-      )}
-
-      {/* Articles List */}
-      {(() => {
-        const displayArticles = isPublicView ? articles.filter((a) => a.status === 'published') : articles;
-
-        if (displayArticles.length === 0) {
-          return (
-            <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-8 text-center'>
-              <div class='w-16 h-16 mx-auto mb-4 rounded-clay bg-sand-light dark:bg-gray-700 flex items-center justify-center shadow-clay-sm'>
-                <svg
-                  class='w-8 h-8 text-charcoal-light dark:text-gray-500'
-                  fill='none'
-                  stroke='currentColor'
-                  viewBox='0 0 24 24'
-                >
-                  <path
-                    stroke-linecap='round'
-                    stroke-linejoin='round'
-                    stroke-width='1.5'
-                    d='M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'
-                  />
-                </svg>
-              </div>
-              <p class='text-charcoal-light dark:text-gray-400'>
-                {isPublicView ? '公開中の記事がありません' : 'まだ記事がありません'}
-              </p>
-              {!isPublicView && (
-                <p class='text-warm-gray-dark dark:text-gray-500 text-sm mt-1'>
-                  投稿とそのスレッドを記事として公開できます
-                </p>
-              )}
-            </div>
-          );
-        }
-
-        // Public view: card view without admin buttons
-        if (isPublicView) {
-          return (
-            <div class='space-y-6'>
-              {displayArticles.map((article) => (
-                <div
-                  key={article.articleId}
-                  class='relative bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-5 clay-hover-lift hover:shadow-clay-hover dark:hover:shadow-clay-dark-hover transition-all'
-                >
-                  <h2 class='text-xl font-semibold text-charcoal dark:text-white mb-2'>
+      {displayArticles.length === 0
+        ? <EmptyText>{isPublicView ? '公開中の記事がありません' : 'まだ記事がありません'}</EmptyText>
+        : (
+          <div class={listCardClass}>
+            {displayArticles.map((article) => (
+              <div key={article.articleId} class={`${listRowClass} ${listRowHoverClass} relative`}>
+                <div class='min-w-0 flex-1'>
+                  <h2 class='break-words text-lg font-bold text-ink'>
                     <a
                       href={articleHref(article, authorUsername)}
-                      class="after:content-[''] after:absolute after:inset-0"
+                      class="after:absolute after:inset-0 after:content-['']"
                     >
                       {article.title}
                     </a>
                   </h2>
-                  <p class='text-sm text-charcoal-light dark:text-gray-400'>
-                    {article.publishedAt && formatDate(article.publishedAt)}
+                  <p class='flex flex-wrap items-center gap-x-3 text-sm text-muted'>
+                    {!isPublicView && <span>{statusLabel(article)}</span>}
+                    <span>{formatDate(article.publishedAt ?? article.createdAt)}</span>
+                    {isPublicView && article.authorUsername && (
+                      <a
+                        href={`/articles?author=${encodeURIComponent(article.authorUsername)}`}
+                        class={`${linkClass} relative z-10 inline-flex min-h-10 items-center`}
+                      >
+                        @{article.authorUsername}
+                      </a>
+                    )}
                   </p>
-                  {article.authorUsername && (
-                    <a
-                      href={`/articles?author=${encodeURIComponent(article.authorUsername)}`}
-                      class='relative z-10 inline-block mt-2 text-sm text-terracotta hover:text-terracotta-dark dark:hover:text-terracotta-light transition-colors'
-                    >
-                      @{article.authorUsername}
-                    </a>
-                  )}
                 </div>
-              ))}
-            </div>
-          );
-        }
-
-        // Logged-in users: full admin view
-        return (
-          <div class='space-y-4'>
-            {displayArticles.map((article) => (
-              <div
-                key={article.articleId}
-                class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-5 clay-hover-lift hover:shadow-clay-hover dark:hover:shadow-clay-dark-hover transition-all'
-              >
-                <div class='flex items-start justify-between gap-4'>
-                  <div class='flex-1 min-w-0'>
-                    <div class='flex items-center gap-2 mb-2'>
-                      {getStatusBadge(article.status)}
-                      {article.publishedAt && (
-                        <span class='text-xs text-charcoal-light dark:text-gray-400'>
-                          {formatDate(article.publishedAt)}に公開
-                        </span>
-                      )}
-                    </div>
-                    <a
-                      href={articleHref(article, authorUsername)}
-                      class='text-lg font-medium text-charcoal dark:text-white truncate hover:text-terracotta dark:hover:text-terracotta-light transition-colors block'
-                    >
-                      {article.title}
-                    </a>
-                    <p class='text-sm text-charcoal-light dark:text-gray-400 mt-1'>
-                      作成: {formatDate(article.createdAt)}
-                    </p>
+                {!isPublicView && (
+                  <div class='relative z-10 flex-shrink-0'>
+                    <PostMenu items={menuItemsOf(article)} />
                   </div>
-                  <div class='flex items-center gap-2 flex-shrink-0'>
-                    {article.status === 'draft' || article.status === 'unpublished'
-                      ? (
-                        <button
-                          type='button'
-                          onClick={() => handlePublish(article.articleId)}
-                          disabled={article.isPublishing}
-                          class='px-3 py-1.5 bg-sage-dark hover:bg-sage disabled:opacity-50 text-white text-sm font-medium rounded-xl transition-all shadow-clay-sm'
-                        >
-                          {article.isPublishing ? '公開中...' : '公開'}
-                        </button>
-                      )
-                      : (
-                        <button
-                          type='button'
-                          onClick={() => handleUnpublish(article.articleId)}
-                          disabled={article.isUnpublishing}
-                          class='px-3 py-1.5 bg-sand hover:bg-sand-light disabled:opacity-50 text-rust text-sm font-medium rounded-xl transition-all shadow-clay-sm'
-                        >
-                          {article.isUnpublishing ? '処理中...' : '非公開'}
-                        </button>
-                      )}
-                    <button
-                      type='button'
-                      onClick={() => handleDelete(article.articleId)}
-                      disabled={article.isDeleting}
-                      class='px-3 py-1.5 bg-terracotta hover:bg-terracotta-dark disabled:opacity-50 text-white text-sm font-medium rounded-xl transition-all shadow-clay-sm'
-                    >
-                      {article.isDeleting ? '削除中...' : '削除'}
-                    </button>
-                  </div>
-                </div>
+                )}
               </div>
             ))}
           </div>
-        );
-      })()}
+        )}
 
-      {/* Create Modal */}
       {!isPublicView && showCreateModal && (
-        <div
-          class='fixed inset-0 bg-charcoal/50 backdrop-blur-sm flex items-center justify-center z-50'
-          onClick={() => setShowCreateModal(false)}
+        <Dialog
+          labelledBy='article-dialog-title'
+          canClose={!isCreating}
+          onClose={closeCreateModal}
+          class='w-[calc(100%-32px)] max-w-[440px] overflow-y-auto rounded-dialog p-5'
         >
-          <div
-            class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-6 w-full max-w-md mx-4'
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 class='text-lg font-semibold text-charcoal dark:text-white mb-4'>
-              新しい記事を作成
-            </h2>
+          <h2 id='article-dialog-title' class='mb-4 text-lg font-bold text-ink'>新しい記事を作成</h2>
 
-            {createError && (
-              <div class='mb-4 p-3 bg-terracotta-light/30 dark:bg-terracotta-dark/30 text-terracotta-dark dark:text-terracotta-light rounded-xl text-sm'>
-                {createError}
-              </div>
-            )}
+          {createError && <Notice tone='error' class='mb-3'>{createError}</Notice>}
 
-            <div class='space-y-4'>
-              <div>
-                <label class='block text-sm font-medium text-charcoal dark:text-gray-300 mb-1'>
-                  投稿ID
-                </label>
-                <input
-                  type='text'
-                  value={newArticlePostId}
-                  onInput={(e) => setNewArticlePostId((e.target as HTMLInputElement).value)}
-                  placeholder='スレッドのルート投稿のID'
-                  class='w-full px-4 py-3 rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset'
-                />
-                <p class='text-xs text-charcoal-light dark:text-gray-400 mt-1'>
-                  投稿URLの最後の部分（UUID）を入力してください
-                </p>
-              </div>
-
-              <div>
-                <label class='block text-sm font-medium text-charcoal dark:text-gray-300 mb-1'>
-                  タイトル
-                </label>
-                <input
-                  type='text'
-                  value={newArticleTitle}
-                  onInput={(e) => setNewArticleTitle((e.target as HTMLInputElement).value)}
-                  placeholder='記事のタイトル'
-                  maxLength={200}
-                  class='w-full px-4 py-3 rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset'
-                />
-              </div>
+          <div class='space-y-4'>
+            <div>
+              <label for='article-post-id' class={labelClass}>投稿ID</label>
+              <input
+                id='article-post-id'
+                type='text'
+                value={newArticlePostId}
+                onInput={(e) => setNewArticlePostId((e.target as HTMLInputElement).value)}
+                aria-describedby='article-post-id-hint'
+                class={inputClass}
+              />
+              <p id='article-post-id-hint' class={`${hintClass} mt-1`}>
+                スレッドの最初の投稿の URL 末尾（UUID）を入力します
+              </p>
             </div>
 
-            <div class='flex gap-2 justify-end mt-6'>
-              <button
-                type='button'
-                onClick={() => {
-                  setShowCreateModal(false);
-                  setCreateError(null);
-                }}
-                class='px-4 py-2 text-charcoal-light dark:text-gray-400 hover:text-charcoal dark:hover:text-gray-200 text-sm transition-colors'
-                disabled={isCreating}
-              >
-                キャンセル
-              </button>
-              <button
-                type='button'
-                onClick={handleCreateArticle}
-                class={`px-5 py-2 text-white text-sm font-medium rounded-clay transition-all ${
-                  isCreating || !newArticlePostId.trim() || !newArticleTitle.trim()
-                    ? 'bg-warm-gray-dark cursor-not-allowed'
-                    : 'bg-terracotta hover:bg-terracotta-dark shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98]'
-                }`}
-                disabled={isCreating || !newArticlePostId.trim() || !newArticleTitle.trim()}
-              >
-                {isCreating ? '作成中...' : '作成'}
-              </button>
+            <div>
+              <label for='article-title' class={labelClass}>タイトル</label>
+              <input
+                id='article-title'
+                type='text'
+                value={newArticleTitle}
+                onInput={(e) => setNewArticleTitle((e.target as HTMLInputElement).value)}
+                maxLength={200}
+                class={inputClass}
+              />
             </div>
           </div>
-        </div>
+
+          <div class='mt-5 flex justify-end gap-3'>
+            <button type='button' onClick={closeCreateModal} class={textButtonClass} disabled={isCreating}>
+              キャンセル
+            </button>
+            <button
+              type='button'
+              onClick={handleCreateArticle}
+              class={primaryButtonClass}
+              disabled={isCreating || !newArticlePostId.trim() || !newArticleTitle.trim()}
+            >
+              {isCreating ? '作成中...' : '作成'}
+            </button>
+          </div>
+        </Dialog>
       )}
     </div>
   );

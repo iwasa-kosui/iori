@@ -11,6 +11,8 @@ import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { blueskyItemActionProps, type BlueskyPostActions } from './blueskyPostActions.ts';
 import { BlueskyQuoteModal, BlueskyReplyModal } from './BlueskyReplyModal.tsx';
 import { BlueskyTimelineItemView } from './BlueskyTimelineItemView.tsx';
+import { EmptyText, LoadFailure, Loading } from './Notice.tsx';
+import { secondaryButtonClass } from './styles.ts';
 
 type PostListState =
   | Readonly<{ kind: 'loading' }>
@@ -21,10 +23,6 @@ type PostListState =
     cursor: string | undefined;
     loadMoreFailed: string | null;
   }>;
-
-const mutedTextClass = 'text-charcoal-light dark:text-gray-400 mb-4';
-const retryButtonClass =
-  'rounded-clay bg-terracotta text-white px-4 py-2 shadow-clay-sm disabled:opacity-50 disabled:cursor-not-allowed';
 
 const itemKey = (item: IoriBlueskyTimelineItemBody): string => item.feedItemId;
 
@@ -112,34 +110,21 @@ export const BlueskyPostList = ({ load, emptyMessage, failureMessage }: Props) =
     isFirstPageSettled: state.kind !== 'loading',
   });
 
-  if (state.kind === 'loading') return <p class={mutedTextClass}>読み込んでいます</p>;
-  if (state.kind === 'error') {
-    return (
-      <div class='space-y-3'>
-        <p class={mutedTextClass}>{state.message}</p>
-        <button type='button' class={retryButtonClass} onClick={loadFirstPage}>もう一度読み込む</button>
-      </div>
-    );
-  }
-  if (state.items.length === 0) {
-    return (
-      <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-8 text-center'>
-        <p class='text-charcoal-light dark:text-gray-400'>{emptyMessage}</p>
-      </div>
-    );
-  }
+  if (state.kind === 'loading') return <Loading />;
+  if (state.kind === 'error') return <LoadFailure message={state.message} onRetry={loadFirstPage} />;
+  if (state.items.length === 0) return <EmptyText>{emptyMessage}</EmptyText>;
   const retryCursor = state.loadMoreFailed === null ? undefined : state.cursor;
   return (
     <>
-      <div class='space-y-6 py-2'>
+      <div>
         {state.items.map((item) => (
           <BlueskyTimelineItemView key={item.feedItemId} item={item} {...blueskyItemActionProps(actions, item)} />
         ))}
       </div>
       {retryCursor !== undefined && (
-        <div class='py-4 space-y-3'>
-          <p class='text-charcoal-light dark:text-gray-400'>{state.loadMoreFailed}</p>
-          <button type='button' class={retryButtonClass} onClick={() => void loadMore(retryCursor)}>
+        <div class='space-y-3 py-4 text-center'>
+          <p class='text-sm text-danger'>{state.loadMoreFailed}</p>
+          <button type='button' class={secondaryButtonClass} onClick={() => void loadMore(retryCursor)}>
             もう一度読み込む
           </button>
         </div>

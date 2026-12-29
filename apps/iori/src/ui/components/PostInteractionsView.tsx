@@ -7,21 +7,21 @@ import type {
 import { safeAbsoluteUrl } from '../../helper/safeUrl.ts';
 import { hasInteractions, interactionAccountLink } from './postInteractions.ts';
 
-const rowClass = 'flex items-center gap-2 min-w-0 rounded-clay px-2 py-1';
+const rowClass = 'flex min-w-0 items-center gap-2 rounded-xl px-2 py-1';
 
 const AccountRow = ({ account }: Readonly<{ account: IoriInteractionAccount }>) => {
   const avatar = safeAbsoluteUrl(account.avatar);
   const link = interactionAccountLink(account);
   const body = (
     <>
-      <span class='w-7 h-7 blob-avatar bg-terracotta dark:bg-gray-600 flex items-center justify-center text-white font-semibold text-xs flex-shrink-0 overflow-hidden'>
+      <span class='w-7 h-7 rounded-full bg-line flex items-center justify-center text-ink font-semibold text-xs flex-shrink-0 overflow-hidden'>
         {avatar === undefined
           ? account.acct.charAt(0).toUpperCase()
-          : <img src={avatar} alt='' class='w-7 h-7 blob-avatar object-cover' loading='lazy' />}
+          : <img src={avatar} alt='' class='w-7 h-7 rounded-full object-cover' loading='lazy' />}
       </span>
       <span class='min-w-0 flex flex-wrap items-baseline gap-x-2'>
-        <span class='text-sm font-semibold text-charcoal dark:text-white truncate'>{account.display_name}</span>
-        <span class='text-xs text-charcoal-light dark:text-gray-400 truncate'>@{account.acct}</span>
+        <span class='text-sm font-semibold text-ink truncate'>{account.display_name}</span>
+        <span class='text-xs text-muted truncate'>@{account.acct}</span>
       </span>
     </>
   );
@@ -33,7 +33,7 @@ const AccountRow = ({ account }: Readonly<{ account: IoriInteractionAccount }>) 
           <a
             href={link.href}
             {...(link.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-            class={`${rowClass} hover:bg-sand-light dark:hover:bg-gray-700 transition-colors`}
+            class={`${rowClass} hover:bg-paper`}
           >
             {body}
           </a>
@@ -47,9 +47,9 @@ const Group = (
 ) =>
   accounts.length === 0 ? null : (
     <details class='group'>
-      <summary class='cursor-pointer select-none inline-flex items-center gap-1 px-3 py-1 text-sm rounded-full bg-sand-light dark:bg-gray-700 text-charcoal dark:text-gray-200 hover:bg-terracotta-light/20 dark:hover:bg-terracotta-dark/20 transition-colors'>
+      <summary class='min-h-10 cursor-pointer select-none py-2 text-sm text-muted hover:text-ink touch:min-h-11'>
         {label}
-        <span class='text-xs'>{accounts.length}</span>
+        <span class='ml-1 text-xs'>{accounts.length}</span>
       </summary>
       <ul class='mt-2 mb-1 space-y-0.5'>
         {accounts.map((account) => <AccountRow key={`${account.acct}`} account={account} />)}
@@ -62,7 +62,7 @@ type Props = Readonly<{ interactions: IoriStatusInteractionsResponse | null }>;
 export const PostInteractionsView = ({ interactions }: Props) => {
   if (interactions === null || !hasInteractions(interactions)) return null;
   return (
-    <section aria-label='この投稿への反応' class='mt-3 space-y-2'>
+    <section aria-label='この投稿への反応' class='mb-3 flex flex-wrap items-start gap-x-4 px-4'>
       <Group label='リポスト' accounts={interactions.reblogged_by} />
       <Group label='いいね' accounts={interactions.favourited_by} />
       {interactions.reactions.map((reaction) => {
@@ -72,7 +72,14 @@ export const PostInteractionsView = ({ interactions }: Props) => {
             key={reaction.name}
             label={emojiUrl === undefined
               ? reaction.name
-              : <img src={emojiUrl} alt={reaction.name} title={reaction.name} class='w-4 h-4 object-contain' />}
+              : (
+                <img
+                  src={emojiUrl}
+                  alt={reaction.name}
+                  title={reaction.name}
+                  class='inline-block w-4 h-4 object-contain'
+                />
+              )}
             accounts={reaction.accounts}
           />
         );

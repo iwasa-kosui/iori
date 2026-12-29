@@ -4,9 +4,20 @@ import { render } from 'hono/jsx/dom';
 import { fetchPublicTimeline, isUnauthorizedError } from '../api/mastodonClient.ts';
 import { addRelay, fetchRelays, type Relay } from '../api/relays.ts';
 import { clearAllCache } from '../api/responseCache.ts';
+import { CloseButton } from '../components/CloseButton.tsx';
+import { Dialog } from '../components/Dialog.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
+import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import { PageHeader } from '../components/PageHeader.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { statusActionProps } from '../components/statusActionProps.ts';
+import {
+  inputClass,
+  labelClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  textButtonClass,
+} from '../components/styles.ts';
 import { usePublicTimeline } from '../hooks/usePublicTimeline.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
@@ -76,81 +87,38 @@ const FederatedTimelinePage = () => {
 
   if (isLoading) {
     return (
-      <section class='space-y-6 py-2'>
-        <h1 class='text-2xl font-bold text-charcoal dark:text-white'>Federated Timeline</h1>
-        <div class='flex items-center justify-center py-8'>
-          <svg class='animate-spin h-8 w-8 text-terracotta' viewBox='0 0 24 24'>
-            <circle class='opacity-25' cx='12' cy='12' r='10' stroke='currentColor' stroke-width='4' fill='none' />
-            <path
-              class='opacity-75'
-              fill='currentColor'
-              d='M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z'
-            />
-          </svg>
-        </div>
+      <section>
+        <PageHeader title='連合タイムライン' />
+        <Loading />
       </section>
     );
   }
 
+  const openRelayModal = () => {
+    setShowRelayModal(true);
+    window.location.hash = 'add-relay';
+  };
+  const closeRelayModal = () => {
+    setShowRelayModal(false);
+    window.location.hash = '';
+  };
+
   return (
-    <section class='space-y-6 py-2'>
+    <section>
       <FediverseReplyModal dialog={reply} />
-      <div class='flex items-center justify-between mb-2'>
-        <h1 class='text-2xl font-bold text-charcoal dark:text-white'>
-          Federated Timeline
-        </h1>
-        <div class='flex items-center gap-4'>
-          <a
-            href='/'
-            class='text-sm text-charcoal-light dark:text-gray-400 hover:text-terracotta dark:hover:text-terracotta-light transition-colors'
-          >
-            Home
-          </a>
-          <button
-            type='button'
-            onClick={() => {
-              setShowRelayModal(true);
-              window.location.hash = 'add-relay';
-            }}
-            class='text-sm text-terracotta hover:text-terracotta-dark dark:text-terracotta-light dark:hover:text-terracotta transition-colors'
-          >
-            Add Relay
-          </button>
-        </div>
-      </div>
+      <PageHeader title='連合タイムライン'>
+        <button type='button' onClick={openRelayModal} class={secondaryButtonClass}>リレーを追加</button>
+      </PageHeader>
 
-      {/* Connected Relays */}
       {relays.length > 0 && (
-        <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-4 mb-4'>
-          <h2 class='text-sm font-semibold text-charcoal dark:text-white mb-2'>
-            Connected Relays ({relays.length})
-          </h2>
-          <div class='flex flex-wrap gap-2'>
-            {relays.map((relay) => (
-              <span
-                key={relay.relayId}
-                class={`inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full ${
-                  relay.status === 'accepted'
-                    ? 'bg-sage/20 text-sage-dark dark:bg-sage-dark/20 dark:text-sage'
-                    : 'bg-sand/20 text-sand-dark dark:bg-sand-dark/20 dark:text-sand'
-                }`}
-              >
-                <span
-                  class={`w-2 h-2 rounded-full ${relay.status === 'accepted' ? 'bg-sage' : 'bg-sand animate-pulse'}`}
-                />
-                {new URL(relay.actorUri).host}
-                <span class='text-[10px] opacity-70'>
-                  ({relay.status === 'accepted' ? 'active' : 'pending'})
-                </span>
-              </span>
-            ))}
-          </div>
-        </div>
+        <ul aria-label='接続中のリレー' class='mb-3 flex flex-wrap gap-x-4 px-1 text-xs text-muted'>
+          {relays.map((relay) => (
+            <li key={relay.relayId}>
+              {new URL(relay.actorUri).host}（{relay.status === 'accepted' ? '接続済み' : '承認待ち'}）
+            </li>
+          ))}
+        </ul>
       )}
-
-      <p class='text-sm text-charcoal-light dark:text-gray-400 mb-4'>
-        Posts from connected relay servers
-      </p>
 
       {items.length > 0
         ? (
@@ -164,110 +132,45 @@ const FederatedTimelinePage = () => {
             />
           ))
         )
-        : (
-          <div class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-6 text-center'>
-            <p class='text-charcoal-light dark:text-gray-400'>
-              No posts from relay servers yet
-            </p>
-            <p class='text-sm text-charcoal-light dark:text-gray-500 mt-2'>
-              <button
-                type='button'
-                onClick={() => {
-                  setShowRelayModal(true);
-                  window.location.hash = 'add-relay';
-                }}
-                class='text-terracotta hover:underline'
-              >
-                Add a relay server
-              </button>{' '}
-              to see posts from other instances
-            </p>
-          </div>
-        )}
+        : <EmptyText>リレーから届いた投稿はまだありません</EmptyText>}
 
-      {/* Add Relay Modal */}
       {showRelayModal && (
-        <div
-          class='fixed inset-0 bg-charcoal/50 backdrop-blur-sm flex items-center justify-center z-50'
-          onClick={() => {
-            setShowRelayModal(false);
-            window.location.hash = '';
-          }}
+        <Dialog
+          labelledBy='relay-dialog-title'
+          canClose={!isSubscribing}
+          onClose={closeRelayModal}
+          class='w-[calc(100%-32px)] max-w-[440px] overflow-y-auto rounded-dialog p-5'
         >
-          <div
-            class='bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-6 w-full max-w-md mx-4'
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div class='flex items-center justify-between mb-4'>
-              <h2 class='text-lg font-semibold text-charcoal dark:text-white'>
-                Add Relay Server
-              </h2>
-              <button
-                type='button'
-                onClick={() => {
-                  setShowRelayModal(false);
-                  window.location.hash = '';
-                }}
-                class='p-2 text-charcoal-light dark:text-gray-400 hover:text-charcoal dark:hover:text-gray-200 transition-colors rounded-xl hover:bg-sand-light dark:hover:bg-gray-700'
-              >
-                <svg class='w-5 h-5' fill='none' viewBox='0 0 24 24' stroke='currentColor'>
-                  <path stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M6 18L18 6M6 6l12 12' />
-                </svg>
-              </button>
+          <div class='mb-3 flex items-center justify-between'>
+            <h2 id='relay-dialog-title' class='text-lg font-bold text-ink'>リレーを追加</h2>
+            <CloseButton onClick={closeRelayModal} />
+          </div>
+
+          <form onSubmit={handleRelaySubmit} class='space-y-4'>
+            <div>
+              <label for='federated-relay-uri' class={labelClass}>リレーの Actor URI</label>
+              <input
+                id='federated-relay-uri'
+                type='url'
+                value={relayUri}
+                onInput={(e) => setRelayUri((e.target as HTMLInputElement).value)}
+                placeholder='https://relay.example.com/actor'
+                required
+                class={inputClass}
+              />
             </div>
 
-            <form onSubmit={handleRelaySubmit} class='space-y-4'>
-              <div>
-                <label class='block text-sm font-medium text-charcoal dark:text-gray-300 mb-1'>
-                  Relay Actor URI
-                </label>
-                <input
-                  type='url'
-                  value={relayUri}
-                  onInput={(e) => setRelayUri((e.target as HTMLInputElement).value)}
-                  placeholder='https://relay.example.com/actor'
-                  required
-                  class='w-full px-4 py-3 rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset transition-all'
-                />
-                <p class='mt-1 text-xs text-charcoal-light dark:text-gray-500'>
-                  Enter the ActivityPub actor URI of the relay server
-                </p>
-              </div>
+            {relayError && <Notice tone='error'>{relayError}</Notice>}
+            {relaySuccess && <Notice tone='success'>購読の申請を送りました。リレーの承認を待っています。</Notice>}
 
-              {relayError && (
-                <div class='p-3 rounded-clay bg-terracotta/10 text-terracotta-dark dark:text-terracotta-light text-sm'>
-                  {relayError}
-                </div>
-              )}
-
-              {relaySuccess && (
-                <div class='p-3 rounded-clay bg-sage/10 text-sage-dark dark:text-sage text-sm'>
-                  Relay subscription request sent! Waiting for approval...
-                </div>
-              )}
-
-              <div class='flex gap-2 justify-end'>
-                <button
-                  type='button'
-                  onClick={() => {
-                    setShowRelayModal(false);
-                    window.location.hash = '';
-                  }}
-                  class='px-4 py-2 text-charcoal-light dark:text-gray-400 hover:text-charcoal dark:hover:text-gray-200 text-sm transition-colors'
-                >
-                  Cancel
-                </button>
-                <button
-                  type='submit'
-                  disabled={isSubscribing}
-                  class='px-5 py-2 bg-terracotta hover:bg-terracotta-dark text-white text-sm font-medium rounded-clay transition-all shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed'
-                >
-                  {isSubscribing ? 'Subscribing...' : 'Subscribe'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div class='flex justify-end gap-3'>
+              <button type='button' onClick={closeRelayModal} class={textButtonClass}>キャンセル</button>
+              <button type='submit' disabled={isSubscribing} class={primaryButtonClass}>
+                {isSubscribing ? '追加中...' : '追加'}
+              </button>
+            </div>
+          </form>
+        </Dialog>
       )}
     </section>
   );

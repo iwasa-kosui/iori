@@ -173,8 +173,8 @@ describe('mastodon client requests', () => {
 
     expect(isUnprocessableError(error)).toBe(true);
     expect((error as Error).message).toBe('Validation failed: Reblog of this status is not allowed');
-    expect(failureMessage('repost', error)).toBe(
-      'Failed to repost: Validation failed: Reblog of this status is not allowed',
+    expect(failureMessage('リポスト', error)).toBe(
+      'リポストに失敗しました: Validation failed: Reblog of this status is not allowed',
     );
   });
 
@@ -185,9 +185,11 @@ describe('mastodon client requests', () => {
     stubFetch(jsonResponse({ error: 'Bluesky request failed' }, { status: 502 }));
     const requestError = await likeBlueskyPost('x').catch((e: unknown) => e);
 
-    expect(blueskyFailureMessage('like', loginError)).toBe('Bluesky にログインできないため、操作できませんでした。');
-    expect(blueskyFailureMessage('like', requestError)).toBe('Failed to like: Bluesky request failed');
-    expect(blueskyFailureMessage('like', new TypeError('Failed to fetch'))).toBe('Failed to like. Please try again.');
+    expect(blueskyFailureMessage('いいね', loginError)).toBe('Bluesky にログインできないため、操作できませんでした。');
+    expect(blueskyFailureMessage('いいね', requestError)).toBe('いいねに失敗しました: Bluesky request failed');
+    expect(blueskyFailureMessage('いいね', new TypeError('Failed to fetch'))).toBe(
+      'いいねに失敗しました。もう一度お試しください。',
+    );
   });
 
   it.each([

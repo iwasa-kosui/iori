@@ -1,6 +1,7 @@
 import type { IoriBlueskyChatConvoBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
 import { safeAbsoluteUrl } from '../../helper/safeUrl.ts';
 import { chatConvoPath, convoTitle, formatChatTime, lastMessageSummary } from '../hooks/blueskyChat.ts';
+import { listRowClass, listRowHoverClass, postAvatarClass } from './styles.ts';
 
 type Props = Readonly<{ convo: IoriBlueskyChatConvoBody; now: number }>;
 
@@ -13,52 +14,39 @@ export const BlueskyChatConvoRow = ({ convo, now }: Props) => {
     <a
       href={chatConvoPath(convo.id)}
       data-testid='bluesky-chat-convo'
-      class='flex items-center gap-3 bg-cream dark:bg-gray-800 rounded-clay shadow-clay dark:shadow-clay-dark p-4 hover:bg-sand-light dark:hover:bg-gray-700 transition-colors'
+      class={`${listRowClass} ${convo.unreadCount > 0 ? 'bg-field' : listRowHoverClass}`}
     >
-      <span class='w-10 h-10 blob-avatar bg-terracotta dark:bg-gray-600 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0 shadow-clay-sm overflow-hidden'>
+      <span class={postAvatarClass}>
         {avatar === undefined
           ? title.charAt(0).toUpperCase()
-          : <img src={avatar} alt='' class='w-10 h-10 blob-avatar object-cover' loading='lazy' />}
+          : <img src={avatar} alt='' class='h-11 w-11 rounded-full object-cover' loading='lazy' />}
       </span>
       <span class='min-w-0 flex-1'>
-        <span class='flex items-baseline gap-x-2'>
-          <span class='font-semibold text-charcoal dark:text-white truncate'>{title}</span>
+        <span class='flex items-baseline gap-x-1.5'>
+          <span class='min-w-0 truncate font-bold text-ink'>{title}</span>
           {peer !== undefined && (
-            <span class='text-sm text-charcoal-light dark:text-gray-400 truncate'>@{peer.handle}</span>
+            <span class='min-w-0 flex-[0_100_auto] truncate text-sm text-muted'>@{peer.handle}</span>
           )}
-          {convo.muted && (
-            <span class='text-xs rounded-full bg-sand-light dark:bg-gray-700 px-2 py-0.5 text-charcoal-light dark:text-gray-300 flex-shrink-0'>
-              ミュート中
+          {convo.muted && <span class='flex-shrink-0 text-xs text-muted'>ミュート中</span>}
+          {sentAt !== null && (
+            <time dateTime={new Date(sentAt).toISOString()} class='ml-auto flex-shrink-0 pl-2 text-sm text-muted'>
+              {formatChatTime(sentAt, now)}
+            </time>
+          )}
+        </span>
+        <span class='mt-0.5 flex items-center gap-2'>
+          <span
+            class={`min-w-0 flex-1 truncate text-sm ${convo.unreadCount > 0 ? 'font-semibold text-ink' : 'text-muted'}`}
+          >
+            {lastMessageSummary(convo.lastMessage)}
+          </span>
+          {convo.unreadCount > 0 && (
+            <span class='nav-count flex-shrink-0'>
+              {convo.unreadCount}
+              <span class='sr-only'>件の未読</span>
             </span>
           )}
         </span>
-        <span
-          class={`block mt-1 text-sm truncate ${
-            convo.unreadCount > 0
-              ? 'font-semibold text-charcoal dark:text-white'
-              : 'text-charcoal-light dark:text-gray-400'
-          }`}
-        >
-          {lastMessageSummary(convo.lastMessage)}
-        </span>
-      </span>
-      <span class='flex flex-col items-end gap-1 flex-shrink-0'>
-        {sentAt !== null && (
-          <time
-            dateTime={new Date(sentAt).toISOString()}
-            class='text-xs text-charcoal-light dark:text-gray-400'
-          >
-            {formatChatTime(sentAt, now)}
-          </time>
-        )}
-        {convo.unreadCount > 0 && (
-          <span
-            aria-label='未読のメッセージ'
-            class='min-w-[1.25rem] h-5 px-1.5 rounded-full bg-terracotta text-white text-xs font-bold leading-5 text-center'
-          >
-            {convo.unreadCount}
-          </span>
-        )}
       </span>
     </a>
   );

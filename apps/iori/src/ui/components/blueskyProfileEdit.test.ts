@@ -9,6 +9,7 @@ import {
   editStateAfterSave,
   editStateOfLoaded,
   graphemeCounterLabel,
+  isBlueskyProfileChanged,
   isWithinGraphemeLimit,
   selectedImageFile,
 } from './blueskyProfileEdit.ts';
@@ -56,14 +57,14 @@ describe('blueskyProfileImageProblem', () => {
 
   it('JPEG と PNG 以外は、種類の理由で断る', () => {
     expect(blueskyProfileImageProblem({ type: 'image/webp', size: 10 }, 'アバター'))
-      .toBe('アバターは JPEG か PNG の画像を選んでください');
+      .toBe('アバターは JPEG か PNG の画像を選択してください');
     expect(blueskyProfileImageProblem({ type: 'image/gif', size: 10 }, 'バナー'))
-      .toBe('バナーは JPEG か PNG の画像を選んでください');
+      .toBe('バナーは JPEG か PNG の画像を選択してください');
   });
 
   it('1,000,000 バイトを超えたら、大きさの理由で断る', () => {
     expect(blueskyProfileImageProblem({ type: 'image/jpeg', size: 1_000_001 }, 'バナー'))
-      .toBe('バナーは 1MB 以下の画像にしてください');
+      .toBe('バナーは 1MB 以下の画像を選択してください');
   });
 });
 
@@ -164,16 +165,34 @@ describe('editStateAfterSave', () => {
   it('取り直したプロフィールで cid と画像を更新し、フォームの値は送った値のまま維持する', () => {
     const refetched = { displayName: '古い反映', description: '古い反映', cid: 'bafynew', avatar: 'new.jpg' };
 
-    expect(editStateAfterSave(current, { cid: 'bafynew' }, refetched)).toEqual({
+    expect(editStateAfterSave(current, { cid: 'bafynew' }, refetched, current.form)).toEqual({
       profile: refetched,
       form: { displayName: '送った名前', description: '送った紹介' },
     });
   });
 
-  it('取り直しに失敗したら、現在のプロフィールの cid だけを保存の応答の cid にする', () => {
-    expect(editStateAfterSave(current, { cid: 'bafynew' }, undefined)).toEqual({
-      profile: { ...profile, cid: 'bafynew' },
-      form: { displayName: '送った名前', description: '送った紹介' },
-    });
+  it('取り直しに失敗したら、送った内容を保存済みにして、変更が無い状態にする', () => {
+    const sent = { displayName: '送った名前', description: '送った紹介', avatar: null };
+
+    const next = editStateAfterSave(current, { cid: 'bafynew' }, undefined, sent);
+
+    expect(next).toEqual({ profile: { ...sent, cid: 'bafynew' }, form: current.form });
+    expect(isBlueskyProfileChanged(next.profile, next.form, false)).toBe(false);
+  });
+});
+
+describe('isBlueskyProfileChanged', () => {
+  it('未設定の表示名と自己紹介は、空の入力欄と同じとみなす', () => {
+    expect(
+      isBlueskyProfileChanged({ displayName: null, description: null }, { displayName: '', description: '' }, false),
+    )
+      .toBe(false);
+  });
+
+  it('文章か画像を変えたら、変更にする', () => {
+    const saved = { displayName: 'a', description: null };
+
+    expect(isBlueskyProfileChanged(saved, { displayName: 'b', description: '' }, false)).toBe(true);
+    expect(isBlueskyProfileChanged(saved, { displayName: 'a', description: '' }, true)).toBe(true);
   });
 });

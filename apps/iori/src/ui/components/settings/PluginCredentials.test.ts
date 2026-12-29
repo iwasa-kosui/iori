@@ -70,8 +70,8 @@ describe('PluginActorSecretsView', () => {
     const view = PluginActorSecretsView({ ...baseProps, drafts: { WEBHOOK_KEY: 'v' }, onSave });
     const saves = collect(view, 'button').filter((button) => textOf(button.children).trim() === '保存');
 
-    expect(saves.map((button) => button.disabled)).toEqual([true, false]);
-    (saves[1]!.onClick as () => void)();
+    expect(saves.map((button) => button.disabled)).toEqual([false]);
+    (saves[0]!.onClick as () => void)();
     expect(onSave).toHaveBeenCalledWith('WEBHOOK_KEY');
   });
 

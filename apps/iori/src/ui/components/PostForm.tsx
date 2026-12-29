@@ -1,15 +1,14 @@
-import { useEffect, useRef, useState } from 'hono/jsx';
+import { type Child, useEffect, useRef, useState } from 'hono/jsx';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { PostDestination } from '../../domain/post/postDestination.ts';
 import { createBlueskyPost, createStatus, updateMedia } from '../api/mastodonClient.ts';
+import { blueskyReplyRemaining } from '../hooks/blueskyReply.ts';
 import { useDefaultPostVisibility } from '../hooks/useDefaultPostVisibility.ts';
-import { useMediaAttachments } from '../hooks/useMediaAttachments.ts';
-import { blueskyCrosspostNotice } from './blueskyCrosspostMark.ts';
+import { blueskyCrosspostNotice, sendsTextToBluesky } from './blueskyCrosspostMark.ts';
 import { type BlueskyInteractionDraft, DEFAULT_BLUESKY_INTERACTION_DRAFT } from './blueskyInteractionDraft.ts';
 import { BlueskyInteractionSettings } from './BlueskyInteractionSettings.tsx';
 import { MarkdownEditor } from './MarkdownEditor.tsx';
-import { MediaAttachButton, MediaPreviewList } from './MediaAttachments.tsx';
 import { DEFAULT_POST_DESTINATION } from './postDestination.ts';
 import { PostDestinationSelect } from './PostDestinationSelect.tsx';
 import { canSubmitPost, postedNotice, type PostNotice, submitPost } from './postSubmission.ts';
@@ -19,17 +18,25 @@ import {
   visibilityWhenDestinationChanged,
 } from './postVisibility.ts';
 import { PostVisibilitySelect } from './PostVisibilitySelect.tsx';
+import { cardClass, inputClass, primaryButtonClass } from './styles.ts';
+import { AttachButton, AttachmentDropZone, AttachmentList } from './upload/AttachmentViews.tsx';
+import { useAttachments } from './upload/useAttachments.ts';
 
 type Props = Readonly<{
   id?: string;
   formId?: string;
+  avatar?: Child;
+  /** 1枚のカードとして置く。ダイアログの中では付けない */
+  card?: boolean;
+  /** Bluesky を連携していれば、全体に送る投稿でも残りの文字数を出す */
+  blueskyLinked?: boolean;
   onPosted: (status: Status) => void;
 }>;
 
-export const PostForm = ({ id, formId, onPosted }: Props) => {
+export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLinked = false }: Props) => {
   const [content, setContent] = useState('');
-  const media = useMediaAttachments();
-  const { uploaded, isUploading, hasImages } = media;
+  const media = useAttachments();
+  const { uploaded, isUploading, hasImages, blockReason } = media;
   const [isPosting, setIsPosting] = useState(false);
   const [destination, setDestination] = useState<PostDestination>(DEFAULT_POST_DESTINATION);
   const { defaultVisibility, isLoading: isLoadingDefault } = useDefaultPostVisibility();
@@ -47,6 +54,9 @@ export const PostForm = ({ id, formId, onPosted }: Props) => {
   const sensitive = hasImages && (sensitiveChecked || hasCw);
   const isBlueskyOnly = destination === 'bluesky';
   const crosspostNotice = blueskyCrosspostNotice(destination, cwEnabled ? cw : '', sensitive, visibility);
+  const remaining = sendsTextToBluesky(destination, blueskyLinked, visibility)
+    ? blueskyReplyRemaining(content)
+    : undefined;
 
   useEffect(() => {
     setVisibility((current) =>
@@ -68,7 +78,9 @@ export const PostForm = ({ id, formId, onPosted }: Props) => {
   };
 
   const handleSubmit = async () => {
-    if (isLoadingDefault || !canSubmitPost(content, isUploading, isPosting)) return;
+    if (
+      isLoadingDefault || blockReason !== undefined || !canSubmitPost(content, isUploading, isPosting, uploaded.length)
+    ) return;
     setIsPosting(true);
     try {
       const result = await submitPost(
@@ -138,66 +150,77 @@ export const PostForm = ({ id, formId, onPosted }: Props) => {
     setCwEnabled(!cwEnabled);
   };
 
-  return (
-    <form id={formId ?? id} onSubmit={handleFormSubmit} class='flex flex-col flex-1 min-h-0'>
-      {cwEnabled && !isBlueskyOnly && (
-        <input
-          type='text'
-          name='spoiler_text'
-          value={cw}
-          onInput={(e) => setCw((e.target as HTMLInputElement).value)}
-          placeholder='注意書き（CW）'
-          aria-label='注意書き（CW）'
-          class='mb-2 w-full px-4 py-2 rounded-clay bg-warm-gray dark:bg-gray-700 text-charcoal dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-terracotta/30 border border-warm-gray-dark dark:border-gray-600 shadow-clay-inset flex-shrink-0'
-        />
-      )}
-      <MarkdownEditor
-        value={content}
-        onChange={handleContentChange}
-        onKeyDown={handleKeyDown}
-        placeholder='いまどうしてる？（⌘+Enter で投稿）'
-        minHeight='150px'
-        name='content'
-      />
+  const prefix = formId ?? id ?? 'post-form';
 
-      <MediaPreviewList
-        uploaded={uploaded}
-        onRemove={media.remove}
-        onDescriptionChange={media.setDescription}
-      >
-        <label class='flex items-center gap-1 text-xs text-charcoal-light dark:text-gray-400 cursor-pointer'>
-          <input
-            type='checkbox'
-            checked={sensitive}
-            disabled={hasCw || isBlueskyOnly}
-            onChange={(e) => setSensitiveChecked((e.target as HTMLInputElement).checked)}
-          />
-          画像をセンシティブにする
-        </label>
-      </MediaPreviewList>
-      {isBlueskyOnly && (
-        <div class='mt-2 flex-shrink-0'>
-          <BlueskyInteractionSettings
-            value={blueskyInteraction}
-            onChange={setBlueskyInteraction}
-            name={`${formId ?? id ?? 'post-form'}-bluesky-interaction`}
-            disabled={isPosting}
-          />
+  return (
+    <form
+      id={formId ?? id}
+      onSubmit={handleFormSubmit}
+      // 本文欄の required は、画像だけの投稿まで止める
+      noValidate
+      class={card
+        ? `${cardClass} p-3.5 md:p-4 focus-within:shadow-[var(--shadow),0_0_0_2px_rgb(var(--accent))]`
+        : 'flex-shrink-0'}
+    >
+      <AttachmentDropZone media={media} disabled={isPosting} class={card ? '-m-3.5 p-3.5 md:-m-4 md:p-4' : '-m-2 p-2'}>
+        <div class={avatar === undefined ? '' : 'grid grid-cols-[44px_minmax(0,1fr)] gap-x-3'}>
+          {avatar}
+          <div class='min-w-0'>
+            {cwEnabled && !isBlueskyOnly && (
+              <input
+                type='text'
+                name='spoiler_text'
+                value={cw}
+                onInput={(e) => setCw((e.target as HTMLInputElement).value)}
+                placeholder='注意書き（CW）'
+                aria-label='注意書き（CW）'
+                class={`${inputClass} mb-1`}
+              />
+            )}
+            <div class={card ? '' : '[&_textarea]:min-h-[96px]'}>
+              <MarkdownEditor
+                value={content}
+                onChange={handleContentChange}
+                onKeyDown={handleKeyDown}
+                placeholder='本文を入力'
+                name='content'
+                bare
+                autoGrow
+              />
+            </div>
+            <AttachmentList media={media} disabled={isPosting} />
+            {hasImages && (
+              <label class='flex min-h-10 cursor-pointer items-center gap-3 text-sm text-ink touch:min-h-11'>
+                <input
+                  type='checkbox'
+                  role='switch'
+                  checked={sensitive}
+                  disabled={hasCw || isBlueskyOnly}
+                  onChange={(e) => setSensitiveChecked((e.target as HTMLInputElement).checked)}
+                />
+                画像をセンシティブにする
+              </label>
+            )}
+            {isBlueskyOnly && (
+              <BlueskyInteractionSettings
+                value={blueskyInteraction}
+                onChange={setBlueskyInteraction}
+                name={`${prefix}-bluesky-interaction`}
+                disabled={isPosting}
+              />
+            )}
+          </div>
         </div>
-      )}
-      <div class='mt-2 flex flex-wrap justify-end items-center gap-2 flex-shrink-0'>
-        <div class='mr-auto flex flex-wrap items-center gap-2'>
-          <MediaAttachButton isUploading={isUploading} onChange={media.select} />
+        <div class='-mx-1.5 mt-2 flex flex-wrap items-center gap-x-0.5 gap-y-1'>
+          <AttachButton media={media} disabled={isPosting} />
           <button
             type='button'
-            aria-pressed={cwEnabled}
+            aria-pressed={cwEnabled ? 'true' : 'false'}
             disabled={isBlueskyOnly}
             aria-label='注意書き（CW）を付ける'
             onClick={handleCwToggle}
-            class={`px-2 py-1 text-xs font-medium rounded-full border transition-colors ${
-              cwEnabled
-                ? 'bg-terracotta text-white border-terracotta'
-                : 'text-charcoal-light dark:text-gray-400 border-warm-gray-dark dark:border-gray-600 hover:text-terracotta dark:hover:text-terracotta-light'
+            class={`h-10 min-w-10 rounded-xl px-1 text-[13px] font-bold touch:h-11 disabled:opacity-40 ${
+              cwEnabled ? 'bg-field text-ink' : 'text-muted enabled:hover:bg-field enabled:hover:text-ink'
             }`}
           >
             CW
@@ -206,7 +229,7 @@ export const PostForm = ({ id, formId, onPosted }: Props) => {
             value={visibility}
             onChange={handleVisibilityChange}
             name='visibility'
-            id={`${formId ?? id ?? 'post-form'}-visibility`}
+            id={`${prefix}-visibility`}
             disabled={isBlueskyOnly || isPosting}
             variant='compact'
           />
@@ -217,33 +240,46 @@ export const PostForm = ({ id, formId, onPosted }: Props) => {
             allowBlueskyOnly
             disabled={isPosting}
           />
-        </div>
-        <button
-          type='submit'
-          disabled={isPosting || isLoadingDefault}
-          class='px-5 py-2 bg-terracotta hover:bg-terracotta-dark text-white text-sm font-medium rounded-clay transition-all shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98]'
-        >
-          投稿する
-        </button>
-      </div>
-      {crosspostNotice !== undefined && (
-        <p class='mt-2 text-xs text-charcoal-light dark:text-gray-400 flex-shrink-0'>{crosspostNotice}</p>
-      )}
-      {notice !== undefined && (
-        <p role='status' class='mt-2 text-sm text-charcoal-light dark:text-gray-400 flex-shrink-0'>
-          {notice.message}
-          {notice.href !== null && (
-            <a
-              href={notice.href}
-              target='_blank'
-              rel='noopener noreferrer'
-              class='ml-2 underline hover:text-terracotta dark:hover:text-terracotta-light'
+          <div class='ml-auto flex items-center gap-2 md:gap-3 md:pr-1.5'>
+            {remaining !== undefined && (
+              <span
+                data-remaining
+                class={`text-sm tabular-nums ${remaining < 0 ? 'font-bold text-danger' : 'text-muted'}`}
+              >
+                <span class='sr-only'>Bluesky の残りの文字数</span>
+                {remaining}
+              </span>
+            )}
+            <button
+              type='submit'
+              disabled={!canSubmitPost(content, isUploading, isPosting, uploaded.length)
+                || isLoadingDefault
+                || blockReason !== undefined}
+              title={blockReason}
+              class={`${primaryButtonClass} !px-3.5 md:!px-5`}
             >
-              Bluesky で開く
-            </a>
-          )}
-        </p>
-      )}
+              投稿する
+            </button>
+          </div>
+          {blockReason !== undefined && <p role='status' class='w-full text-right text-xs text-muted'>{blockReason}</p>}
+        </div>
+        {crosspostNotice !== undefined && <p class='mt-2 text-xs text-muted'>{crosspostNotice}</p>}
+        {notice !== undefined && (
+          <p role='status' class='mt-2 text-sm text-muted'>
+            {notice.message}
+            {notice.href !== null && (
+              <a
+                href={notice.href}
+                target='_blank'
+                rel='noopener noreferrer'
+                class='ml-2 text-accent underline'
+              >
+                Bluesky で開く
+              </a>
+            )}
+          </p>
+        )}
+      </AttachmentDropZone>
     </form>
   );
 };

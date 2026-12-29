@@ -1015,6 +1015,7 @@ export const setupReadApi = (
         '/api',
         createWorkerIoriInstanceSettingsRouter({
           authn,
+          aiAvailable: false,
           isInstanceAdmin: IsInstanceAdmin.create({ userResolver: createD1UserResolver(db) }),
           getInstanceSettingsUseCase,
           updateInstanceSettingsUseCase: UpdateInstanceSettingsUseCase.create({

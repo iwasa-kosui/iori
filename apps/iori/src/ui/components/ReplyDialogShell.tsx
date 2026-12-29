@@ -1,4 +1,11 @@
-import type { Child } from 'hono/jsx';
+import { type Child, useState } from 'hono/jsx';
+
+import { CloseButton } from './CloseButton.tsx';
+import { Dialog } from './Dialog.tsx';
+import { ConfirmDialog } from './settings/ConfirmDialog.tsx';
+import { primaryButtonClass, secondaryButtonClass } from './styles.ts';
+import { AttachButton, AttachmentDropZone, AttachmentList } from './upload/AttachmentViews.tsx';
+import type { UseAttachmentsReturn } from './upload/useAttachments.ts';
 
 type Props = Readonly<{
   onClose: () => void;
@@ -11,6 +18,10 @@ type Props = Readonly<{
   errorText?: string;
   counter?: Child;
   leadingActions?: Child;
+  /** 渡すと、画像の追加、貼り付け、ドラッグ&ドロップを受け付ける */
+  media?: UseAttachmentsReturn;
+  /** true の間は、閉じる前に破棄を確認する */
+  hasDraft?: boolean;
   children: Child;
 }>;
 
@@ -25,65 +36,92 @@ export const ReplyDialogShell = ({
   errorText,
   counter,
   leadingActions,
+  media,
+  hasDraft = false,
   children,
-}: Props) => (
-  <div
-    class='fixed inset-0 bg-charcoal/50 backdrop-blur-sm flex items-center justify-center z-50'
-    onClick={onClose}
-  >
-    <div
-      class='bg-cream dark:bg-gray-800 md:rounded-clay shadow-clay dark:shadow-clay-dark p-4 md:p-6 w-full h-full md:h-auto md:max-w-lg md:mx-4 flex flex-col'
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div class='flex items-center justify-between mb-4'>
-        <h2 class='min-w-0 truncate text-lg font-semibold text-charcoal dark:text-white'>
-          {title}
-        </h2>
-        <button
-          type='button'
-          onClick={onClose}
-          class='p-2 text-charcoal-light dark:text-gray-400 hover:text-charcoal dark:hover:text-gray-200 transition-colors rounded-xl hover:bg-sand-light dark:hover:bg-gray-700'
-        >
-          <svg class='w-5 h-5' fill='none' viewBox='0 0 24 24' stroke='currentColor'>
-            <path stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M6 18L18 6M6 6l12 12' />
-          </svg>
-        </button>
+}: Props) => {
+  const [isConfirming, setIsConfirming] = useState(false);
+  const requestClose = () => hasDraft ? setIsConfirming(true) : onClose();
+
+  const content = (
+    <>
+      <div class='mb-2 flex flex-shrink-0 items-center justify-between gap-2'>
+        <h2 class='min-w-0 truncate text-lg font-bold text-ink'>{title}</h2>
+        <CloseButton onClick={requestClose} />
       </div>
 
       {target}
 
-      {children}
+      {media === undefined
+        ? children
+        : (
+          // 添付がある画面では、本文欄を画面の高さまで伸ばさない
+          <div class='flex-shrink-0'>
+            {children}
+            <AttachmentList media={media} disabled={isSending} />
+          </div>
+        )}
 
-      {errorText !== undefined && <p role='alert' class='mt-3 text-terracotta text-sm'>{errorText}</p>}
+      {errorText !== undefined && <p role='alert' class='mt-3 text-sm text-danger'>{errorText}</p>}
 
-      <div class='mt-3 flex flex-wrap items-center gap-2 justify-end'>
-        {(leadingActions !== undefined || counter !== undefined) && (
+      {media?.blockReason !== undefined && <p role='status' class='mt-2 text-xs text-muted'>{media.blockReason}</p>}
+
+      <div class='mt-3 flex flex-wrap items-center justify-end gap-3'>
+        {(leadingActions !== undefined || counter !== undefined || media !== undefined) && (
           <div class='mr-auto flex flex-wrap items-center gap-2'>
+            {media !== undefined && <AttachButton media={media} disabled={isSending} />}
             {leadingActions}
             {counter}
           </div>
         )}
-        <button
-          type='button'
-          onClick={onClose}
-          class='hidden md:inline-block px-4 py-2 whitespace-nowrap text-charcoal-light dark:text-gray-400 hover:text-charcoal dark:hover:text-gray-200 text-sm transition-colors'
-          disabled={isSending}
-        >
-          キャンセル
-        </button>
-        <button
-          type='button'
-          onClick={onSubmit}
-          class={`px-5 py-2 whitespace-nowrap text-white text-sm font-medium rounded-clay transition-all ${
-            canSubmit
-              ? 'bg-terracotta hover:bg-terracotta-dark shadow-clay-btn hover:shadow-clay-btn-hover active:translate-y-0.5 active:scale-[0.98]'
-              : 'bg-warm-gray-dark cursor-not-allowed'
-          }`}
-          disabled={!canSubmit}
-        >
-          {isSending ? '送信中...' : submitLabel}
-        </button>
+        <div class='flex gap-2'>
+          <button type='button' onClick={requestClose} class={secondaryButtonClass} disabled={isSending}>
+            キャンセル
+          </button>
+          <button
+            type='button'
+            onClick={onSubmit}
+            class={primaryButtonClass}
+            disabled={!canSubmit || media?.blockReason !== undefined}
+            title={media?.blockReason}
+          >
+            {isSending ? '送信中...' : submitLabel}
+          </button>
+        </div>
       </div>
-    </div>
-  </div>
-);
+    </>
+  );
+
+  return (
+    <Dialog
+      label={title}
+      canClose={!isSending}
+      onClose={requestClose}
+      class='h-full w-full overflow-y-auto p-4 md:h-auto md:max-w-lg md:rounded-dialog md:p-5'
+    >
+      {media === undefined
+        ? content
+        : (
+          <AttachmentDropZone
+            media={media}
+            disabled={isSending}
+            class='-m-4 flex flex-[1_0_auto] flex-col p-4 md:-m-5 md:p-5'
+          >
+            {content}
+          </AttachmentDropZone>
+        )}
+      {isConfirming && (
+        <ConfirmDialog
+          title='入力した内容を破棄しますか？'
+          confirmLabel='破棄'
+          tone='danger'
+          onConfirm={() => {
+            setIsConfirming(false);
+            onClose();
+          }}
+          onCancel={() => setIsConfirming(false)}
+        />
+      )}
+    </Dialog>
+  );
+};

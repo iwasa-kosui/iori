@@ -8,13 +8,13 @@ import {
   DEFAULT_BLUESKY_INTERACTION_DRAFT,
 } from '../components/blueskyInteractionDraft.ts';
 import { saveMediaDescriptions } from '../components/postSubmission.ts';
-import { BLUESKY_MAX_IMAGES, canSendBlueskyPost } from './blueskyReply.ts';
-import { useMediaAttachments, type UseMediaAttachmentsReturn } from './useMediaAttachments.ts';
+import { useAttachments, type UseAttachmentsReturn } from '../components/upload/useAttachments.ts';
+import { BLUESKY_MAX_IMAGE_BYTES, BLUESKY_MAX_IMAGES, canSendBlueskyPost } from './blueskyReply.ts';
 
 export type UseBlueskyPostDialogReturn = Readonly<{
   target: IoriBlueskyTimelineItemBody | null;
   content: string;
-  media: UseMediaAttachmentsReturn;
+  media: UseAttachmentsReturn;
   interaction: BlueskyInteractionDraft;
   interactionEnabled: boolean;
   isSending: boolean;
@@ -46,7 +46,7 @@ export const useBlueskyPostDialog = (
   const [interaction, setInteraction] = useState<BlueskyInteractionDraft>(DEFAULT_BLUESKY_INTERACTION_DRAFT);
   const [isSending, setIsSending] = useState(false);
   const [errorText, setErrorText] = useState<string | undefined>(undefined);
-  const media = useMediaAttachments(BLUESKY_MAX_IMAGES);
+  const media = useAttachments({ max: BLUESKY_MAX_IMAGES, gifMaxBytes: BLUESKY_MAX_IMAGE_BYTES });
   const { clear: clearMedia } = media;
   const sendingRef = useRef(false);
 
@@ -73,7 +73,7 @@ export const useBlueskyPostDialog = (
       isSending: false,
       isUploading: media.isUploading,
     });
-    if (target === null || sendingRef.current || !canSend) return false;
+    if (target === null || sendingRef.current || !canSend || media.blockReason !== undefined) return false;
     sendingRef.current = true;
     setIsSending(true);
     setErrorText(undefined);
@@ -85,7 +85,7 @@ export const useBlueskyPostDialog = (
         });
       } catch (error) {
         console.error(failureLog, error);
-        setErrorText(failureMessage('save the image description', error));
+        setErrorText(failureMessage('画像の説明の保存', error));
         return false;
       }
       await submit(

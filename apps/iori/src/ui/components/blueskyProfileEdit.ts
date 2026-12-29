@@ -23,8 +23,8 @@ export const blueskyProfileImageProblem = (
   file: Readonly<{ type: string; size: number }>,
   label: string,
 ): string | undefined => {
-  if (!BLUESKY_PROFILE_IMAGE_TYPES.has(file.type)) return `${label}は JPEG か PNG の画像を選んでください`;
-  if (file.size > BLUESKY_PROFILE_IMAGE_MAX_BYTES) return `${label}は 1MB 以下の画像にしてください`;
+  if (!BLUESKY_PROFILE_IMAGE_TYPES.has(file.type)) return `${label}は JPEG か PNG の画像を選択してください`;
+  if (file.size > BLUESKY_PROFILE_IMAGE_MAX_BYTES) return `${label}は 1MB 以下の画像を選択してください`;
   return undefined;
 };
 
@@ -71,7 +71,19 @@ export const editStateAfterSave = <P extends EditableBlueskyProfile>(
   current: BlueskyProfileEditState<P>,
   saved: Readonly<{ cid: string }>,
   refetched: P | undefined,
+  /** 送った内容。画像は、変えたものだけを持つ */
+  sent: BlueskyProfileFormValues & Readonly<{ avatar?: string | null; banner?: string | null }>,
 ): BlueskyProfileEditState<P> => ({
-  profile: refetched ?? { ...current.profile, cid: saved.cid },
+  profile: refetched ?? { ...current.profile, ...sent, cid: saved.cid },
   form: current.form,
 });
+
+/** 未設定の項目は API が null で返し、入力欄は空文字になる */
+export const isBlueskyProfileChanged = (
+  saved: Readonly<{ displayName: string | null; description: string | null }>,
+  form: Readonly<{ displayName: string; description: string }>,
+  hasImageChange: boolean,
+): boolean =>
+  hasImageChange
+  || (saved.displayName ?? '') !== form.displayName
+  || (saved.description ?? '').replaceAll('\r\n', '\n') !== form.description.replaceAll('\r\n', '\n');
