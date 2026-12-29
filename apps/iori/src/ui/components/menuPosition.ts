@@ -16,3 +16,11 @@ export const menuPosition = (
     top: fitsBelow ? anchor.bottom + GAP : Math.max(MARGIN, anchor.top - menu.height - GAP),
   };
 };
+
+/** 開いた後のスクロールに追従する位置。起点が画面の外へ出たら undefined を返し、呼び出し側で閉じる */
+export const followPosition = (
+  anchor: AnchorRect,
+  menu: Size,
+  viewport: Size,
+): Readonly<{ top: number; left: number }> | undefined =>
+  anchor.bottom <= 0 || anchor.top >= viewport.height ? undefined : menuPosition(anchor, menu, viewport);

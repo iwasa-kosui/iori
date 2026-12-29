@@ -1,3 +1,5 @@
+import { hideFromTop, showOnTop } from './popup.ts';
+
 export type ToastTone = 'success' | 'error';
 
 const DURATION_MS: Readonly<Record<ToastTone, number>> = { success: 1800, error: 5000 };
@@ -29,7 +31,7 @@ const createElements = (): Elements => {
 };
 
 const hide = (view: HTMLDivElement): void => {
-  if (view.matches(':popover-open')) view.hidePopover();
+  hideFromTop(view);
   view.hidden = true;
 };
 
@@ -46,7 +48,11 @@ export const showToast = (message: string, tone: ToastTone = 'success'): void =>
   // ダイアログより後に開くと前に出るので、開き直す
   hide(view);
   view.hidden = false;
-  view.showPopover?.();
+  // popover が使えないと開いたダイアログの後ろに隠れるので、その中へ移す
+  if (typeof view.showPopover !== 'function') {
+    ([...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body).append(view);
+  }
+  showOnTop(view);
   clearTimeout(timer);
   timer = setTimeout(() => hide(view), DURATION_MS[tone]);
 };

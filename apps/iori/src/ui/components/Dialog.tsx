@@ -61,6 +61,8 @@ export const Dialog = (
         requestClose();
       }}
       onCancel={(event: Event) => {
+        // ファイル選択の取り消しも cancel として伝わってくる
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         requestClose();
       }}

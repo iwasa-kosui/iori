@@ -9,6 +9,7 @@ import {
 import { Notice } from '../Notice.tsx';
 import { inputClass, labelClass, primaryButtonClass } from '../styles.ts';
 import { hasChanges } from './hasChanges.ts';
+import { useUnsavedWarning } from './useUnsavedWarning.ts';
 
 type Values = Readonly<Record<string, unknown>>;
 
@@ -329,6 +330,11 @@ export const PluginSettingsEditor = ({ idPrefix, load, save, onSaved }: EditorPr
     setErrorText(undefined);
   };
 
+  const fields = settings === undefined ? [] : readSettingsFields(settings.schema);
+  const hasEdits = settings !== undefined
+    && hasChanges(normalizeSettingsValues(fields, settings.values), normalizeSettingsValues(fields, draft));
+  useUnsavedWarning(hasEdits);
+
   const handleSave = async () => {
     if (isSaving || settings === undefined) return;
     setIsSaving(true);
@@ -360,7 +366,6 @@ export const PluginSettingsEditor = ({ idPrefix, load, save, onSaved }: EditorPr
     return <p role='alert' class='text-sm text-danger'>設定を読み込めませんでした</p>;
   }
   if (settings === undefined) return null;
-  const fields = readSettingsFields(settings.schema);
   return (
     <PluginSettingsFormView
       idPrefix={idPrefix}
@@ -371,8 +376,7 @@ export const PluginSettingsEditor = ({ idPrefix, load, save, onSaved }: EditorPr
       savedMessage={savedMessage}
       errorText={errorText}
       // 検証に通らない設定は、表示中の既定値をそのまま保存して直せるようにする
-      isChanged={issues.length > 0
-        || hasChanges(normalizeSettingsValues(fields, settings.values), normalizeSettingsValues(fields, draft))}
+      isChanged={issues.length > 0 || hasEdits}
       onChange={handleChange}
       onSave={handleSave}
     />

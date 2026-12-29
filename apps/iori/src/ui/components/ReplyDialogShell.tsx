@@ -1,7 +1,8 @@
-import type { Child } from 'hono/jsx';
+import { type Child, useState } from 'hono/jsx';
 
 import { CloseButton } from './CloseButton.tsx';
 import { Dialog } from './Dialog.tsx';
+import { ConfirmDialog } from './settings/ConfirmDialog.tsx';
 import { primaryButtonClass, secondaryButtonClass } from './styles.ts';
 import { AttachButton, AttachmentDropZone, AttachmentList } from './upload/AttachmentViews.tsx';
 import type { UseAttachmentsReturn } from './upload/useAttachments.ts';
@@ -19,6 +20,8 @@ type Props = Readonly<{
   leadingActions?: Child;
   /** 渡すと、画像の追加、貼り付け、ドラッグ&ドロップを受け付ける */
   media?: UseAttachmentsReturn;
+  /** true の間は、閉じる前に破棄を確認する */
+  hasDraft?: boolean;
   children: Child;
 }>;
 
@@ -34,13 +37,17 @@ export const ReplyDialogShell = ({
   counter,
   leadingActions,
   media,
+  hasDraft = false,
   children,
 }: Props) => {
+  const [isConfirming, setIsConfirming] = useState(false);
+  const requestClose = () => hasDraft ? setIsConfirming(true) : onClose();
+
   const content = (
     <>
       <div class='mb-2 flex flex-shrink-0 items-center justify-between gap-2'>
         <h2 class='min-w-0 truncate text-lg font-bold text-ink'>{title}</h2>
-        <CloseButton onClick={onClose} />
+        <CloseButton onClick={requestClose} />
       </div>
 
       {target}
@@ -68,7 +75,9 @@ export const ReplyDialogShell = ({
           </div>
         )}
         <div class='flex gap-2'>
-          <button type='button' onClick={onClose} class={secondaryButtonClass} disabled={isSending}>キャンセル</button>
+          <button type='button' onClick={requestClose} class={secondaryButtonClass} disabled={isSending}>
+            キャンセル
+          </button>
           <button
             type='button'
             onClick={onSubmit}
@@ -87,7 +96,7 @@ export const ReplyDialogShell = ({
     <Dialog
       label={title}
       canClose={!isSending}
-      onClose={onClose}
+      onClose={requestClose}
       class='h-full w-full overflow-y-auto p-4 md:h-auto md:max-w-lg md:rounded-dialog md:p-5'
     >
       {media === undefined
@@ -101,6 +110,18 @@ export const ReplyDialogShell = ({
             {content}
           </AttachmentDropZone>
         )}
+      {isConfirming && (
+        <ConfirmDialog
+          title='入力した内容を破棄しますか？'
+          confirmLabel='破棄'
+          tone='danger'
+          onConfirm={() => {
+            setIsConfirming(false);
+            onClose();
+          }}
+          onCancel={() => setIsConfirming(false)}
+        />
+      )}
     </Dialog>
   );
 };

@@ -1,6 +1,7 @@
 import { blueskyReplyExcerpt, blueskyReplyRemaining, canSendBlueskyPost } from '../hooks/blueskyReply.ts';
 import type { UseBlueskyPostDialogReturn } from '../hooks/useBlueskyPostDialog.ts';
 import { BlueskyInteractionSettings } from './BlueskyInteractionSettings.tsx';
+import { hasPostBody } from './postSubmission.ts';
 import { ReplyDialogShell } from './ReplyDialogShell.tsx';
 import { inputClass, quoteBoxClass } from './styles.ts';
 
@@ -43,6 +44,7 @@ export const BlueskyReplyModal = (
       title={title}
       submitLabel={submitLabel}
       onClose={close}
+      hasDraft={hasPostBody(content, media.items.length)}
       onSubmit={() => void send()}
       isSending={isSending}
       canSubmit={canSubmit}

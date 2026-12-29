@@ -8,6 +8,7 @@ import {
   type PluginSecretsProblem,
 } from '../../api/mastodonClient.ts';
 import { dangerTextButtonClass, inputClass, primaryButtonClass } from '../styles.ts';
+import { useUnsavedWarning } from './useUnsavedWarning.ts';
 
 const MAX_SECRET_LENGTH = 4096;
 
@@ -106,6 +107,7 @@ export const PluginActorSecretsEditor = ({ idPrefix, load, save, remove }: Actor
   const [problem, setProblem] = useState<PluginSecretsProblem | undefined>(undefined);
   const [errorText, setErrorText] = useState<string | undefined>(undefined);
   const [loadFailed, setLoadFailed] = useState(false);
+  useUnsavedWarning(Object.values(drafts).some((value) => value !== ''));
 
   useEffect(() => {
     load().then((outcome) => {

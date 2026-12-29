@@ -1,6 +1,6 @@
 import { type Child, type RefObject, useEffect, useRef } from 'hono/jsx';
 
-import { menuPosition } from './menuPosition.ts';
+import { followAnchor, placeByAnchor, showOnTop } from './popup.ts';
 
 export const menuItemClass =
   'flex h-[42px] w-full items-center gap-3 whitespace-nowrap rounded-[13px] px-3 text-left text-base text-ink touch:h-11 hover:bg-ink/10 focus-visible:bg-ink/10 focus-visible:outline-offset-[-2px]';
@@ -40,17 +40,8 @@ export const Menu = ({ id, label, anchor, onClose, children }: Props) => {
   useEffect(() => {
     const menu = ref.current;
     if (menu === null) return;
-    menu.showPopover?.();
-    const button = anchor.current;
-    if (button !== null) {
-      const { top, left } = menuPosition(
-        button.getBoundingClientRect(),
-        { width: menu.offsetWidth, height: menu.offsetHeight },
-        { width: window.innerWidth, height: window.innerHeight },
-      );
-      menu.style.top = `${top}px`;
-      menu.style.left = `${left}px`;
-    }
+    showOnTop(menu);
+    if (anchor.current !== null) placeByAnchor(menu, anchor.current);
     itemsOf(menu)[0]?.focus({ preventScroll: true });
 
     const isInside = (target: EventTarget | null) =>
@@ -66,7 +57,8 @@ export const Menu = ({ id, label, anchor, onClose, children }: Props) => {
       anchor.current?.focus();
     };
     const onScroll = (event: Event) => {
-      if (!isInside(event.target)) onClose();
+      if (isInside(event.target) || anchor.current === null) return;
+      if (!followAnchor(menu, anchor.current)) onClose();
     };
     document.addEventListener('mousedown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);

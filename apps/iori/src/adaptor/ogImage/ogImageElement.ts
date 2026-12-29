@@ -1,6 +1,16 @@
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 
+const TITLE_LINE_HEIGHT = 1.4;
+
+// 入りきらない分は lineClamp が末尾を省略する。行数はカードの高さに収まる最大
+const titleStyleOf = (length: number) =>
+  length <= 40
+    ? { fontSize: 56, lineClamp: 4 }
+    : length <= 90
+    ? { fontSize: 44, lineClamp: 5 }
+    : { fontSize: 36, lineClamp: 6 };
+
 export const buildOgImageElement = (title: string, siteName: string) => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const element: any = {
@@ -33,11 +43,11 @@ export const buildOgImageElement = (title: string, siteName: string) => {
               type: 'div',
               props: {
                 style: {
-                  display: 'flex',
-                  fontSize: 56,
+                  display: 'block',
+                  ...titleStyleOf([...title].length),
                   fontWeight: 700,
                   color: '#3b302a',
-                  lineHeight: 1.4,
+                  lineHeight: TITLE_LINE_HEIGHT,
                   wordBreak: 'break-word',
                 },
                 children: title,

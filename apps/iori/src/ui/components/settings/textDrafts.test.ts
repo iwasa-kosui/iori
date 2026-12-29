@@ -21,4 +21,24 @@ describe('TextDrafts', () => {
 
     expect(TextDrafts.settle(drafts, { name: 'ab', bio: 'x1' })).toEqual({ bio: 'x2' });
   });
+
+  it('送信中に保存前の値へ戻した入力は、保存が終わっても残す', () => {
+    const sent = TextDrafts.edit<'name'>(TextDrafts.empty(), 'name', 'a', 'b');
+    const reverted = TextDrafts.edit(sent, 'name', 'a', 'a', { name: 'b' });
+
+    expect(TextDrafts.settle(reverted, { name: 'b' })).toEqual({ name: 'a' });
+  });
+
+  it('送信していない値と保存済みの値の両方と同じ入力は、変更にしない', () => {
+    const sent = TextDrafts.edit<'name'>(TextDrafts.empty(), 'name', 'a', 'b');
+
+    expect(TextDrafts.edit(sent, 'name', 'a', 'a', { name: 'a' })).toEqual({});
+  });
+
+  it('送信中の値と違う入力は未保存に数え、失敗して保存済みの値と同じになった入力は数えない', () => {
+    const drafts = { name: 'a' } as const;
+
+    expect(TextDrafts.unsaved(drafts, { name: 'a' }, { name: 'b' })).toEqual(drafts);
+    expect(TextDrafts.unsaved(drafts, { name: 'a' }, undefined)).toEqual({});
+  });
 });

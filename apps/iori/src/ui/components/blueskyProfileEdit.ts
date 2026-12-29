@@ -71,8 +71,10 @@ export const editStateAfterSave = <P extends EditableBlueskyProfile>(
   current: BlueskyProfileEditState<P>,
   saved: Readonly<{ cid: string }>,
   refetched: P | undefined,
+  /** 送った内容。画像は、変えたものだけを持つ */
+  sent: BlueskyProfileFormValues & Readonly<{ avatar?: string | null; banner?: string | null }>,
 ): BlueskyProfileEditState<P> => ({
-  profile: refetched ?? { ...current.profile, cid: saved.cid },
+  profile: refetched ?? { ...current.profile, ...sent, cid: saved.cid },
   form: current.form,
 });
 

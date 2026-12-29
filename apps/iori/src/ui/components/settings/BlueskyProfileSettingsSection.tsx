@@ -82,6 +82,18 @@ export const BlueskyProfileSettingsEditor = ({ revision }: Props) => {
   useUnsavedWarning(isChanged);
   const isChangedRef = useRef(isChanged);
   isChangedRef.current = isChanged;
+  const localImageUrls = useRef<string[]>([]);
+  useEffect(() => () => localImageUrls.current!.forEach((url) => URL.revokeObjectURL(url)), []);
+
+  /** 取り直せないときに画面へ出す、送った画像。変えていなければ持たない */
+  const sentImage = (name: 'avatar' | 'banner', slot: typeof avatar.slot) => {
+    if (slot.draft.kind === 'removal') return { [name]: null };
+    const file = selectedFileOf(slot);
+    if (file === undefined) return {};
+    const url = URL.createObjectURL(file);
+    localImageUrls.current!.push(url);
+    return { [name]: url };
+  };
 
   const setFormValue = (patch: Partial<BlueskyProfileEditState<OwnBlueskyProfile>['form']>) =>
     setEdit((prev) => prev === undefined ? prev : { ...prev, form: { ...prev.form, ...patch } });
@@ -138,7 +150,10 @@ export const BlueskyProfileSettingsEditor = ({ revision }: Props) => {
         console.error('Failed to reload the Bluesky profile:', error);
         return undefined;
       });
-      setEdit((prev) => prev === undefined ? prev : editStateAfterSave(prev, saved, refetched));
+      const sent = refetched === undefined
+        ? { displayName, description, ...sentImage('avatar', avatar.slot), ...sentImage('banner', banner.slot) }
+        : { displayName, description };
+      setEdit((prev) => prev === undefined ? prev : editStateAfterSave(prev, saved, refetched, sent));
       avatar.reset();
       banner.reset();
       showToast(t('common.saved'));

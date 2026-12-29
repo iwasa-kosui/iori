@@ -90,6 +90,7 @@ export const ProfileSettingsSection = ({ blueskyConnected, onBlueskySynced }: Pr
   const [drafts, setDrafts] = useState<TextDrafts<TextField>>(TextDrafts.empty);
   const [sync, setSync] = useState<BlueskySyncChoice>(BlueskySyncChoice.off);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [sending, setSending] = useState<Readonly<Record<TextField, string>> | undefined>(undefined);
   const [errorText, setErrorText] = useState<string | undefined>(undefined);
   const avatar = useImageSlot(prepareAvatar);
   const header = useImageSlot(prepareHeader);
@@ -120,7 +121,7 @@ export const ProfileSettingsSection = ({ blueskyConnected, onBlueskySynced }: Pr
   const note = drafts.note ?? me.source.note;
 
   const edit = (field: TextField, saved: string, value: string) =>
-    setDrafts((current) => TextDrafts.edit(current, field, saved, value));
+    setDrafts((current) => TextDrafts.edit(current, field, saved, value, sending));
 
   const discard = () => {
     setDrafts(TextDrafts.empty());
@@ -153,6 +154,7 @@ export const ProfileSettingsSection = ({ blueskyConnected, onBlueskySynced }: Pr
     const syncForm = blueskyConnected && sync.kind === 'on' ? readProfileSyncForm(form) : undefined;
     if (syncForm === undefined && isEmptyProfileUpdate(update)) return;
     setIsSubmitting(true);
+    setSending(sent);
     try {
       // Bluesky に送れない内容は、片方だけ保存されて終わらないよう、どちらにも保存する前に止める
       const textProblem = syncForm === undefined ? undefined : blueskySyncTextProblem(syncForm);
@@ -194,9 +196,14 @@ export const ProfileSettingsSection = ({ blueskyConnected, onBlueskySynced }: Pr
       finish(sent, t('profileSettings.savedWithBluesky'));
     } catch (error) {
       console.error('Failed to save the profile:', error);
+      // 送信中に保存済みの値へ戻した項目は、失敗したら変更ではなくなる
+      setDrafts((current) =>
+        TextDrafts.unsaved(current, { displayName: me.display_name, note: me.source.note }, undefined)
+      );
       setErrorText('プロフィールを保存できませんでした。もう一度保存してください');
     } finally {
       setIsSubmitting(false);
+      setSending(undefined);
     }
   };
 

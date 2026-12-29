@@ -16,10 +16,20 @@ import { caretLineOffset } from '../components/textareaCaret.ts';
 const SEARCH_DELAY_MS = 150;
 const LIST_HEIGHT_PX = 256;
 
-/** 候補の一覧の置き場所。`offset` は、下に開くなら一覧の上端、上に開くなら一覧の下端の、textarea の上端からの距離。 */
-export type MentionListPosition = Readonly<{ side: MentionListSide; offset: number; maxHeight: number }>;
+/** 候補の一覧の置き場所(画面上の座標)。`top` は、下に開くなら一覧の上端、上に開くなら一覧の下端。 */
+export type MentionListPosition = Readonly<
+  { side: MentionListSide; top: number; left: number; width: number; maxHeight: number }
+>;
 
-const fallbackPosition: MentionListPosition = { side: 'below', offset: 0, maxHeight: LIST_HEIGHT_PX };
+const LIST_INSET_PX = 8;
+
+const fallbackPosition: MentionListPosition = {
+  side: 'below',
+  top: 0,
+  left: 0,
+  width: 0,
+  maxHeight: LIST_HEIGHT_PX,
+};
 
 // スマホではキーボードが出ても window.innerHeight は縮まないので、見えている範囲は visualViewport から取る
 const visibleRange = (): Readonly<{ top: number; bottom: number }> => {
@@ -41,7 +51,13 @@ const positionAtCaret = (textarea: HTMLTextAreaElement, caret: number): MentionL
     preferredHeight: LIST_HEIGHT_PX,
   });
   const offset = side === 'below' ? line.bottom + MENTION_LIST_GAP_PX : line.top - MENTION_LIST_GAP_PX;
-  return { side, offset: textarea.offsetTop + offset, maxHeight };
+  return {
+    side,
+    top: rect.top + offset,
+    left: rect.left + LIST_INSET_PX,
+    width: rect.width - LIST_INSET_PX * 2,
+    maxHeight,
+  };
 };
 
 type Options = Readonly<{
@@ -93,6 +109,21 @@ export const useMentionSuggestions = ({ value, onChange }: Options) => {
   };
 
   useEffect(() => cancelSearch, []);
+
+  // 画面の座標で置くので、スクロールと画面の大きさの変化に合わせて置き直す
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (token === undefined || textarea === null) return;
+    const reposition = () => setPosition(positionAtCaret(textarea, token.end));
+    window.addEventListener('scroll', reposition, { capture: true, passive: true });
+    window.addEventListener('resize', reposition);
+    window.visualViewport?.addEventListener('resize', reposition);
+    return () => {
+      window.removeEventListener('scroll', reposition, { capture: true });
+      window.removeEventListener('resize', reposition);
+      window.visualViewport?.removeEventListener('resize', reposition);
+    };
+  }, [token]);
 
   // 候補を選んだあと、値が描画に反映されてからキャレットを宛先の後ろへ動かす
   useEffect(() => {

@@ -165,17 +165,19 @@ describe('editStateAfterSave', () => {
   it('取り直したプロフィールで cid と画像を更新し、フォームの値は送った値のまま維持する', () => {
     const refetched = { displayName: '古い反映', description: '古い反映', cid: 'bafynew', avatar: 'new.jpg' };
 
-    expect(editStateAfterSave(current, { cid: 'bafynew' }, refetched)).toEqual({
+    expect(editStateAfterSave(current, { cid: 'bafynew' }, refetched, current.form)).toEqual({
       profile: refetched,
       form: { displayName: '送った名前', description: '送った紹介' },
     });
   });
 
-  it('取り直しに失敗したら、現在のプロフィールの cid だけを保存の応答の cid にする', () => {
-    expect(editStateAfterSave(current, { cid: 'bafynew' }, undefined)).toEqual({
-      profile: { ...profile, cid: 'bafynew' },
-      form: { displayName: '送った名前', description: '送った紹介' },
-    });
+  it('取り直しに失敗したら、送った内容を保存済みにして、変更が無い状態にする', () => {
+    const sent = { displayName: '送った名前', description: '送った紹介', avatar: null };
+
+    const next = editStateAfterSave(current, { cid: 'bafynew' }, undefined, sent);
+
+    expect(next).toEqual({ profile: { ...sent, cid: 'bafynew' }, form: current.form });
+    expect(isBlueskyProfileChanged(next.profile, next.form, false)).toBe(false);
   });
 });
 

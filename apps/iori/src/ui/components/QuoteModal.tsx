@@ -3,6 +3,7 @@ import type { PostDestination } from '../../domain/post/postDestination.ts';
 import { canSendQuote } from '../hooks/quoteDialog.ts';
 import { MarkdownEditor } from './MarkdownEditor.tsx';
 import { PostDestinationSelect } from './PostDestinationSelect.tsx';
+import { hasPostBody } from './postSubmission.ts';
 import { QuotedPostCard } from './QuotedPostCard.tsx';
 import { ReplyDialogShell } from './ReplyDialogShell.tsx';
 import type { UseAttachmentsReturn } from './upload/useAttachments.ts';
@@ -40,6 +41,7 @@ export const QuoteModal = ({
       title='引用'
       submitLabel='引用して投稿'
       onClose={onClose}
+      hasDraft={hasPostBody(content, media?.items.length ?? 0)}
       onSubmit={() => {
         if (canSubmit) onSubmit();
       }}

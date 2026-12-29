@@ -186,7 +186,7 @@ export const InstanceSettingsSection = ({ showsBotPersona }: Readonly<{ showsBot
     );
   }, []);
 
-  const isChanged = !TextDrafts.isEmpty(drafts);
+  const isChanged = !TextDrafts.isEmpty(TextDrafts.unsaved(drafts, autoSave.saved, autoSave.sending));
   useUnsavedWarning(isChanged);
 
   return (
@@ -201,7 +201,7 @@ export const InstanceSettingsSection = ({ showsBotPersona }: Readonly<{ showsBot
       timeZones={['UTC', ...supportedTimeZones().filter((timeZone) => timeZone !== 'UTC')]}
       showsBotPersona={showsBotPersona}
       onTextChange={(field, value) =>
-        setDrafts((current) => TextDrafts.edit(current, field, autoSave.saved[field], value))}
+        setDrafts((current) => TextDrafts.edit(current, field, autoSave.saved[field], value, autoSave.sending))}
       onTimeZoneChange={(timeZone) => autoSave.update((current) => ({ ...current, timeZone }))}
       onSave={() => autoSave.update((current) => ({ ...current, ...drafts }))}
       onReset={() => {

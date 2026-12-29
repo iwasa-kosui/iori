@@ -34,6 +34,13 @@ export const ConfirmDialog = ({ title, confirmLabel, tone = 'primary', onConfirm
       ref={ref}
       aria-labelledby='settings-confirm-title'
       class='m-auto w-[min(440px,calc(100vw-32px))] rounded-dialog bg-paper p-5 text-ink [--soft:var(--field)] backdrop:bg-[#2b1d15]/40'
+      // ブラウザーの閉じる要求に任せると、下に重ねたダイアログまで閉じることがある
+      onKeyDown={(event: KeyboardEvent) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        finish(onCancel);
+      }}
       onCancel={(event: Event) => {
         event.preventDefault();
         finish(onCancel);

@@ -35,4 +35,8 @@ const fail = <T>(state: AutoSave<T>, message: string): AutoSave<T> =>
     ? { ...state, sending: undefined }
     : { ...state, desired: state.saved, sending: undefined, notice: { kind: 'error', message } };
 
-export const AutoSave = { init, change, start, succeed, fail } as const;
+/** サーバーに届いていない選択がある */
+const isPending = <T>(state: AutoSave<T>): boolean =>
+  state.sending !== undefined || hasChanges(state.saved, state.desired);
+
+export const AutoSave = { init, change, start, succeed, fail, isPending } as const;

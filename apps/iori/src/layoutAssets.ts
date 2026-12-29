@@ -251,6 +251,7 @@ export const layoutStyle = `
 
             .popup {
               position: fixed;
+              z-index: 100;
               inset: auto;
               margin: 0;
               border: 0;
@@ -299,6 +300,12 @@ export const layoutStyle = `
               margin-right: 18px;
               font-weight: 600;
             }
+            .shell > main:has(.save-bar) {
+              padding-bottom: 96px;
+            }
+            main:has(.save-bar) [role='alert'] {
+              scroll-margin-bottom: 96px;
+            }
             @media (max-width: 860px) {
               .save-bar {
                 right: 12px;
@@ -308,6 +315,12 @@ export const layoutStyle = `
               }
               .save-bar > span {
                 margin-right: auto;
+              }
+              .shell:not(.shell-solo) > main:has(.save-bar) {
+                padding-bottom: calc(160px + env(safe-area-inset-bottom));
+              }
+              main:has(.save-bar) [role='alert'] {
+                scroll-margin-bottom: calc(160px + env(safe-area-inset-bottom));
               }
             }
 

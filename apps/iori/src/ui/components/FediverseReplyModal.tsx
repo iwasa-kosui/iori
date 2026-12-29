@@ -52,6 +52,7 @@ export const FediverseReplyModal = ({ dialog }: Props) => {
       media={media}
       title={replyingToUsername ? `@${replyingToUsername} に返信` : undefined}
       onClose={closeReplyDialog}
+      hasDraft={hasPostBody(replyContent, media.items.length)}
       onSubmit={submit}
       isSending={isSendingReply}
       canSubmit={!isSendingReply && hasBody}

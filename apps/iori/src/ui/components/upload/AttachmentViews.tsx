@@ -5,6 +5,12 @@ import type { Attachment } from './attachment.ts';
 import { ACCEPT_ATTRIBUTE } from './imageRules.ts';
 import type { UseAttachmentsReturn } from './useAttachments.ts';
 
+// 表計算などは文章と一緒にその見た目の画像も載せ、ファイルのコピーはファイル名を文章として載せる
+const hasOwnText = (data: DataTransfer, files: readonly File[]): boolean => {
+  const names = new Set(files.map((file) => file.name));
+  return data.getData('text/plain').split(/[\r\n]+/).some((line) => line.trim() !== '' && !names.has(line.trim()));
+};
+
 export const hasFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includes('Files') === true;
 
 export const filesOf = (list: FileList | null | undefined): readonly File[] => list ? Array.from(list) : [];
@@ -61,7 +67,8 @@ export const AttachmentDropZone = (
       }}
       onPaste={(event: ClipboardEvent) => {
         const files = filesOf(event.clipboardData?.files);
-        if (files.length === 0 || disabled || !isInSameDialog(event)) return;
+        if (files.length === 0 || hasOwnText(event.clipboardData!, files)) return;
+        if (disabled || !isInSameDialog(event)) return;
         event.preventDefault();
         media.addFiles(files);
       }}

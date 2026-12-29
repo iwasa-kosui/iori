@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useRef } from 'hono/jsx';
 
 import { LOCAL_CUSTOM_EMOJIS } from '../../domain/emojiReact/localCustomEmoji.ts';
-import { menuPosition } from './menuPosition.ts';
+import { followAnchor, placeByAnchor, showOnTop } from './popup.ts';
 
 const UNICODE_EMOJI_LIST = ['👍', '❤️', '😂', '🎉', '🔥', '👀', '🤔', '😢', '😱', '🥹', '✨', '👏'] as const;
 
@@ -31,15 +31,9 @@ export const EmojiPicker = ({ isOpen, onClose, onSelect, isLoading, anchor }: Pr
     // 最前面の層に出すので、ダイアログやスクロール枠の中でも切れない
     const picker = containerRef.current;
     const button = anchor?.current;
-    if (picker?.matches(':popover-open') === false) picker.showPopover();
-    if (picker !== null && button !== null && button !== undefined) {
-      const { top, left } = menuPosition(
-        button.getBoundingClientRect(),
-        { width: picker.offsetWidth, height: picker.offsetHeight },
-        { width: window.innerWidth, height: window.innerHeight },
-      );
-      picker.style.top = `${top}px`;
-      picker.style.left = `${left}px`;
+    if (picker !== null) {
+      showOnTop(picker);
+      if (button !== null && button !== undefined) placeByAnchor(picker, button);
     }
 
     const handleClickOutside = (e: MouseEvent) => {
@@ -48,7 +42,11 @@ export const EmojiPicker = ({ isOpen, onClose, onSelect, isLoading, anchor }: Pr
         onClose();
       }
     };
-    const handleScroll = () => onClose();
+    const handleScroll = () => {
+      const current = anchor?.current;
+      if (picker === null || current === null || current === undefined) return onClose();
+      if (!followAnchor(picker, current)) onClose();
+    };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {

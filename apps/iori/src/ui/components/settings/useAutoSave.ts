@@ -3,6 +3,7 @@ import { useRef, useState } from 'hono/jsx';
 import { showToast } from '../toast.ts';
 import { AutoSave } from './autoSave.ts';
 import { notifySettingsChanged } from './settingsChanged.ts';
+import { useUnsavedWarning } from './useUnsavedWarning.ts';
 
 export const useAutoSave = <T>(
   initial: T,
@@ -12,6 +13,7 @@ export const useAutoSave = <T>(
 ) => {
   const [state, setState] = useState<AutoSave<T>>(() => AutoSave.init(initial));
   const ref = useRef(state);
+  useUnsavedWarning(AutoSave.isPending(state));
 
   const apply = (next: AutoSave<T>) => {
     ref.current = next;
@@ -46,6 +48,7 @@ export const useAutoSave = <T>(
     value: state.desired,
     saved: state.saved,
     isSaving: state.sending !== undefined,
+    sending: state.sending?.value,
     notice: state.notice,
     load: (value: T) => apply(AutoSave.init(value)),
     change,

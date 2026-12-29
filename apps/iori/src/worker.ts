@@ -422,7 +422,8 @@ export default {
               : { status: 'notFound' };
           },
           loadSiteName: async () => (await runtime.instanceSettings.getInstanceSettingsUseCase.run()).val.siteName,
-          loadFont: (text) => fetchOgFont({ text }),
+          // 省略の記号も、取得するフォントに含める
+          loadFont: (text) => fetchOgFont({ text: `${text}…` }),
           render: renderWorkerOgImage,
           now: Date.now,
           failures: ogImageFailures,
