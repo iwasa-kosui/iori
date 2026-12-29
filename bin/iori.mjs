@@ -34,6 +34,11 @@ const DEPLOY_OPTIONS = {
   yes: { type: 'boolean' },
 };
 
+const DESTROY_OPTIONS = {
+  confirm: { type: 'string' },
+  cancel: { type: 'boolean' },
+};
+
 const ja = {
   usage: `使い方: ${COMMAND} <コマンド> [オプション]
 
@@ -41,6 +46,7 @@ const ja = {
   update    最新のソースを取得して、保存済みの設定でデプロイします
   invite    管理者の招待 URL を再発行します
   dev       手元の環境で起動します
+  destroy   Cloudflare に作成した iori を削除します
   help      この使い方を表示します
 
 deploy のオプション
@@ -52,6 +58,10 @@ deploy のオプション
   --no-ai-bot       AI bot を無効にします
   --yes             確認を省略します
 
+destroy のオプション
+  --confirm <名前>  入力の代わりに iori の名前を指定します
+  --cancel          途中の削除を取り消します
+
 共通のオプション
   --verbose         依存の導入とビルドのログをすべて表示します
   --version         版を表示します
@@ -61,6 +71,8 @@ deploy のオプション
   oldNode: (version) =>
     `Node.js ${version} は使えません。https://nodejs.org/ から Node.js 24 を導入して、再実行してください。`,
   noGit: 'git が見つかりません。https://git-scm.com/downloads から導入して、再実行してください。',
+  nothingToDestroy: (path) =>
+    `削除の対象がありません (${path} がありません)。CLI は setup.json に記録した iori だけを削除します。`,
   notSetUp: (path) =>
     `セットアップされていません (${path} がありません)。初めて使う場合は ${COMMAND} deploy を実行してください。別の端末で作成した iori を使う場合は、その端末の setup.json を ${path} にコピーしてください。`,
   cloning: (directory) => `ソースを ${directory} に取得しています`,
@@ -94,6 +106,7 @@ const en = {
   update    Fetch the latest source and deploy with the saved settings
   invite    Issue a new administrator invite URL
   dev       Run on this machine
+  destroy   Delete the iori created on Cloudflare
   help      Show this help
 
 Options for deploy
@@ -105,6 +118,10 @@ Options for deploy
   --no-ai-bot       Disable the AI bot
   --yes             Skip the confirmation
 
+Options for destroy
+  --confirm <name>  Give the iori name instead of typing it
+  --cancel          Cancel an unfinished removal
+
 Common options
   --verbose         Show the whole install and build logs
   --version         Show the version
@@ -114,6 +131,8 @@ The source and settings are stored in ~/.iori. Set IORI_HOME to change it.`,
   oldNode: (version) =>
     `Node.js ${version} is not supported. Install Node.js 24 from https://nodejs.org/ and run this again.`,
   noGit: 'git was not found. Install it from https://git-scm.com/downloads and run this again.',
+  nothingToDestroy: (path) =>
+    `There is nothing to remove (${path} does not exist). The CLI only removes the iori recorded in setup.json.`,
   notSetUp: (path) =>
     `Not set up yet (${path} does not exist). If this is your first time, run ${COMMAND} deploy. To use an iori created on another machine, copy its setup.json to ${path}.`,
   cloning: (directory) => `Fetching the source into ${directory}`,
@@ -146,10 +165,11 @@ export const parseCommand = (argv) => {
   const [name = 'help', ...args] = argv.filter((argument) => argument !== '--verbose');
   if (['help', '--help', '-h'].includes(name)) return { name: 'help' };
   if (name === '--version') return { name: 'version' };
-  if (!['deploy', 'update', 'invite', 'dev'].includes(name)) return { name: 'unknown', detail: name };
+  if (!['deploy', 'update', 'invite', 'dev', 'destroy'].includes(name)) return { name: 'unknown', detail: name };
   if (args.includes('--help') || args.includes('-h')) return { name: 'help' };
   try {
-    const { values } = parseArgs({ args, options: name === 'deploy' ? DEPLOY_OPTIONS : {} });
+    const options = name === 'deploy' ? DEPLOY_OPTIONS : name === 'destroy' ? DESTROY_OPTIONS : {};
+    const { values } = parseArgs({ args, options });
     if (values['ai-bot'] && values['no-ai-bot']) return { name: 'unknown', detail: '--ai-bot --no-ai-bot' };
   } catch (error) {
     return { name: 'unknown', detail: error.message };
@@ -239,7 +259,8 @@ const runInCheckout = async ({ command, root, env, run, isPortInUse, log, error,
   log(t.building);
   if (!quietly(['--filter', '@iwasa-kosui/result', 'run', 'build'])) return 1;
   if (!quietly(['--filter', '@iwasa-kosui/iori-plugin-api', 'run', 'build'])) return 1;
-  if (command.name !== 'invite' && !quietly(['--filter', '@iwasa-kosui/iori', 'run', 'build:client'])) return 1;
+  const needsClient = command.name === 'deploy' || command.name === 'dev';
+  if (needsClient && !quietly(['--filter', '@iwasa-kosui/iori', 'run', 'build:client'])) return 1;
 
   if (command.name === 'dev') {
     log(t.migrating);
@@ -251,7 +272,8 @@ const runInCheckout = async ({ command, root, env, run, isPortInUse, log, error,
   }
 
   discardLog();
-  const args = command.name === 'invite' ? ['--new-invite'] : command.args;
+  const flags = { invite: ['--new-invite'], destroy: ['--destroy'] };
+  const args = [...(flags[command.name] ?? []), ...command.args];
   // wrangler は出力が端末でないと確認を省くので、ここの入出力はつなぎ替えない。
   return pnpm(['exec', 'node', 'scripts/setup.ts', ...args], { cwd: app });
 };
@@ -279,6 +301,13 @@ const updateSource = ({ source, git, t }) => {
   return undefined;
 };
 
+const needsUpdate = (name, source, settingsPath) => {
+  if (name === 'update') return true;
+  // destroy に対応する前に取得したソースは、更新しないと削除できない。
+  if (name === 'destroy') return !existsSync(join(source, 'apps/iori/scripts/destroy.ts'));
+  return name !== 'invite' && !hasDeployed(settingsPath);
+};
+
 const prepareSource = ({ command, home, repository, env, run, log, error, t }) => {
   const source = join(home, 'source');
   const gitEnv = { ...env, GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_INDEX_FILE: undefined };
@@ -298,7 +327,7 @@ const prepareSource = ({ command, home, repository, env, run, log, error, t }) =
       error(t.cloneFailed);
       return undefined;
     }
-  } else if (command.name === 'update' || (command.name !== 'invite' && !hasDeployed(join(home, 'setup.json')))) {
+  } else if (needsUpdate(command.name, source, join(home, 'setup.json'))) {
     log(t.updating);
     const failure = updateSource({ source, git, t });
     if (failure !== undefined) {
@@ -353,6 +382,10 @@ export const main = async ({
 
   const home = resolve(env.IORI_HOME || join(homedir(), '.iori'));
   const settingsPath = join(home, 'setup.json');
+  if (command.name === 'destroy' && !existsSync(settingsPath)) {
+    error(t.nothingToDestroy(settingsPath));
+    return 1;
+  }
   if (command.name === 'invite' && !existsSync(settingsPath)) {
     error(t.notSetUp(settingsPath));
     return 1;

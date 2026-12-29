@@ -69,6 +69,22 @@ npx github:iwasa-kosui/iori update
 
 The CLI does not overwrite existing keys. It saves the source to `~/.iori/source` and your choices to `~/.iori/setup.json`. The settings file contains no keys. To update from another machine, copy `~/.iori/setup.json` to the same path on that machine. You can change the `~/.iori` location with the `IORI_HOME` environment variable.
 
+### Removal
+
+The following command deletes the iori created on Cloudflare.
+
+```bash
+npx github:iwasa-kosui/iori destroy
+```
+
+All posts, accounts, and images are deleted. This cannot be undone. Posts already delivered to other servers stay there. Creating iori again at the same URL does not restore follow relationships.
+
+If every resource is still there, `destroy --cancel` cancels an unfinished removal.
+
+The CLI shows what will be deleted and asks you to type the iori name. For automation, pass `--confirm <name>`. The CLI only deletes the iori recorded in `setup.json`. If it fails partway, run it again.
+
+If you used a custom domain, check in the dashboard that the domain assignment and the DNS record are gone.
+
 ### Running from a Clone
 
 Developers who have cloned the repository can run the same commands with `node bin/iori.mjs <command>`. In this case, update iori with the following command.

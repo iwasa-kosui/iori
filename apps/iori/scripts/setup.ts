@@ -8,12 +8,13 @@ import { parseArgs, stripVTControlCharacters } from 'node:util';
 
 import type { RunWrangler, WranglerOptions, WranglerResult } from './deploy.ts';
 import { checkR2Bucket, deploy, isHttpsUrl, isQueueInfoFor, isTimeZone, runWrangler, templatePath } from './deploy.ts';
+import { destroy } from './destroy.ts';
 import { stripJsonc } from './worker-config-file.ts';
 
 type SetupFetch = (
   url: string,
   init: { headers: Record<string, string>; method?: string; body?: string; signal?: AbortSignal },
-) => Promise<{ status: number; json: () => Promise<unknown> }>;
+) => Promise<{ status: number; json: () => Promise<unknown>; headers?: { get: (name: string) => string | null } }>;
 
 export type SecretGenerators = {
   inviteCode: () => string;
@@ -43,12 +44,14 @@ type Settings = {
   deployed?: boolean;
   interestFeedUrl?: string;
   previousDomains?: string[];
+  destroying?: boolean;
 };
 
 type Account = { id: string; name: string };
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const defaultSettingsPath = join(appRoot, 'workers/iori/.generated/setup.json');
+const defaultAccountConfigPath = join(appRoot, 'workers/iori/.generated/wrangler.account.json');
 
 const API = 'https://api.cloudflare.com/client/v4';
 const DEFAULT_NAME = 'iori';
@@ -75,6 +78,11 @@ const resourceNames = (name: string) => ({
 const ja = {
   badOption: (detail: string) =>
     `オプションが正しくありません: ${detail}\nnpx github:iwasa-kosui/iori help で使い方を確認してください。`,
+  nothingToDestroy: (path: string) =>
+    `削除の対象がありません (${path} がありません)。CLI は setup.json に記録した iori だけを削除します。`,
+  confirmMismatch: '名前が一致しないので、何も削除していません。',
+  destroyInProgress:
+    'iori の削除が途中です。削除を終えるには npx github:iwasa-kosui/iori destroy を再実行してください。削除を取り消して使い続けるには npx github:iwasa-kosui/iori destroy --cancel を実行してください。',
   badName: (name: string) =>
     `名前 "${name}" は使えません。英小文字、数字、ハイフンで 49 文字以内にし、先頭と末尾は英数字にしてください。`,
   badDomain: (host: string) =>
@@ -169,6 +177,11 @@ type Messages = typeof ja;
 
 const en: Messages = {
   badOption: (detail) => `Invalid option: ${detail}\nRun npx github:iwasa-kosui/iori help for usage.`,
+  nothingToDestroy: (path) =>
+    `There is nothing to remove (${path} does not exist). The CLI only removes the iori recorded in setup.json.`,
+  confirmMismatch: 'The name does not match, so nothing was deleted.',
+  destroyInProgress:
+    'The removal of iori is unfinished. To finish it, run npx github:iwasa-kosui/iori destroy again. To cancel it and keep using iori, run npx github:iwasa-kosui/iori destroy --cancel.',
   badName: (name) =>
     `The name "${name}" cannot be used. Use up to 49 lowercase letters, digits and hyphens, starting and ending with a letter or digit.`,
   badDomain: (host) => `"${host}" cannot be used as a custom domain. Give a host name such as iori.example.com.`,
@@ -271,11 +284,20 @@ const parseOptions = (argv: readonly string[], t: Messages) => {
         'time-zone': { type: 'string' },
         yes: { type: 'boolean', default: false },
         'new-invite': { type: 'boolean', default: false },
+        destroy: { type: 'boolean', default: false },
+        confirm: { type: 'string' },
+        cancel: { type: 'boolean', default: false },
       },
     }).values;
   } catch (error) {
     throw new Error(t.badOption(error instanceof Error ? error.message : String(error)), { cause: error });
   }
+  const given = Object.entries(values).filter(([, value]) => value !== false).map(([key]) => key);
+  const unexpected = values.destroy
+    ? given.filter((key) => !['destroy', 'confirm', 'cancel'].includes(key))
+    : given.filter((key) => key === 'confirm' || key === 'cancel');
+  if (values.cancel && values.confirm !== undefined) unexpected.push('confirm');
+  if (unexpected.length > 0) throw new Error(t.badOption(unexpected.map((key) => `--${key}`).join(' ')));
   const domain = values.domain?.toLowerCase();
   if (values.name !== undefined && !NAME_PATTERN.test(values.name)) throw new Error(t.badName(values.name));
   if (domain !== undefined && (!HOST_PATTERN.test(domain) || domain.endsWith('.workers.dev'))) {
@@ -293,6 +315,9 @@ const parseOptions = (argv: readonly string[], t: Messages) => {
     aiBot: values['ai-bot'] ? true : values['no-ai-bot'] ? false : undefined,
     yes: values.yes,
     newInvite: values['new-invite'],
+    destroy: values.destroy,
+    confirm: values.confirm,
+    cancel: values.cancel,
   };
 };
 
@@ -328,6 +353,7 @@ const readSettings = (path: string, t: Messages): Settings | undefined => {
     || (value.interestFeedUrl !== undefined && !isText(value.interestFeedUrl))
     || (value.previousDomains !== undefined
       && !(Array.isArray(value.previousDomains) && value.previousDomains.every(isText)))
+    || (value.destroying !== undefined && typeof value.destroying !== 'boolean')
   ) {
     throw new Error(t.brokenSettings(path));
   }
@@ -360,6 +386,7 @@ export const setup = async ({
   ask = askInTerminal,
   settingsPath = env.IORI_SETTINGS_PATH || defaultSettingsPath,
   terminal = Boolean(process.stdin.isTTY && process.stdout.isTTY),
+  accountConfigPath = defaultAccountConfigPath,
   deployImpl = deploy,
   generate = secretGenerators,
   sleep = (milliseconds: number) => delay(milliseconds),
@@ -374,6 +401,7 @@ export const setup = async ({
   settingsPath?: string;
   /** 標準入力と標準出力の両方が端末かどうか */
   terminal?: boolean;
+  accountConfigPath?: string;
   deployImpl?: typeof deploy;
   generate?: SecretGenerators;
   sleep?: (milliseconds: number) => Promise<unknown>;
@@ -382,6 +410,11 @@ export const setup = async ({
   const t = messagesFor(env);
   const options = parseOptions(argv, t);
   const saved = readSettings(settingsPath, t);
+  if (options.destroy) {
+    if (saved === undefined) throw new Error(t.nothingToDestroy(settingsPath));
+    if (options.confirm !== undefined && options.confirm !== saved.name) throw new Error(t.confirmMismatch);
+  }
+  if (!options.destroy && saved?.destroying) throw new Error(t.destroyInProgress);
   const deployedBefore = saved?.deployed === true;
   if (saved !== undefined) {
     if (options.name !== undefined && options.name !== saved.name) {
@@ -396,13 +429,13 @@ export const setup = async ({
   }
   if (options.newInvite) {
     if (!deployedBefore) throw new Error(t.notDeployed);
-  } else if (!deployedBefore) {
+  } else if (!deployedBefore && !options.destroy) {
     const keepsCustomDomain = !options.workersDev && saved !== undefined && !isWorkersDev(saved.origin);
     const attachesDomain = options.domain !== undefined || keepsCustomDomain;
     if (attachesDomain && !terminal) throw new Error(t.domainNeedsTerminal);
   }
   const feedUrl = env.IORI_INTEREST_FEED_URL?.trim();
-  if (!options.newInvite && feedUrl && !isHttpsUrl(feedUrl)) throw new Error(t.badFeedUrl);
+  if (!options.newInvite && !options.destroy && feedUrl && !isHttpsUrl(feedUrl)) throw new Error(t.badFeedUrl);
   // 未設定なら保存値を使い、空文字なら消去する。
   const interestFeedUrl = feedUrl === undefined ? saved?.interestFeedUrl : feedUrl || undefined;
 
@@ -412,8 +445,10 @@ export const setup = async ({
     const trimmed = text.trim();
     if (trimmed.length > 0) log(redact(trimmed));
   };
+  let accountArgs: readonly string[] = [];
+  const withAccount = (args: readonly string[]) => args.includes('--config') ? args : [...args, ...accountArgs];
   const quietly = (args: readonly string[], extra: WranglerOptions = {}) =>
-    run(args, { capture: true, captureStderr: true, ...extra });
+    run(withAccount(args), { capture: true, captureStderr: true, ...extra });
   const showFailure = (result: WranglerResult) => {
     show(result.stderr ?? '');
     show(result.stdout);
@@ -446,17 +481,21 @@ export const setup = async ({
   }
   const accounts = (jsonObjectIn(identity.stdout)?.accounts ?? []) as Account[];
 
-  const credentials = quietly(['auth', 'token', '--json']);
-  // stdout はトークンを含むので、失敗しても表示しない。
-  if (credentials.status !== 0) {
-    show(credentials.stderr ?? '');
-    throw new Error(t.loginFailed);
-  }
-  const credential = jsonObjectIn(credentials.stdout);
-  if (credential?.type === 'api_key') throw new Error(t.apiKeyUnsupported);
-  const token = credential?.token;
-  if (typeof token !== 'string' || token.length === 0) throw new Error(t.loginFailed);
-  hidden.push(token);
+  const readToken = (): string => {
+    const credentials = quietly(['auth', 'token', '--json']);
+    // stdout はトークンを含むので、失敗しても表示しない。
+    if (credentials.status !== 0) {
+      show(credentials.stderr ?? '');
+      throw new Error(t.loginFailed);
+    }
+    const credential = jsonObjectIn(credentials.stdout);
+    if (credential?.type === 'api_key') throw new Error(t.apiKeyUnsupported);
+    const value = credential?.token;
+    if (typeof value !== 'string' || value.length === 0) throw new Error(t.loginFailed);
+    hidden.push(value);
+    return value;
+  };
+  let token = readToken();
   const authorization = { Authorization: `Bearer ${token}` };
 
   const chooseAccount = async (): Promise<string> => {
@@ -481,6 +520,11 @@ export const setup = async ({
   };
   const accountId = await chooseAccount();
   env.CLOUDFLARE_ACCOUNT_ID = accountId;
+  // wrangler は上位ディレクトリの設定ファイルの account_id を環境変数より優先するので、--config で固定する。
+  mkdirSync(dirname(accountConfigPath), { recursive: true });
+  writeFileSync(accountConfigPath, JSON.stringify({ account_id: accountId }) + '\n', { mode: 0o600 });
+  chmodSync(accountConfigPath, 0o600);
+  accountArgs = ['--config', accountConfigPath];
 
   const listSecrets = (name: string): Set<string> => {
     const listed = parseJson(wrangler(['secret', 'list', '--name', name, '--format', 'json']));
@@ -568,19 +612,21 @@ export const setup = async ({
     throw new Error(t.subdomainRequired);
   };
 
-  const countByName = (args: readonly string[], key: string, value: string, target: string): number => {
+  const list = (args: readonly string[], target: string) => {
     const listing = parseJson(wrangler(args));
     if (!Array.isArray(listing)) throw new Error(t.cannotCheck(target));
-    return listing.filter((entry) => entry?.[key] === value).length;
+    return listing;
   };
+  const countByName = (args: readonly string[], key: string, value: string, target: string): number =>
+    list(args, target).filter((entry) => entry?.[key] === value).length;
   const databaseCount = () =>
     countByName(['d1', 'list', '--json'], 'name', resources.database, `D1 "${resources.database}"`);
 
-  const listDeployments = (): { id?: string; created_on?: string }[] => {
+  const findDeployments = (): { id?: string; created_on?: string }[] | undefined => {
     const target = `Worker "${name}"`;
     const deployments = quietly(['deployments', 'list', '--name', name, '--json']);
     if (deployments.status !== 0) {
-      if (WORKER_NOT_FOUND.test(plainText(deployments))) return [];
+      if (WORKER_NOT_FOUND.test(plainText(deployments))) return undefined;
       showFailure(deployments);
       throw new Error(t.cannotCheck(target));
     }
@@ -588,26 +634,32 @@ export const setup = async ({
     if (!Array.isArray(listing)) throw new Error(t.cannotCheck(target));
     return listing;
   };
+  const listDeployments = () => findDeployments() ?? [];
   const latestDeploymentId = (): string | undefined =>
     listDeployments().toSorted((a, b) => String(a.created_on).localeCompare(String(b.created_on))).at(-1)?.id;
   const kvCount = () => countByName(['kv', 'namespace', 'list'], 'title', resources.kv, `KV "${resources.kv}"`);
-  const bucketExists = async (bucket: string): Promise<boolean> => {
+  const inspectBucket = async (bucket: string, send: SetupFetch): Promise<'exists' | 'missing' | 'disabled'> => {
     let disabled = false;
     const state = await checkR2Bucket({
       accountId,
       apiToken: token,
       name: bucket,
       fetchImpl: async (url, init) => {
-        const response = await fetchImpl(url, init);
+        const response = await send(url, init);
         if (response.status !== 200 && response.status !== 404) {
           disabled = hasErrorCode(await response.json().catch(() => undefined), R2_NOT_ENABLED);
         }
         return response;
       },
     });
-    if (disabled) throw new Error(t.enableR2);
+    if (disabled) return 'disabled';
     if (state.state === 'unknown') throw new Error(t.cannotCheck(`R2 "${bucket}" (${state.reason})`));
-    return state.state !== 'missing';
+    return state.state;
+  };
+  const bucketExists = async (bucket: string): Promise<boolean> => {
+    const state = await inspectBucket(bucket, fetchImpl);
+    if (state === 'disabled') throw new Error(t.enableR2);
+    return state === 'exists';
   };
   const queueExists = (queue: string): boolean => {
     const info = quietly(['queues', 'info', queue]);
@@ -621,8 +673,43 @@ export const setup = async ({
   const buckets = [resources.uploads, resources.archive];
   const queues = [resources.queue, resources.deadLetterQueue];
 
+  if (options.destroy && saved !== undefined) {
+    await destroy({
+      japanese: t === ja,
+      accountId,
+      name,
+      resources,
+      origin: saved.origin,
+      previousDomains: saved.previousDomains ?? [],
+      confirmation: options.confirm,
+      settingsPath,
+      sourceRoot: resolve(appRoot, '../..'),
+      wrangler,
+      quietly,
+      showFailure,
+      list,
+      workerExists: () => findDeployments() !== undefined,
+      queueExists,
+      inspectBucket,
+      cancel: options.cancel,
+      wasDestroying: saved.destroying === true,
+      markDestroying: () => writeSettings(settingsPath, { ...saved, destroying: true }),
+      clearDestroying: () => writeSettings(settingsPath, { ...saved, destroying: undefined }),
+      fetchImpl,
+      token: () => token,
+      renewToken: () => {
+        token = readToken();
+      },
+      redact,
+      ask,
+      sleep,
+      log,
+    });
+    return;
+  }
+
   const refuseExisting = async (): Promise<void> => {
-    if (listDeployments().length > 0) throw new Error(t.workerExists(name, settingsPath));
+    if (findDeployments() !== undefined) throw new Error(t.workerExists(name, settingsPath));
     if (databaseCount() > 0) throw new Error(t.resourceExists(`D1 "${resources.database}"`));
     if (kvCount() > 0) throw new Error(t.resourceExists(`KV "${resources.kv}"`));
     for (const bucket of buckets) {
@@ -710,7 +797,8 @@ export const setup = async ({
       },
       template: JSON.stringify(template),
       fetchImpl,
-      run: (args, extra) => {
+      run: (command, extra) => {
+        const args = withAccount(command);
         // CI=true は wrangler deploy の DNS レコード上書きの確認にも自動で同意するので、migration にだけ渡す。
         if (args[0] === 'd1' && args[1] === 'migrations') return run(args, { ...extra, env: { CI: 'true' } });
         // CI=false で wrangler の CI 判定がすべて止まり、端末では独自ドメインの上書きを確認する。

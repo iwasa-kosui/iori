@@ -6,7 +6,8 @@
   "workers_dev": true,
   "preview_urls": false,
   "compatibility_date": "2026-08-04",
-  "compatibility_flags": ["nodejs_compat"],
+  // global_fetch_strictly_public が無いと、同じアカウントの workers.dev にある別の iori への配送と取得が 1042 で失敗する。
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "alias": {
     "undici": "./empty-module.mjs",
   },
