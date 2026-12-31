@@ -511,6 +511,51 @@ describe('GET と POST /api/iori/v1/relays', () => {
   });
 });
 
+describe('DELETE /api/iori/v1/relays/:relayId', () => {
+  const remove = (
+    t: Awaited<ReturnType<typeof seedReactions>>,
+    relayId: string,
+    headers: Record<string, string>,
+  ) => t.request(`/api/iori/v1/relays/${relayId}`, { method: 'DELETE', headers });
+
+  it('解除すると一覧から消え、もう一度呼ぶと解除済みとして成功する', async () => {
+    const t = await seedReactions('read write');
+    const relayId = t.seed.addRelay();
+
+    const first = await remove(t, relayId, t.me.bearer);
+    const second = await remove(t, relayId, t.me.bearer);
+
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ success: true, alreadyUnsubscribed: false });
+    expect(await second.json()).toEqual({ success: true, alreadyUnsubscribed: true });
+    expect(t.federation.sendActivity).toHaveBeenCalledTimes(1);
+    const listed = await t.request('/api/iori/v1/relays', { headers: t.me.bearer });
+    expect(await listed.json()).toEqual({ relays: [] });
+  });
+
+  it('管理者でないユーザーは 403 にし、解除しない', async () => {
+    const t = await seedReactions('read write');
+    const relayId = t.seed.addRelay();
+    const other = await t.issueUserToken('write');
+    t.seed.addLocalActor('other', other.userId);
+
+    const response = await remove(t, relayId, { Authorization: `Bearer ${other.token}` });
+
+    expect(response.status).toBe(403);
+    expect(t.federation.sendActivity).not.toHaveBeenCalled();
+    const listed = await t.request('/api/iori/v1/relays', { headers: t.me.bearer });
+    expect(await listed.json()).toMatchObject({ relays: [{ relayId }] });
+  });
+
+  it.each(['00000000-0000-4000-8000-000000000000', 'not-a-uuid'])('登録のない %s は 404 にする', async (relayId) => {
+    const t = await seedReactions('write');
+
+    const response = await remove(t, relayId, t.me.bearer);
+
+    expect(response.status).toBe(404);
+  });
+});
+
 describe('POST /api/iori/v1/push/subscribe', () => {
   const endpoint = 'https://push.example/endpoint/1';
   const subscription = { endpoint, keys: { p256dh: 'p256dh-key', auth: 'auth-key' } };

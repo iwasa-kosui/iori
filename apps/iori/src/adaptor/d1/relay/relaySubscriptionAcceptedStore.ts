@@ -1,26 +1,28 @@
 import { RA } from '@iwasa-kosui/result';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
-import type { RelaySubscriptionAcceptedStore } from '../../../domain/relay/relay.ts';
+import { Relay, type RelaySubscriptionAcceptedStore } from '../../../domain/relay/relay.ts';
 import type { IoriD1Db } from '../client.ts';
 import { domainEventsTable, relaysTable } from '../schema.ts';
 
 export const createD1RelaySubscriptionAcceptedStore = (db: IoriD1Db): RelaySubscriptionAcceptedStore => ({
   store: async (event) => {
+    const awaiting = and(
+      eq(relaysTable.relayId, event.aggregateState.relayId),
+      inArray(relaysTable.status, [Relay.Status.Pending, Relay.Status.Rejected]),
+    );
+    // 読み込んだ後に解除されたリレーは、承認済みに戻さない
     await db.batch([
+      db.insert(domainEventsTable).select(sql`
+        select ${event.eventId}, ${JSON.stringify(event.aggregateId)}, ${event.aggregateName},
+          ${JSON.stringify(event.aggregateState)}, ${event.eventName}, ${JSON.stringify(event.eventPayload)},
+          ${event.occurredAt}
+        where exists (select 1 from ${relaysTable} where ${awaiting})
+      `),
       db.update(relaysTable).set({
         status: event.aggregateState.status,
-        acceptedAt: event.aggregateState.acceptedAt === null ? null : new Date(event.aggregateState.acceptedAt),
-      }).where(eq(relaysTable.relayId, event.aggregateState.relayId)),
-      db.insert(domainEventsTable).values({
-        eventId: event.eventId,
-        aggregateId: JSON.stringify(event.aggregateId),
-        aggregateName: event.aggregateName,
-        aggregateState: JSON.stringify(event.aggregateState),
-        eventName: event.eventName,
-        eventPayload: JSON.stringify(event.eventPayload),
-        occurredAt: new Date(event.occurredAt),
-      }),
+        acceptedAt: new Date(event.aggregateState.acceptedAt),
+      }).where(awaiting),
     ]);
     return RA.ok(undefined);
   },

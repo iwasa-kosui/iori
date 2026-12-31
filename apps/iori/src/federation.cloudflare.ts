@@ -39,6 +39,7 @@ import { createD1AllBlockedInboxDomainsResolver } from './adaptor/d1/blockedInbo
 import { createD1Db } from './adaptor/d1/client.ts';
 import { createD1FederatedTimelineItemCreatedStore } from './adaptor/d1/federatedTimeline/federatedTimelineItemCreatedStore.ts';
 import { createD1FederatedTimelineItemResolverByPostId } from './adaptor/d1/federatedTimeline/federatedTimelineItemResolverByPostId.ts';
+import { createD1FollowedByLocalActorResolverByActorUri } from './adaptor/d1/follow/followedByLocalActorResolverByActorUri.ts';
 import { createD1PostImageCreatedStore } from './adaptor/d1/image/postImageCreatedStore.ts';
 import { createD1PostImagesResolverByPostId } from './adaptor/d1/image/postImagesResolver.ts';
 import { createD1InstanceStatsResolver } from './adaptor/d1/instance/instanceStatsResolver.ts';
@@ -70,6 +71,7 @@ import { createOutboxDispatcher } from './adaptor/fedify/outboxDispatcherFactory
 import { createOnRequestFinished } from './adaptor/fedify/relayForwardedCreate/onRequestFinished.ts';
 import { defineRefetchRelayForwardedNoteTask } from './adaptor/fedify/relayForwardedCreate/refetchRelayForwardedNote.ts';
 import { SharedKeyDispatcher } from './adaptor/fedify/sharedKeyDispatcher.ts';
+import { createIsFromUnsubscribedRelay } from './adaptor/fedify/unsubscribedRelayRequest.ts';
 import { createCachedInstanceStatsResolver } from './adaptor/instance/cachedInstanceStatsResolver.ts';
 import { createKvInstanceStatsSnapshotStore } from './adaptor/instance/kvInstanceStatsSnapshotStore.ts';
 import { IORI_VERSION } from './adaptor/mastodon/ioriVersion.ts';
@@ -324,6 +326,10 @@ export const createCloudflareFederationRuntime = async (
     federation,
     queue,
     blockedInboxDomains,
+    isFromUnsubscribedRelay: createIsFromUnsubscribedRelay({
+      relayResolverByActorUri,
+      followedByLocalActorResolverByActorUri: createD1FollowedByLocalActorResolverByActorUri(db),
+    }),
   } as const;
 };
 

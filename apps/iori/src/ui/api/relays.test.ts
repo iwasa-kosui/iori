@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { addRelay, fetchRelays, relayHost } from './relays.ts';
+import { addRelay, fetchRelays, relayHost, removeRelay } from './relays.ts';
 
 const stubFetch = (response: Response | Error) =>
   vi.stubGlobal('fetch', vi.fn(() => response instanceof Error ? Promise.reject(response) : Promise.resolve(response)));
@@ -23,6 +23,23 @@ describe('addRelay', () => {
       ok: false,
       message: 'リレーを追加できませんでした',
     });
+  });
+});
+
+describe('removeRelay', () => {
+  it.each([
+    [403, 'リレーを解除する権限がありません'],
+    [500, 'リレーを解除できませんでした'],
+  ])('%i のときは理由を返す', async (status, message) => {
+    stubFetch(new Response('{}', { status }));
+
+    expect(await removeRelay('r1')).toEqual({ ok: false, message });
+  });
+
+  it('通信に失敗したときは、例外にせず理由を返す', async () => {
+    stubFetch(new Error('offline'));
+
+    expect(await removeRelay('r1')).toEqual({ ok: false, message: '通信に失敗しました。もう一度お試しください' });
   });
 });
 

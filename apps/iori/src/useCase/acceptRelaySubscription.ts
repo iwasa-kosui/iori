@@ -3,19 +3,22 @@ import { RA } from '@iwasa-kosui/result';
 import { Instant } from '../domain/instant/instant.ts';
 import {
   Relay,
+  type RelayNotAwaitingAcceptanceError,
   RelayNotFoundError,
   type RelayResolverByActorUri,
   type RelaySubscriptionAcceptedStore,
 } from '../domain/relay/relay.ts';
+import type { RelayActorUri, RelayFollowUri } from '../domain/relay/relayUri.ts';
 import type { UseCase } from './useCase.ts';
 
 type Input = Readonly<{
-  relayActorUri: string;
+  relayActorUri: RelayActorUri;
+  followUri?: RelayFollowUri;
 }>;
 
 type Ok = Relay;
 
-type Err = RelayNotFoundError;
+type Err = RelayNotFoundError | RelayNotAwaitingAcceptanceError;
 
 export type AcceptRelaySubscriptionUseCase = UseCase<Input, Ok, Err>;
 
@@ -39,6 +42,7 @@ const create = ({
           ? RA.ok(existingRelay)
           : RA.err(RelayNotFoundError.create({ actorUri: relayActorUri }))
       ),
+      RA.andThen((relay) => Promise.resolve(Relay.awaitingAcceptance(relay, input.followUri))),
       RA.andBind('acceptedRelay', (relay) => {
         const event = Relay.acceptSubscription(relay, now);
         return RA.flow(

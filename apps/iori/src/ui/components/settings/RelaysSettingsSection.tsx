@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'hono/jsx';
 
 import { readTranslator } from '../../api/instanceSettings.ts';
-import { addRelay, fetchRelaysOrThrow, type Relay, relayHost } from '../../api/relays.ts';
+import { addRelay, fetchRelaysOrThrow, type Relay, relayHost, removeRelay } from '../../api/relays.ts';
 import { Loading, Notice } from '../Notice.tsx';
-import { inputClass, secondaryButtonClass } from '../styles.ts';
+import { dangerButtonClass, inputClass, secondaryButtonClass } from '../styles.ts';
 import { showToast } from '../toast.ts';
-import { rememberFocus } from './focus.ts';
+import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { focusTitleIfLost, rememberFocus } from './focus.ts';
 import { rowPaddingClass, SettingRow } from './SettingRow.tsx';
 import { notifySettingsChanged } from './settingsChanged.ts';
 
@@ -16,6 +17,8 @@ export const RelaysSettingsSection = () => {
   const [relayUri, setRelayUri] = useState('');
   const [isSubscribing, setIsSubscribing] = useState(false);
   const [errorText, setErrorText] = useState('');
+  const [confirming, setConfirming] = useState<Relay | undefined>(undefined);
+  const [removingId, setRemovingId] = useState<string | undefined>(undefined);
 
   const load = useCallback(async () => {
     try {
@@ -49,6 +52,23 @@ export const RelaysSettingsSection = () => {
     }
   };
 
+  const handleRemove = async (relay: Relay) => {
+    setConfirming(undefined);
+    if (removingId !== undefined) return;
+    setRemovingId(relay.relayId);
+    setErrorText('');
+    const outcome = await removeRelay(relay.relayId);
+    if (outcome.ok) {
+      showToast(t(outcome.alreadyRemoved ? 'relaysSettings.alreadyRemoved' : 'relaysSettings.removed'));
+    } else {
+      setErrorText(outcome.message);
+    }
+    await load();
+    setRemovingId(undefined);
+    notifySettingsChanged();
+    focusTitleIfLost();
+  };
+
   return (
     <div>
       {relays === undefined
@@ -67,6 +87,15 @@ export const RelaysSettingsSection = () => {
                       ? t('relaysSettings.statusAccepted')
                       : t('relaysSettings.statusPending')}
                   </span>
+                  <button
+                    type='button'
+                    disabled={removingId === relay.relayId}
+                    onClick={() => setConfirming(relay)}
+                    aria-label={t('relaysSettings.removeLabel', { host: relayHost(relay) })}
+                    class={dangerButtonClass}
+                  >
+                    {t('relaysSettings.remove')}
+                  </button>
                 </SettingRow>
               </li>
             ))}
@@ -87,6 +116,17 @@ export const RelaysSettingsSection = () => {
         </button>
       </form>
       {errorText && <Notice tone='error' class={`pb-2 ${rowPaddingClass}`}>{errorText}</Notice>}
+      {confirming && (
+        <ConfirmDialog
+          title={t('relaysSettings.removeTitle', { host: relayHost(confirming) })}
+          confirmLabel={t('relaysSettings.remove')}
+          tone='danger'
+          onConfirm={() => void handleRemove(confirming)}
+          onCancel={() => setConfirming(undefined)}
+        >
+          {t('relaysSettings.removeDescription')}
+        </ConfirmDialog>
+      )}
     </div>
   );
 };

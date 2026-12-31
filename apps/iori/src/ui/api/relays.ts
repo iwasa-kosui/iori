@@ -37,6 +37,29 @@ export const addRelay = async (url: string): Promise<AddRelayOutcome> => {
   }
 };
 
+export type RemoveRelayOutcome =
+  | Readonly<{ ok: true; alreadyRemoved: boolean }>
+  | Readonly<{ ok: false; message: string }>;
+
+const removeFailureMessages: Readonly<Record<number, string>> = {
+  401: 'ログインし直してください',
+  403: 'リレーを解除する権限がありません',
+  404: 'このリレーは登録されていません',
+};
+
+export const removeRelay = async (relayId: string): Promise<RemoveRelayOutcome> => {
+  try {
+    const response = await fetch(`/api/iori/v1/relays/${encodeURIComponent(relayId)}`, { method: 'DELETE' });
+    if (!response.ok) {
+      return { ok: false, message: removeFailureMessages[response.status] ?? 'リレーを解除できませんでした' };
+    }
+    const data = await response.json();
+    return { ok: true, alreadyRemoved: data.alreadyUnsubscribed === true };
+  } catch {
+    return { ok: false, message: '通信に失敗しました。もう一度お試しください' };
+  }
+};
+
 export const relayHost = (relay: Relay): string => {
   try {
     return new URL(relay.actorUri).host;

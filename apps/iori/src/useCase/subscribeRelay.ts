@@ -1,8 +1,7 @@
 import type { RequestContext } from '@fedify/fedify';
-import { Follow } from '@fedify/vocab';
 import { RA } from '@iwasa-kosui/result';
 
-import { RELAY_FOLLOW_ID_HASH_PREFIX } from '../adaptor/fedify/relayFollow.ts';
+import { createRelayFollow, newRelayFollowUri } from '../adaptor/fedify/relayFollow.ts';
 import { INSTANCE_ACTOR_IDENTIFIER } from '../adaptor/fedify/sharedKeyDispatcher.ts';
 import { Instant } from '../domain/instant/instant.ts';
 import {
@@ -12,6 +11,7 @@ import {
   type RelaySubscriptionRequestedStore,
 } from '../domain/relay/relay.ts';
 import { RelayId } from '../domain/relay/relayId.ts';
+import { RelayActorUri, RelayInboxUrl } from '../domain/relay/relayUri.ts';
 import type { UseCase } from './useCase.ts';
 
 type Input = Readonly<{
@@ -43,12 +43,7 @@ const sendFollowActivity = async (
       id: new URL(relay.actorUri),
       inboxId: new URL(relay.inboxUrl),
     },
-    new Follow({
-      id: new URL(`/${RELAY_FOLLOW_ID_HASH_PREFIX}${crypto.randomUUID()}`, actorUri.origin),
-      actor: actorUri,
-      object: new URL('https://www.w3.org/ns/activitystreams#Public'),
-      to: new URL('https://www.w3.org/ns/activitystreams#Public'),
-    }),
+    createRelayFollow(actorUri, relay.followUri ?? newRelayFollowUri(actorUri.origin)),
   );
 };
 
@@ -68,8 +63,8 @@ const lookupRelayActor = (
       throw new Error('Missing inbox or id');
     }
     return {
-      inboxUrl: actorData.inbox,
-      actorUri: actorData.id,
+      inboxUrl: RelayInboxUrl.parseOrThrow(actorData.inbox),
+      actorUri: RelayActorUri.parseOrThrow(actorData.id),
     };
   }, () => RelayActorLookupError.create({ actorUri: relayActorUri }))();
 
@@ -77,42 +72,44 @@ const create = ({
   relayResolverByActorUri,
   relaySubscriptionRequestedStore,
 }: Deps): SubscribeRelayUseCase => {
-  const now = Instant.now();
+  const findSubscribed = async (actorUri: string) => {
+    const parsed = RelayActorUri.parse(actorUri);
+    if (!parsed.ok) return undefined;
+    const relay = (await relayResolverByActorUri.resolve({ actorUri: parsed.val })).val;
+    return relay !== undefined && Relay.isSubscribed(relay) ? relay : undefined;
+  };
+
+  const request = async (
+    ctx: RequestContext<unknown>,
+    actor: Readonly<{ inboxUrl: RelayInboxUrl; actorUri: RelayActorUri }>,
+  ): Promise<Relay> => {
+    const existing = (await relayResolverByActorUri.resolve({ actorUri: actor.actorUri })).val;
+    if (existing !== undefined && Relay.isSubscribed(existing)) return existing;
+    const now = Instant.now();
+    const followUri = newRelayFollowUri(ctx.getActorUri(INSTANCE_ACTOR_IDENTIFIER).origin);
+    const event = existing === undefined
+      ? Relay.requestSubscription(
+        { relayId: RelayId.generate(), ...actor, createdAt: now, followUri },
+        now,
+      )
+      : Relay.resubscribe(existing, { inboxUrl: actor.inboxUrl, followUri }, now);
+    await relaySubscriptionRequestedStore.store(event);
+    return event.aggregateState;
+  };
 
   const run = async (input: Input) =>
     RA.flow(
       RA.ok(input),
-      RA.andBind('existingRelay', ({ relayActorUri }) => relayResolverByActorUri.resolve({ actorUri: relayActorUri })),
-      RA.andThen(({ existingRelay, relayActorUri, ctx }) => {
-        // If relay already exists, resend Follow activity and return existing relay
-        if (existingRelay) {
-          return RA.flow(
-            RA.ok(existingRelay),
-            RA.andThrough((relay) => sendFollowActivity(ctx, relay).then(() => RA.ok(undefined))),
-          );
-        }
-        // Otherwise, look up actor and create new relay
-        return RA.flow(
-          lookupRelayActor(ctx, relayActorUri),
-          RA.andBind('relay', (relayActor) => {
-            const event = Relay.requestSubscription(
-              {
-                relayId: RelayId.generate(),
-                inboxUrl: relayActor.inboxUrl,
-                actorUri: relayActor.actorUri,
-                createdAt: now,
-              },
-              now,
-            );
-            return RA.flow(
-              relaySubscriptionRequestedStore.store(event),
-              RA.map(() => event.aggregateState),
-            );
-          }),
-          RA.andThrough(({ relay }) => sendFollowActivity(ctx, relay).then(() => RA.ok(undefined))),
-          RA.map(({ relay }) => relay),
-        );
-      }),
+      RA.andBind('existingRelay', async ({ relayActorUri }) => RA.ok(await findSubscribed(relayActorUri))),
+      RA.andThen(({ existingRelay, relayActorUri, ctx }) =>
+        existingRelay
+          ? RA.ok(existingRelay)
+          : RA.flow(
+            lookupRelayActor(ctx, relayActorUri),
+            RA.andThen(async (actor) => RA.ok(await request(ctx, actor))),
+          )
+      ),
+      RA.andThrough((relay) => sendFollowActivity(input.ctx, relay).then(() => RA.ok(undefined))),
     );
 
   return { run };

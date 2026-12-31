@@ -1,11 +1,16 @@
 export {
+  type AcceptedRelay,
   type AcceptedRelaysResolver,
   type AllRelaysResolver,
+  type PendingRelay,
+  type RejectedRelay,
   Relay,
   RelayActorLookupError,
   type RelayAggregate,
   type RelayAggregateId,
   RelayAlreadyExistsError,
+  type RelayLastUnsubscribedAtResolver,
+  RelayNotAwaitingAcceptanceError,
   RelayNotFoundError,
   type RelayResolver,
   type RelayResolverByActorUri,
@@ -15,5 +20,9 @@ export {
   type RelaySubscriptionRequestedStore,
   type RelayUnsubscribed,
   type RelayUnsubscribedStore,
+  type RelayUnsubscriptionOutcome,
+  type SubscribedRelay,
+  type UnsubscribedRelay,
 } from './relay.ts';
 export { RelayId, RelayIdSym } from './relayId.ts';
+export { RelayActorUri, RelayFollowUri, RelayInboxUrl } from './relayUri.ts';

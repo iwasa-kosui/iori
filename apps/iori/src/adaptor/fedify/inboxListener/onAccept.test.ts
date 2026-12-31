@@ -51,7 +51,10 @@ describe('createOnAccept', () => {
 
     await createOnAccept(deps)(createCtx(), accept);
 
-    expect(acceptRelaySubscriptionUseCase.run).toHaveBeenCalledWith({ relayActorUri: RELAY_ACTOR_URI });
+    expect(acceptRelaySubscriptionUseCase.run).toHaveBeenCalledWith({
+      relayActorUri: RELAY_ACTOR_URI,
+      followUri: `${ORIGIN}/#RelayFollow/0b0a3d2e`,
+    });
     expect(getObject).not.toHaveBeenCalled();
   });
 
@@ -169,5 +172,17 @@ describe('createOnAccept', () => {
     await createOnAccept(deps)(createCtx(), accept as Accept);
 
     expect(followAcceptedStore.store).toHaveBeenCalledOnce();
+  });
+});
+
+describe('createOnAccept と解除したリレー', () => {
+  it('解除したリレーから遅れて届いた Accept は、承認の処理に回さない', async () => {
+    const { deps, acceptRelaySubscriptionUseCase } = createDeps({ ...pendingRelay, status: 'unsubscribed' });
+    const { accept, getObject } = createAcceptWithObjectId(`${ORIGIN}/#RelayFollow/0b0a3d2e`);
+
+    await createOnAccept(deps)(createCtx(), accept);
+
+    expect(acceptRelaySubscriptionUseCase.run).not.toHaveBeenCalled();
+    expect(getObject).not.toHaveBeenCalled();
   });
 });

@@ -177,6 +177,12 @@ export const jaMessages = {
   'relaysSettings.add': '追加',
   'relaysSettings.adding': '追加中...',
   'relaysSettings.requested': 'リレーに購読を申請しました',
+  'relaysSettings.remove': '解除',
+  'relaysSettings.removeLabel': '{host}を解除',
+  'relaysSettings.removeTitle': '{host}を解除しますか',
+  'relaysSettings.removeDescription': '今後このリレーの投稿を受信しません。受信済みの投稿は残ります',
+  'relaysSettings.removed': '解除しました',
+  'relaysSettings.alreadyRemoved': 'すでに解除されています',
 
   'securitySettings.signOut': 'ログアウト',
 } as const;

@@ -95,6 +95,7 @@ import { UndoLikeUseCase } from '../../../../useCase/undoLike.ts';
 import { UndoRepostUseCase } from '../../../../useCase/undoRepost.ts';
 import { UndoRepostBlueskyPostUseCase } from '../../../../useCase/undoRepostBlueskyPost.ts';
 import { UnlikeBlueskyPostUseCase } from '../../../../useCase/unlikeBlueskyPost.ts';
+import { UnsubscribeRelayUseCase } from '../../../../useCase/unsubscribeRelay.ts';
 import { UpdateInstanceSettingsUseCase } from '../../../../useCase/updateInstanceSettings.ts';
 import { UpdatePostUseCase } from '../../../../useCase/updatePost.ts';
 import { VotePollUseCase } from '../../../../useCase/votePoll.ts';
@@ -243,8 +244,10 @@ import { createD1RegistrationModeChangedStore } from '../../../d1/registration/r
 import { createD1RegistrationModeResolver } from '../../../d1/registration/registrationModeResolver.ts';
 import { createD1AcceptedRelaysResolver } from '../../../d1/relay/acceptedRelaysResolver.ts';
 import { createD1AllRelaysResolver } from '../../../d1/relay/allRelaysResolver.ts';
+import { createD1RelayResolver } from '../../../d1/relay/relayResolver.ts';
 import { createD1RelayResolverByActorUri } from '../../../d1/relay/relayResolverByActorUri.ts';
 import { createD1RelaySubscriptionRequestedStore } from '../../../d1/relay/relaySubscriptionRequestedStore.ts';
+import { createD1RelayUnsubscribedStore } from '../../../d1/relay/relayUnsubscribedStore.ts';
 import { createD1ReportSubmittedStore } from '../../../d1/report/reportSubmittedStore.ts';
 import { createD1RepostCreatedStore } from '../../../d1/repost/repostCreatedStore.ts';
 import { createD1RepostDeletedStore } from '../../../d1/repost/repostDeletedStore.ts';
@@ -1111,6 +1114,10 @@ export const setupReadApi = (
           subscribeRelayUseCase: SubscribeRelayUseCase.create({
             relayResolverByActorUri: createD1RelayResolverByActorUri(db),
             relaySubscriptionRequestedStore: createD1RelaySubscriptionRequestedStore(db),
+          }),
+          unsubscribeRelayUseCase: UnsubscribeRelayUseCase.create({
+            relayResolver: createD1RelayResolver(db),
+            relayUnsubscribedStore: createD1RelayUnsubscribedStore(db),
           }),
           subscribePushUseCase: SubscribePushUseCase.create({
             sessionResolver,

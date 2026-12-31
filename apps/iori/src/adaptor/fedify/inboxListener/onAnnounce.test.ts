@@ -85,6 +85,7 @@ const createDeps = (
     relayResolverByActorUri: { resolve: vi.fn(async () => RA.ok(relay)) },
     followedByLocalActorResolverByActorUri,
     acceptedRelaysResolver: { resolve: vi.fn(async () => RA.ok(acceptedRelays)) },
+    relayLastUnsubscribedAtResolver: { resolve: vi.fn(async () => RA.ok(undefined)) },
     inboxActorResolver,
     addReceivedRepostUseCase,
     articleResolver,
@@ -391,6 +392,33 @@ describe('createOnAnnounce', () => {
 
     expect(federatedTimelineItemCreatedStore.store).not.toHaveBeenCalled();
     expect(addReceivedRepostUseCase.run).not.toHaveBeenCalled();
+  });
+
+  describe('解除したリレーからの Announce', () => {
+    const unsubscribed = { status: 'unsubscribed', actorUri: 'https://announcer.example/users/bob' };
+    const remaining = [{ relayId: 'relay-2', actorUri: 'https://relay2.example/actor' }];
+
+    it('別のリレーが承認済みでも、取り込まない', async () => {
+      const { deps, addReceivedRepostUseCase, federatedTimelineItemCreatedStore, remotePostUpserter } = createDeps(
+        unsubscribed,
+        false,
+        remaining,
+      );
+
+      await createOnAnnounce(deps)(createCtx(), createActivity(createNote([])));
+
+      expect(remotePostUpserter.resolve).not.toHaveBeenCalled();
+      expect(federatedTimelineItemCreatedStore.store).not.toHaveBeenCalled();
+      expect(addReceivedRepostUseCase.run).not.toHaveBeenCalled();
+    });
+
+    it('個別にフォローしていれば、これまでどおりリポストとして受け取る', async () => {
+      const { deps, addReceivedRepostUseCase } = createDeps(unsubscribed, true, remaining);
+
+      await createOnAnnounce(deps)(createCtx(), createActivity(createNote([])));
+
+      expect(addReceivedRepostUseCase.run).toHaveBeenCalledOnce();
+    });
   });
 
   describe('Announce involving a blocked domain', () => {

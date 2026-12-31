@@ -2,6 +2,7 @@ import type { InboxRequestReport, RequestContext } from '@fedify/fedify';
 import { getLogger } from '@logtape/logtape';
 
 import type { RelayResolverByActorUri } from '../../../domain/relay/relay.ts';
+import { RelayActorUri } from '../../../domain/relay/relayUri.ts';
 import { extractRelayForwardedCreate } from './extractRelayForwardedCreate.ts';
 import type { RefetchRelayForwardedNoteData } from './refetchRelayForwardedNote.ts';
 
@@ -21,7 +22,9 @@ async (
       return;
     }
 
-    const relayResult = await deps.relayResolverByActorUri.resolve({ actorUri: forwarded.keyOwnerId.href });
+    const relayResult = await deps.relayResolverByActorUri.resolve({
+      actorUri: RelayActorUri.orThrow(forwarded.keyOwnerId.href),
+    });
     if (!relayResult.ok) {
       getLogger().warn(
         `Failed to resolve a relay for a rejected Create: ${forwarded.keyOwnerId.href} - ${

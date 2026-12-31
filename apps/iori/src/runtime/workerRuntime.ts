@@ -173,8 +173,10 @@ import { createD1RegistrationModeChangedStore } from '../adaptor/d1/registration
 import { createD1RegistrationModeResolver } from '../adaptor/d1/registration/registrationModeResolver.ts';
 import { createD1AcceptedRelaysResolver } from '../adaptor/d1/relay/acceptedRelaysResolver.ts';
 import { createD1AllRelaysResolver } from '../adaptor/d1/relay/allRelaysResolver.ts';
+import { createD1RelayResolver } from '../adaptor/d1/relay/relayResolver.ts';
 import { createD1RelayResolverByActorUri } from '../adaptor/d1/relay/relayResolverByActorUri.ts';
 import { createD1RelaySubscriptionRequestedStore } from '../adaptor/d1/relay/relaySubscriptionRequestedStore.ts';
+import { createD1RelayUnsubscribedStore } from '../adaptor/d1/relay/relayUnsubscribedStore.ts';
 import { createD1ReportSubmittedStore } from '../adaptor/d1/report/reportSubmittedStore.ts';
 import { createD1RepostCreatedStore } from '../adaptor/d1/repost/repostCreatedStore.ts';
 import { createD1RepostDeletedStore } from '../adaptor/d1/repost/repostDeletedStore.ts';
@@ -296,6 +298,7 @@ import { UndoEmojiReactUseCase } from '../useCase/undoEmojiReact.ts';
 import { UndoLikeUseCase } from '../useCase/undoLike.ts';
 import { UndoRepostUseCase } from '../useCase/undoRepost.ts';
 import { UnpublishArticleUseCase } from '../useCase/unpublishArticle.ts';
+import { UnsubscribeRelayUseCase } from '../useCase/unsubscribeRelay.ts';
 import { UpdateArticleBodyUseCase } from '../useCase/updateArticleBody.ts';
 import { UpdateAvatarUseCase } from '../useCase/updateAvatar.ts';
 import { UpdateHeaderUseCase } from '../useCase/updateHeader.ts';
@@ -333,7 +336,7 @@ export const createWorkerRuntimePorts = async (
   waitUntil: WaitUntil,
 ): Promise<WorkerRuntimePorts> => {
   const federationRuntime = await createCloudflareFederationRuntime(env, waitUntil);
-  const { blockedInboxDomains } = federationRuntime;
+  const { blockedInboxDomains, isFromUnsubscribedRelay } = federationRuntime;
   const blueskyCrosspost = createBlueskyCrosspostUseCases(env, waitUntil);
   const db = createD1Db(env.DB);
   const blueskyAccounts = createBlueskyAccounts(
@@ -1041,6 +1044,10 @@ export const createWorkerRuntimePorts = async (
         relayResolverByActorUri: createD1RelayResolverByActorUri(db),
         relaySubscriptionRequestedStore: createD1RelaySubscriptionRequestedStore(db),
       }),
+      unsubscribeRelayUseCase: UnsubscribeRelayUseCase.create({
+        relayResolver: createD1RelayResolver(db),
+        relayUnsubscribedStore: createD1RelayUnsubscribedStore(db),
+      }),
       allRelaysResolver: createD1AllRelaysResolver(db),
       isInstanceAdmin,
     },
@@ -1162,6 +1169,7 @@ export const createWorkerRuntimePorts = async (
     uploads,
     federation: federationRuntime.federation,
     blockedInboxDomains,
+    isFromUnsubscribedRelay,
     textGenerator,
     textEmbedder: workersAi === undefined ? undefined : createWorkersAiEmbedder(workersAi),
   };
