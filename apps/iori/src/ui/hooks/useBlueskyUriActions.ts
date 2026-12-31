@@ -24,11 +24,8 @@ export const useBlueskyUriActions = (
   reportDialog: BlueskyReportDialog;
   notice: string | undefined;
 }> => {
-  const { pendingUris: likePendingUris, like, undoLike } = useBlueskyLike(updateItems, BLUESKY_LIKE_BY_URI_REQUESTS);
-  const { pendingUris: repostPendingUris, repost, undoRepost } = useBlueskyRepost(
-    updateItems,
-    BLUESKY_REPOST_BY_URI_REQUESTS,
-  );
+  const { like, undoLike } = useBlueskyLike(updateItems, BLUESKY_LIKE_BY_URI_REQUESTS);
+  const { repost, undoRepost } = useBlueskyRepost(updateItems, BLUESKY_REPOST_BY_URI_REQUESTS);
   const { bookmark, unbookmark } = useBlueskyBookmark(updateItems, BLUESKY_BOOKMARK_BY_URI_REQUESTS);
   const replyDialog = useBlueskyReplyDialog(sendBlueskyReplyByUri);
   const { onMuteThread, onUnmuteThread, onMuteAuthor, onBlockAuthor, onReportPost, reportDialog, notice } =
@@ -38,10 +35,8 @@ export const useBlueskyUriActions = (
     onReply: replyDialog.open,
     onLike: like,
     onUndoLike: undoLike,
-    likePendingUris,
     onRepost: repost,
     onUndoRepost: undoRepost,
-    repostPendingUris,
     onBookmark: bookmark,
     onUndoBookmark: unbookmark,
     onMuteThread,

@@ -5,6 +5,7 @@ import { Instant } from '../../domain/instant/instant.ts';
 import { BLUESKY_STATUS_ID_PREFIX } from '../../helper/blueskyUrl.ts';
 import { safeUrl } from '../../helper/safeUrl.ts';
 import { accountHandle, accountHref, detailHref } from '../api/status.ts';
+import { ACTION_ATTRIBUTE } from '../keyboard/attributes.ts';
 import {
   type NotificationEntry,
   type ReactionEmoji,
@@ -86,7 +87,15 @@ const PostTime = ({ createdAt, postUrl }: { createdAt: Instant; postUrl?: string
   );
   return postUrl === undefined
     ? <span class={postTimeClass}>{time}</span>
-    : <a href={postUrl} class={`${postTimeClass} -my-2 py-2 hover:underline after:absolute after:inset-0`}>{time}</a>;
+    : (
+      <a
+        href={postUrl}
+        class={`${postTimeClass} -my-2 py-2 hover:underline after:absolute after:inset-0`}
+        {...{ [ACTION_ATTRIBUTE]: 'open' }}
+      >
+        {time}
+      </a>
+    );
 };
 
 const NotificationRow = ({

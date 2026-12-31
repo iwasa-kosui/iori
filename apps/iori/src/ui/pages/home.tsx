@@ -19,7 +19,7 @@ import { EditPostModal } from '../components/EditPostModal.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { MarkdownEditor } from '../components/MarkdownEditor.tsx';
 import { Modal } from '../components/Modal.tsx';
-import { EmptyText, Loading } from '../components/Notice.tsx';
+import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { OtherScreensMenu } from '../components/OtherScreensMenu.tsx';
 import { TimelinePlaceholder } from '../components/Placeholder.tsx';
 import { DEFAULT_POST_DESTINATION } from '../components/postDestination.ts';
@@ -43,13 +43,15 @@ import { ITEM_KEY_ATTRIBUTE } from '../hooks/useReadingPosition.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useReplyVisibility } from '../hooks/useReplyVisibility.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
+import { TOP_BAR_ATTRIBUTE } from '../keyboard/attributes.ts';
+import { listNavigator, registerShortcuts } from '../keyboard/keyboard.ts';
+import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 
 const usePostedHandler = () => {
   const { timeline, ui } = useTimelineContext();
   return (status: Status) => {
     timeline.prependPost(status);
-    ui.setSelectedIndex(-1);
-    ui.setEmojiPickerOpenForIndex(null);
+    ui.closeEmojiPicker();
   };
 };
 
@@ -110,7 +112,7 @@ const REFRESHING_HEIGHT_PX = 56;
 
 const PullToRefreshIndicator = () => {
   const { pullToRefresh } = useTimelineContext();
-  const { pullDistance, phase, isArmed, resultCount } = pullToRefresh;
+  const { pullDistance, phase, isArmed, result } = pullToRefresh;
   const isDragging = phase === 'pulling';
   const height = isDragging ? pullDistance : phase === 'refreshing' || phase === 'done' ? REFRESHING_HEIGHT_PX : 0;
   const progress = pullProgress(pullDistance);
@@ -137,7 +139,7 @@ const PullToRefreshIndicator = () => {
           : phase === 'done'
           ? (
             <span class='text-sm font-medium text-muted'>
-              {refreshResultLabel(resultCount)}
+              {refreshResultLabel(result)}
             </span>
           )
           : <PullProgressIcon progress={progress} isArmed={isArmed} />}
@@ -165,6 +167,7 @@ const NewPostsPill = () => {
     >
       <button
         type='button'
+        {...{ [TOP_BAR_ATTRIBUTE]: isVisible ? '' : undefined }}
         onClick={reading.scrollToTop}
         tabIndex={isVisible ? 0 : -1}
         aria-hidden={!isVisible}
@@ -252,7 +255,7 @@ const ThreadModal = () => {
     isLoadingThread,
     closeThread,
   } = thread;
-  const { isSendingReply, sendReply } = reply;
+  const { isSendingReply, sendReply, clearReplyError } = reply;
   const { actionState } = actions;
   const [replyContent, setReplyContent] = useState('');
   const [replyDestination, setReplyDestination] = useState<PostDestination>(DEFAULT_POST_DESTINATION);
@@ -271,6 +274,7 @@ const ThreadModal = () => {
     setReplyContent('');
     setReplyDestination(DEFAULT_POST_DESTINATION);
     clearThreadMedia();
+    clearReplyError();
   }, [threadModalPostId]);
 
   if (!threadModalPostId) {
@@ -344,15 +348,11 @@ const ThreadModal = () => {
                           onQuote={quote.open}
                           onEdit={edit.open}
                           onLike={actions.like}
-                          isLiking={actionState.likingPostId === post.id}
                           onUndoLike={actions.undoLike}
                           onBookmark={actions.bookmarkPost}
                           onUndoBookmark={actions.undoBookmarkPost}
-                          isUndoingLike={actionState.undoingLikePostId === post.id}
                           onRepost={actions.repost}
-                          isReposting={actionState.repostingPostId === post.id}
                           onUndoRepost={post.reblogged ? actions.undoRepost : undefined}
-                          isUndoingRepost={actionState.undoingRepostPostId === post.id}
                           onDelete={actions.deletePost}
                           onMute={actions.muteAccount}
                           onBlock={actions.blockAccount}
@@ -380,15 +380,11 @@ const ThreadModal = () => {
                       onQuote={quote.open}
                       onEdit={edit.open}
                       onLike={actions.like}
-                      isLiking={actionState.likingPostId === threadData.currentPost.id}
                       onUndoLike={actions.undoLike}
                       onBookmark={actions.bookmarkPost}
                       onUndoBookmark={actions.undoBookmarkPost}
-                      isUndoingLike={actionState.undoingLikePostId === threadData.currentPost.id}
                       onRepost={actions.repost}
-                      isReposting={actionState.repostingPostId === threadData.currentPost.id}
                       onUndoRepost={threadData.currentPost.reblogged ? actions.undoRepost : undefined}
-                      isUndoingRepost={actionState.undoingRepostPostId === threadData.currentPost.id}
                       onDelete={actions.deletePost}
                       onMute={actions.muteAccount}
                       onBlock={actions.blockAccount}
@@ -417,15 +413,11 @@ const ThreadModal = () => {
                             onQuote={quote.open}
                             onEdit={edit.open}
                             onLike={actions.like}
-                            isLiking={actionState.likingPostId === post.id}
                             onUndoLike={actions.undoLike}
                             onBookmark={actions.bookmarkPost}
                             onUndoBookmark={actions.undoBookmarkPost}
-                            isUndoingLike={actionState.undoingLikePostId === post.id}
                             onRepost={actions.repost}
-                            isReposting={actionState.repostingPostId === post.id}
                             onUndoRepost={post.reblogged ? actions.undoRepost : undefined}
-                            isUndoingRepost={actionState.undoingRepostPostId === post.id}
                             onDelete={actions.deletePost}
                             onMute={actions.muteAccount}
                             onBlock={actions.blockAccount}
@@ -468,6 +460,7 @@ const ThreadModal = () => {
           {threadMedia.blockReason !== undefined && (
             <p role='status' class='text-xs text-muted'>{threadMedia.blockReason}</p>
           )}
+          {reply.replyError !== '' && <Notice tone='error' class='mt-2'>{reply.replyError}</Notice>}
 
           {/* Action Buttons */}
           <div class='mt-3 flex flex-wrap items-center gap-2 justify-end'>
@@ -569,7 +562,7 @@ const TimelineList = () => {
 
   const { me } = data;
   const { actionState } = actions;
-  const { selectedIndex, emojiPickerOpenForIndex, toggleEmojiPicker } = ui;
+  const { emojiPickerOpenFor, toggleEmojiPicker } = ui;
 
   let enteringOrder = 0;
   const wrap = (key: string, child: Child) => {
@@ -604,23 +597,19 @@ const TimelineList = () => {
         page='home'
         clientLoadFailed={timeline.blueskyLoadFailed}
       />
-      {items.map((item, index) => {
+      {items.map((item) => {
         if (item.kind === 'bluesky') {
           return wrap(
             homeItemKey(item),
             <BlueskyTimelineItemView
               key={homeItemKey(item)}
               item={item.item}
-              dataIndex={index}
-              isSelected={selectedIndex === index}
               onReply={blueskyReply.open}
               onQuote={blueskyQuote.open}
               onLike={blueskyLike.like}
               onUndoLike={blueskyLike.undoLike}
-              isLikePending={blueskyLike.pendingUris.has(item.item.uri)}
               onRepost={blueskyRepost.repost}
               onUndoRepost={blueskyRepost.undoRepost}
-              isRepostPending={blueskyRepost.pendingUris.has(item.item.uri)}
               onBookmark={blueskyBookmark.bookmark}
               onUndoBookmark={blueskyBookmark.unbookmark}
               onMuteThread={blueskyModeration.onMuteThread}
@@ -639,7 +628,7 @@ const TimelineList = () => {
           homeItemKey(item),
           <PostView
             status={status}
-            {...statusActionProps(actions, status)}
+            {...statusActionProps(actions)}
             onDelete={actions.deletePost}
             onMute={actions.muteAccount}
             onBlock={actions.blockAccount}
@@ -651,10 +640,8 @@ const TimelineList = () => {
             myReactions={actionState.myReactions.get(postId)}
             currentAccountId={me.id}
             isLoggedIn
-            isSelected={selectedIndex === index}
-            dataIndex={index}
-            isEmojiPickerOpen={emojiPickerOpenForIndex === index}
-            onToggleEmojiPicker={() => toggleEmojiPicker(index)}
+            isEmojiPickerOpen={emojiPickerOpenFor === status.id}
+            onToggleEmojiPicker={() => toggleEmojiPicker(status.id)}
             onReply={reply.openReplyDialog}
             onQuote={quote.open}
             onEdit={edit.open}
@@ -722,7 +709,7 @@ const ServerTimeline = () => {
               key={post.id}
               status={post}
               isLoggedIn={isLoggedIn}
-              {...statusActionProps(isLoggedIn ? actions : undefined, post)}
+              {...statusActionProps(isLoggedIn ? actions : undefined)}
               onReply={isLoggedIn ? reply.openReplyDialog : undefined}
             />
           ))
@@ -755,6 +742,21 @@ const HomePage = () => {
   const { timeline, reply, blueskyReply, blueskyQuote, blueskyModeration, blueskyStatus } = useTimelineContext();
   const handlePosted = usePostedHandler();
   const isTimelineReady = timeline.state.status === 'success';
+  const { refresh } = timeline;
+  useListShortcuts('posts');
+
+  useEffect(() => {
+    if (!isTimelineReady) return;
+    return registerShortcuts({
+      refresh: () => {
+        // 先頭で読み込むと、読み位置の補正が働かず新しい投稿が見える
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        listNavigator().clear();
+        void refresh();
+        return true;
+      },
+    });
+  }, [isTimelineReady, refresh]);
 
   useEffect(() => {
     if (!isTimelineReady || window.location.hash !== '#post-modal') return;

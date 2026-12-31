@@ -14,6 +14,7 @@ import { cardClass, textButtonClass } from '../components/styles.ts';
 import type { BlueskyItemsUpdater } from '../hooks/optimisticBlueskyLike.ts';
 import { useBlueskyQuoteDialog } from '../hooks/useBlueskyQuoteDialog.ts';
 import { useBlueskyUriActions } from '../hooks/useBlueskyUriActions.ts';
+import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import { updateThreadItems } from './blueskyThread.ts';
 
 type ThreadNode = BlueskyPostThread['ancestors'][number];
@@ -56,7 +57,7 @@ export const ThreadNodeView = ({ node, isFocused, actions }: Readonly<{
     <BlueskyTimelineItemView
       item={node.item}
       isSelected={isFocused === true}
-      {...blueskyItemActionProps(actions, node.item)}
+      {...blueskyItemActionProps(actions)}
     />
   );
 };
@@ -67,6 +68,7 @@ const moderationOptions = {
 };
 
 const BlueskyPostPage = () => {
+  useListShortcuts('posts');
   const [thread, setThread] = useState<BlueskyPostThread | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

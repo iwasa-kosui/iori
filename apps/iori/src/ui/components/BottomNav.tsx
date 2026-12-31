@@ -2,6 +2,7 @@ import type { FC } from 'hono/jsx';
 
 import type { InstanceLocale } from '../../domain/instanceSettings/instanceSettings.ts';
 import { createTranslator } from '../../i18n/translator.ts';
+import { BOTTOM_BAR_ATTRIBUTE } from '../keyboard/attributes.ts';
 import { NavBadge, type NavBadgeKind } from './NavBadge.tsx';
 import { isCurrentNav } from './navCurrent.ts';
 import { NavIcon } from './NavIcon.tsx';
@@ -31,7 +32,7 @@ export const BottomNav: FC<Props> = ({ isLoggedIn = false, locale, currentPath }
   ];
   return (
     <>
-      <nav aria-label={t('nav.main')} class='tab-bar glass' data-glass-bend>
+      <nav aria-label={t('nav.main')} class='tab-bar glass' data-glass-bend {...{ [BOTTOM_BAR_ATTRIBUTE]: '' }}>
         {items.map((item) => (
           <a key={item.href} href={item.href} aria-current={isCurrentNav(item.href, currentPath) ? 'page' : undefined}>
             <NavIcon paths={item.icon} class='h-6 w-6' />

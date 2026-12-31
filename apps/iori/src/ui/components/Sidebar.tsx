@@ -2,6 +2,7 @@ import type { FC } from 'hono/jsx';
 
 import type { InstanceLocale } from '../../domain/instanceSettings/instanceSettings.ts';
 import { createTranslator } from '../../i18n/translator.ts';
+import { HELP_ATTRIBUTE } from '../keyboard/attributes.ts';
 import { NavBadge, type NavBadgeKind } from './NavBadge.tsx';
 import { isCurrentNav } from './navCurrent.ts';
 import { NavIcon } from './NavIcon.tsx';
@@ -60,11 +61,20 @@ export const Sidebar: FC<Props> = ({ isLoggedIn = false, locale, currentPath, si
       {isLoggedIn && (
         <>
           <a href='/#post-modal' class={`${primaryButtonClass} ${wideButtonClass} mt-4`}>{t('nav.post')}</a>
+          <div class='mt-auto flex-shrink-0 pt-4'>
+            <button
+              type='button'
+              class='flex min-h-10 w-full items-center rounded-xl px-3 text-left text-sm text-muted touch:hidden hover:bg-paper/70'
+              {...{ [HELP_ATTRIBUTE]: '' }}
+            >
+              キーボードショートカット
+            </button>
+          </div>
           <a
             data-sidebar-account
             hidden
             href='/settings'
-            class='mt-auto block flex-shrink-0 rounded-[14px] hover:bg-paper/70'
+            class='block flex-shrink-0 rounded-[14px] hover:bg-paper/70'
           >
             <span class='flex items-center gap-2.5 px-2.5 py-2'>
               <img

@@ -9,7 +9,9 @@ import {
   reportBlueskyActor,
   unmuteBlueskyThread,
 } from '../api/blueskyModerationClient.ts';
+import { confirmDialog } from '../components/askConfirmation.tsx';
 import type { ReportCategory } from '../components/ReportModal.tsx';
+import { showToast } from '../components/toast.ts';
 import { blueskyModerationNotice, withBlueskyThreadMuted, withoutBlueskyActor } from './blueskyAuthorModeration.ts';
 import type { BlueskyItemsUpdater } from './optimisticBlueskyLike.ts';
 
@@ -79,7 +81,7 @@ export const useBlueskyAuthorModeration = (
         setNotice(muted ? 'スレッドをミュートしました' : 'スレッドのミュートを解除しました');
       } catch (cause) {
         console.error('Failed to change thread mute:', cause);
-        alert(blueskyModerationFailureMessage('muteThread', cause));
+        showToast(blueskyModerationFailureMessage('muteThread', cause), 'error');
       } finally {
         threadInFlightRef.current = false;
       }
@@ -98,9 +100,13 @@ export const useBlueskyAuthorModeration = (
   const onMuteAuthor = useCallback(
     async (item: IoriBlueskyTimelineItemBody) => {
       if (inFlightRef.current) return;
-      if (!confirm(`@${item.authorHandle} をミュートしますか？\nミュートは相手のプロフィール画面で解除できます`)) {
-        return;
-      }
+      const confirmed = await confirmDialog({
+        title: `@${item.authorHandle} をミュートしますか？`,
+        description: 'ミュートは相手のプロフィール画面で解除できます',
+        confirmLabel: 'ミュート',
+        tone: 'danger',
+      });
+      if (!confirmed) return;
       inFlightRef.current = true;
       try {
         await muteBlueskyActor(item.authorDid);
@@ -110,7 +116,7 @@ export const useBlueskyAuthorModeration = (
         setNotice(blueskyModerationNotice({ action: 'mute', handle: item.authorHandle, removed, keptItemsNote }));
       } catch (cause) {
         console.error('Failed to mute:', cause);
-        alert(blueskyModerationFailureMessage('mute', cause));
+        showToast(blueskyModerationFailureMessage('mute', cause), 'error');
       } finally {
         inFlightRef.current = false;
       }
@@ -121,11 +127,14 @@ export const useBlueskyAuthorModeration = (
   const onBlockAuthor = useCallback(
     async (item: IoriBlueskyTimelineItemBody) => {
       if (inFlightRef.current) return;
-      if (
-        !confirm(
-          `@${item.authorHandle} をブロックしますか？お互いの投稿が表示されなくなり、返信やメンションもできなくなります\nブロックは相手のプロフィール画面で解除できます`,
-        )
-      ) return;
+      const confirmed = await confirmDialog({
+        title: `@${item.authorHandle} をブロックしますか？`,
+        description:
+          'お互いの投稿が表示されなくなり、返信やメンションもできなくなります。ブロックは相手のプロフィール画面で解除できます',
+        confirmLabel: 'ブロック',
+        tone: 'danger',
+      });
+      if (!confirmed) return;
       inFlightRef.current = true;
       try {
         const result = await blockBlueskyActor(item.authorDid);
@@ -135,7 +144,7 @@ export const useBlueskyAuthorModeration = (
         setNotice(blueskyModerationNotice({ action: 'block', handle: item.authorHandle, removed, keptItemsNote }));
       } catch (cause) {
         console.error('Failed to block:', cause);
-        alert(blueskyModerationFailureMessage('block', cause));
+        showToast(blueskyModerationFailureMessage('block', cause), 'error');
       } finally {
         inFlightRef.current = false;
       }

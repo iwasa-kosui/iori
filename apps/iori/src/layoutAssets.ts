@@ -60,6 +60,13 @@ export const layoutStyle = `
             main:focus {
               outline: 0;
             }
+            [data-kbd-item]:focus {
+              outline: 0;
+            }
+            [data-kbd-item][data-kbd-selected] {
+              outline: 2px solid rgb(var(--accent));
+              outline-offset: -2px;
+            }
             /* 16px 未満の入力欄は、iOS の Safari がフォーカス時に画面を拡大する */
             @media (pointer: coarse) {
               input, textarea, select {

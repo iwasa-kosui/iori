@@ -28,6 +28,7 @@ import { inputClass, secondaryButtonClass } from '../components/styles.ts';
 import { TabList } from '../components/Tabs.tsx';
 import { isStaleGeneration, startGeneration } from '../hooks/generation.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
+import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import {
   type BlueskyFeedView,
   fallbackFeedUriOf,
@@ -347,6 +348,7 @@ const FeedsContent = () => {
 };
 
 const FeedsPage = () => {
+  useListShortcuts('posts');
   const { status, loadFailed } = useBlueskyStatus();
   const isPending = status === undefined && !loadFailed;
 

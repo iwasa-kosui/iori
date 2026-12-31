@@ -20,6 +20,7 @@ export const FediverseReplyModal = ({ dialog }: Props) => {
     replyVisibility,
     replyParentVisibility,
     isSendingReply,
+    replyError,
     closeReplyDialog,
     setReplyContent,
     setReplyDestination,
@@ -55,6 +56,7 @@ export const FediverseReplyModal = ({ dialog }: Props) => {
       hasDraft={hasPostBody(replyContent, media.items.length)}
       onSubmit={submit}
       isSending={isSendingReply}
+      errorText={replyError === '' ? undefined : replyError}
       canSubmit={!isSendingReply && hasBody}
       target={replyingToStatus === null ? undefined : <ReplyTargetCard status={replyingToStatus} />}
       leadingActions={
