@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import type {
   IoriBlueskyChatConvoBody,
@@ -41,6 +40,7 @@ import {
   prependOlderMessages,
   splitConvos,
 } from '../hooks/blueskyChat.ts';
+import type { ScreenProps } from '../router/screen.ts';
 import { FediverseConversationPage, FediverseConversationSection } from './fediverseMessages.tsx';
 
 const POLL_INTERVAL_MS = 10 * 1000;
@@ -390,16 +390,11 @@ const ConvoPage = ({ convoId }: Readonly<{ convoId: string }>) => {
   );
 };
 
-const App = () => {
-  const route = chatRouteOfPath(window.location.pathname);
+export const MessagesScreen = ({ pathname }: ScreenProps) => {
+  const route = chatRouteOfPath(pathname);
   if (route === undefined) return <EmptyText>この会話は見つかりません。</EmptyText>;
   if (route.kind === 'list') return <ConvoListPage />;
   return route.kind === 'fediverseConvo'
     ? <FediverseConversationPage conversationKey={route.key} />
     : <ConvoPage convoId={route.convoId} />;
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<App />, root);
-}

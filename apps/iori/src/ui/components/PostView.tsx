@@ -1,4 +1,4 @@
-import { useRef, useState } from 'hono/jsx';
+import { useEffect, useRef, useState } from 'hono/jsx';
 
 import type { Status, Translation } from '../../adaptor/mastodon/entities.ts';
 import { Instant } from '../../domain/instant/instant.ts';
@@ -62,6 +62,21 @@ type Props = Readonly<{
 }>;
 
 const isOriginUri = (uri: string): boolean => uri.startsWith('https:') && !uri.includes('/api/v1/statuses/');
+
+const HEART_ANIMATION_MS = 800;
+
+const HeartAnimation = ({ onEnd }: Readonly<{ onEnd: () => void }>) => {
+  useEffect(() => {
+    const timer = setTimeout(onEnd, HEART_ANIMATION_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <div class='fade-in absolute inset-0 z-10 flex items-center justify-center text-like pointer-events-none'>
+      <HeartIcon filled class='h-20 w-20' />
+    </div>
+  );
+};
 
 export const PostView = (
   {
@@ -210,9 +225,6 @@ export const PostView = (
     if (onLike && !post.favourited) {
       setShowHeartAnimation(true);
       onLike(post.id);
-      setTimeout(() => {
-        setShowHeartAnimation(false);
-      }, 800);
     }
   };
 
@@ -313,11 +325,7 @@ export const PostView = (
         </div>
       )}
       {/* Heart animation overlay */}
-      {showHeartAnimation && (
-        <div class='fade-in absolute inset-0 z-10 flex items-center justify-center text-like pointer-events-none'>
-          <HeartIcon filled class='h-20 w-20' />
-        </div>
-      )}
+      {showHeartAnimation && <HeartAnimation onEnd={() => setShowHeartAnimation(false)} />}
       <PostAvatar href={accountHref(post.account)} src={logoUrl} initial={post.account.username.charAt(0)} />
       <div class='min-w-0'>
         <PostHeader

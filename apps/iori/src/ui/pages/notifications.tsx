@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import type { Notification } from '../../adaptor/mastodon/entities.ts';
 import {
@@ -33,7 +32,7 @@ const readCachedNotifications = (): NotificationFeed | null => {
   return page === undefined || me === undefined ? null : NotificationFeed.of(me.username, page, 0);
 };
 
-const NotificationsPage = () => {
+export const NotificationsScreen = () => {
   const [cached] = useState(readCachedNotifications);
   const [data, setData] = useState<NotificationFeed | null>(cached);
   const [isLoading, setIsLoading] = useState(cached === null);
@@ -175,8 +174,3 @@ const NotificationsPage = () => {
     </section>
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<NotificationsPage />, root);
-}

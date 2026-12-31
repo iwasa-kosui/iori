@@ -1,6 +1,5 @@
 import type { Child } from 'hono/jsx';
 import { useEffect, useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { PostDestination } from '../../domain/post/postDestination.ts';
@@ -46,6 +45,7 @@ import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { TOP_BAR_ATTRIBUTE } from '../keyboard/attributes.ts';
 import { listNavigator, registerShortcuts } from '../keyboard/keyboard.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 
 const usePostedHandler = () => {
   const { timeline, ui } = useTimelineContext();
@@ -743,6 +743,7 @@ const HomePage = () => {
   const handlePosted = usePostedHandler();
   const isTimelineReady = timeline.state.status === 'success';
   const { refresh } = timeline;
+  const navigation = useScreenNavigation();
   useListShortcuts('posts');
 
   useEffect(() => {
@@ -782,7 +783,7 @@ const HomePage = () => {
           blueskyLinked={blueskyStatus.status?.enabled === true}
           onPosted={(status) => {
             handlePosted(status);
-            if (window.location.hash === '#post-modal') window.location.replace('#');
+            if (window.location.hash === '#post-modal') navigation.replace('#');
           }}
         />
       </Modal>
@@ -801,15 +802,10 @@ const HomePage = () => {
   );
 };
 
-const App = () => {
+export const HomeScreen = () => {
   return (
     <TimelineProvider>
       <HomePage />
     </TimelineProvider>
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<App />, root);
-}

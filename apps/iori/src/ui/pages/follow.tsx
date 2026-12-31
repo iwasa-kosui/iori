@@ -1,5 +1,4 @@
 import { useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import { follow, isMastodonApiError, isNotFoundError, lookupAccount, searchAccount } from '../api/mastodonClient.ts';
 import { Notice } from '../components/Notice.tsx';
@@ -7,7 +6,7 @@ import { PageHeader } from '../components/PageHeader.tsx';
 import { cardClass, inputClass, labelClass, primaryButtonClass } from '../components/styles.ts';
 import { parseFollowTarget } from './followTarget.ts';
 
-const FollowPage = () => {
+export const FollowScreen = () => {
   const params = new URLSearchParams(window.location.search);
   const initialUri = params.get('uri') ?? '';
 
@@ -86,8 +85,3 @@ const FollowPage = () => {
     </section>
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<FollowPage />, root);
-}

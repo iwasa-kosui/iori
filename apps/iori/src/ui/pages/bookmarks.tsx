@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import { bookmarksUrl, fetchBookmarks, isUnauthorizedError } from '../api/mastodonClient.ts';
@@ -137,7 +136,7 @@ const FediverseBookmarks = () => {
   );
 };
 
-const BookmarksPage = () => {
+export const BookmarksScreen = () => {
   useListShortcuts('posts');
   const blueskyStatus = useBlueskyStatus();
   const [source, setSource] = useState<BookmarksSource>(() => parseBookmarksSource(window.location.search));
@@ -179,8 +178,3 @@ const BookmarksPage = () => {
     </section>
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<BookmarksPage />, root);
-}
