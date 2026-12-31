@@ -10,6 +10,7 @@ import {
   notificationsUrl,
   saveNotificationsMarker,
 } from '../api/mastodonClient.ts';
+import { readIsLoggedIn } from '../api/navPrefetch.ts';
 import { fetchUnreadNotificationCount, NOTIFICATIONS_READ_EVENT } from '../api/notificationBadge.ts';
 import { readMeCache, readPageCache, writeMeCache, writePageCache } from '../api/pageCache.ts';
 import { BlueskyStatusNotice } from '../components/BlueskyStatusNotice.tsx';
@@ -87,7 +88,8 @@ export const NotificationsScreen = () => {
         setIsFirstPageSettled(true);
       }
     };
-    fetchFirstPage();
+    if (readIsLoggedIn(document)) fetchFirstPage();
+    else leaveForSignIn();
   }, []);
 
   const newest = data === null || !isRefreshed ? undefined : NotificationFeed.newestSeen(data);

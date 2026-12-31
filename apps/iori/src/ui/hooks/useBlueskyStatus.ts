@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
 
 import { type BlueskyStatus, fetchBlueskyStatus } from '../api/mastodonClient.ts';
+import { readIsLoggedIn } from '../api/navPrefetch.ts';
 import { savedKind } from '../router/screenStore.ts';
 import { useScreenState } from '../router/useScreenState.ts';
 import { isStaleGeneration, startGeneration } from './generation.ts';
@@ -33,7 +34,8 @@ export const useBlueskyStatus = (saveAs?: string): UseBlueskyStatusReturn => {
   }, []);
 
   useEffect(() => {
-    reload();
+    if (readIsLoggedIn(document)) reload();
+    else setLoadFailed(true);
   }, [reload]);
 
   return { status, loadFailed, reload } as const;

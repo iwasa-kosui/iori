@@ -120,9 +120,17 @@ export const SavedScreens = {
     })),
 } as const;
 
+const SIGNED_OUT = 'signedOut';
+
+/** 残す内容の持ち主。未ログインの画面は公開の内容だけなので残す。だれか分からなければ undefined を返す */
+export const screenViewerOf = (userId: string | undefined, isLoggedIn: string | undefined): string | undefined => {
+  if (userId !== undefined && userId !== '') return userId;
+  return isLoggedIn === 'false' ? SIGNED_OUT : undefined;
+};
+
 const readViewerId = (): string | undefined => {
-  const userId = globalThis.document?.getElementById('root')?.dataset.userId;
-  return userId === undefined || userId === '' ? undefined : userId;
+  const { userId, isLoggedIn } = globalThis.document?.getElementById('root')?.dataset ?? {};
+  return screenViewerOf(userId, isLoggedIn);
 };
 
 export const createScreenStore = (

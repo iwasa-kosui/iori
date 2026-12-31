@@ -17,10 +17,12 @@ import {
   mute,
   type RemoteFollowListKind,
   report,
+  SIGNED_OUT_RELATIONSHIP,
   unblock,
   unfollow,
   unmute,
 } from '../api/mastodonClient.ts';
+import { readIsLoggedIn } from '../api/navPrefetch.ts';
 import { profileHeaderUrl } from '../api/profileHeader.ts';
 import { isLocalAccount, updateStatusesByPostId } from '../api/status.ts';
 import { confirmDialog } from '../components/askConfirmation.tsx';
@@ -384,7 +386,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
         const [account, page, relationship] = await Promise.all([
           fetchAccount(actorId),
           fetchAccountStatuses(actorId, { excludeReblogs: true }),
-          fetchRelationshipOrSignedOut(actorId),
+          readIsLoggedIn(document) ? fetchRelationshipOrSignedOut(actorId) : SIGNED_OUT_RELATIONSHIP,
         ]);
         if (isLocalAccount(account)) {
           navigation.replace(`/users/${encodeURIComponent(account.username)}`);

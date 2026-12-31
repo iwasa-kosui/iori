@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import { PostChange } from '../hooks/postChange.ts';
-import { createScreenStore, savedKind } from './screenStore.ts';
+import { createScreenStore, savedKind, screenViewerOf } from './screenStore.ts';
 
 const MINUTE = 60_000;
 
@@ -180,5 +180,16 @@ describe('screenStore への投稿の変更', () => {
     expect(read('/')?.map(({ id, favourited }) => [id, favourited])).toEqual([['p1', true], ['p2', false]]);
     expect(read('/likes')?.map(({ id, favourited }) => [id, favourited])).toEqual([['p1', true]]);
     expect(heard).toEqual([change]);
+  });
+});
+
+describe('残す内容の持ち主', () => {
+  it.each([
+    ['ログイン中は利用者ごとに残す', 'user-1', 'true', 'user-1'],
+    ['未ログインでも残す', '', 'false', 'signedOut'],
+    ['利用者が分からなければ残さない', '', 'true', undefined],
+    ['文書に印が無ければ残さない', undefined, undefined, undefined],
+  ])('%s', (_, userId, isLoggedIn, expected) => {
+    expect(screenViewerOf(userId, isLoggedIn)).toBe(expected);
   });
 });

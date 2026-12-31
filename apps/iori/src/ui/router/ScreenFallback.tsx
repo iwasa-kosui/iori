@@ -1,3 +1,4 @@
+import { readIsLoggedIn } from '../api/navPrefetch.ts';
 import { LoadFailure, Loading } from '../components/Notice.tsx';
 import { TimelinePlaceholder } from '../components/Placeholder.tsx';
 import type { InPageScreen } from './inPageRoutes.ts';
@@ -11,12 +12,14 @@ const Title = ({ children }: Readonly<{ children: string }>) => (
 
 /** 画面のスクリプトを待つ間に出す場所取り */
 export const ScreenPlaceholder = ({ screen, name }: Readonly<{ screen: InPageScreen; name: string }>) =>
-  POST_SCREENS.includes(screen) ? <TimelinePlaceholder withComposer={screen === 'home'} /> : (
-    <section>
-      <Title>{name}</Title>
-      <Loading />
-    </section>
-  );
+  POST_SCREENS.includes(screen)
+    ? <TimelinePlaceholder withComposer={screen === 'home' && readIsLoggedIn(document)} />
+    : (
+      <section>
+        <Title>{name}</Title>
+        <Loading />
+      </section>
+    );
 
 export const ScreenFailure = (
   { name, message, onRetry }: Readonly<{ name: string; message: string; onRetry: () => void }>,

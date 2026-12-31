@@ -175,12 +175,12 @@ export const startRouter = (
     loadFully(loader, target.url, isReplacing);
   };
 
-  const isHome = (target: ScreenTarget) => target.screen === 'home';
+  /** ログイン中のホームは、読んでいる位置を自分で残す */
+  const keepsOwnPosition = (target: ScreenTarget) => isLoggedIn && target.screen === 'home';
 
   const savePosition = (origin?: LinkOrigin) => {
     if (shown.view.kind !== 'screen') return;
-    // ホームは、読んでいる位置を自分で残す
-    const position: ScreenPosition = isHome(shown.target) ? { y: 0, anchor: undefined } : capturePosition();
+    const position: ScreenPosition = keepsOwnPosition(shown.target) ? { y: 0, anchor: undefined } : capturePosition();
     positions = ScreenPositions.save(positions, shown.entry.key, { ...position, origin });
   };
 
@@ -225,7 +225,7 @@ export const startRouter = (
     if (shown.view.kind !== 'screen') return;
     if (history === 'pop') {
       const position = positions.get(shown.entry.key);
-      if (position !== undefined && !isHome(target)) stopKeeping = keepPosition(position);
+      if (position !== undefined && !keepsOwnPosition(target)) stopKeeping = keepPosition(position);
     } else if (target.hash !== '') stopKeeping = keepHashPosition(target.hash);
   };
 
@@ -463,7 +463,7 @@ export const startRouter = (
         shown = { ...shown, entry: decision.entry, target: decision.target };
         markCurrentNav(shown.target.pathname);
         const position = positions.get(decision.entry.key);
-        if (position === undefined || isHome(decision.target)) return;
+        if (position === undefined || keepsOwnPosition(decision.target)) return;
         // 画面が、この後の popstate の処理で中身を替える
         queueMicrotask(() => {
           if (shown.entry.key === decision.entry.key) stopKeeping = keepPosition(position);
@@ -505,7 +505,9 @@ export const startRouter = (
     positions = ScreenPositions.empty;
     isDiscarded = true;
   });
-  const restored = restoredEntry === undefined || isHome(first) ? undefined : positions.get(restoredEntry.key);
+  const restored = restoredEntry === undefined || keepsOwnPosition(first)
+    ? undefined
+    : positions.get(restoredEntry.key);
   if (restored !== undefined) stopKeeping = keepPosition(restored);
 
   const { capture, passive } = { capture: { signal, capture: true }, passive: { signal, passive: true } } as const;
