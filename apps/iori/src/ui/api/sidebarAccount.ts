@@ -14,5 +14,6 @@ export const applySidebarAccount = (root: ParentNode, me: CredentialAccount): vo
   const host = globalThis.location?.host;
   if (handle !== null && host !== undefined) handle.textContent = `@${me.username}@${host}`;
   if (link.pathname === globalThis.location?.pathname) link.setAttribute('aria-current', 'page');
+  else link.removeAttribute('aria-current');
   link.hidden = false;
 };

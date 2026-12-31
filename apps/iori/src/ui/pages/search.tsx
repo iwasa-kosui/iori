@@ -43,8 +43,9 @@ import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import { savedKind } from '../router/screenStore.ts';
 import { pushScreenUrl, replaceScreenUrl } from '../router/screenUrl.ts';
 import { leaveForSignIn } from '../router/shownData.ts';
+import { useScreenPop } from '../router/useScreenPop.ts';
 import { useScreenState } from '../router/useScreenState.ts';
-import { isRemoteImportFailure, type RemoteImportResult, remoteSearchUrl } from './searchRemoteUrl.ts';
+import { isRemoteImportFailure, type RemoteImportResult, remoteSearchUrl, unimportedUrl } from './searchRemoteUrl.ts';
 import {
   parseSearchSource,
   SEARCH_SOURCE_TABS,
@@ -119,11 +120,7 @@ export const SearchScreen = () => {
   const actions = useStatusListActions();
   const reply = useReplyDialog();
 
-  useEffect(() => {
-    const handlePopState = () => setSource(parseSearchSource(window.location.search));
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  useScreenPop(() => setSource(parseSearchSource(window.location.search)));
 
   const handleSelectSource = (next: SearchSource) => {
     if (next === source) return;
@@ -208,9 +205,14 @@ export const SearchScreen = () => {
   };
 
   useEffect(() => {
-    if (source === 'iori' && shouldRerunIoriSearch(submitted.q, lastIoriQueryRef.current ?? undefined)) {
+    if (source !== 'iori') return;
+    if (shouldRerunIoriSearch(submitted.q, lastIoriQueryRef.current ?? undefined)) {
       void runSearch(submitted.q);
+      return;
     }
+    if (isSearching || isLoadingRemote) return;
+    const url = unimportedUrl(searchedQuery, remoteImportResult, window.location.host);
+    if (url !== undefined) void loadRemoteStatuses(url);
   }, [source]);
 
   const handleSubmit = (event: Event) => {

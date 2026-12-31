@@ -37,7 +37,7 @@ const fetchActorsPage = async (
 };
 
 const savedPostsKind = savedSearchKind<IoriBlueskyTimelineItemBody>(PostChange.applyToBlueskyItems);
-const savedActorsKind = savedSearchKind<IoriBlueskyActorBody>();
+const savedActorsKind = savedSearchKind<IoriBlueskyActorBody>(PostChange.applyToBlueskyActors);
 
 const postKey = (item: IoriBlueskyTimelineItemBody): string => item.feedItemId;
 const actorKey = (actor: IoriBlueskyActorBody): string => actor.did;

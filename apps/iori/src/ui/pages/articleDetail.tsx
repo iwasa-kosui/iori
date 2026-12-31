@@ -4,7 +4,6 @@ import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { Article } from '../../domain/article/article.ts';
 import type { PostWithAuthor } from '../../domain/post/post.ts';
 import { failureMessage, toApiError } from '../api/mastodonClient.ts';
-import { updateStatusesByPostId } from '../api/status.ts';
 import { MarkdownEditor } from '../components/MarkdownEditor.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
@@ -20,15 +19,29 @@ import {
   textButtonClass,
 } from '../components/styles.ts';
 import { showToast } from '../components/toast.ts';
+import { PostChange } from '../hooks/postChange.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { postToStatus } from '../legacyConversion.ts';
+import type { SentDraft } from '../router/draftSending.ts';
+import { postChangeLog } from '../router/postChanges.ts';
 import type { ScreenProps } from '../router/screen.ts';
+import { savedKind } from '../router/screenStore.ts';
+import { useDraftSending } from '../router/useDraftSending.ts';
+import { useScreenState } from '../router/useScreenState.ts';
+import { useSendFailure } from '../router/useSendFailure.ts';
 
 type ArticleData = {
   article: Article;
   thread: PostWithAuthor[];
   body?: { html: string; updatedAt: number };
 };
+
+type ArticleDraft = Readonly<{ title: string; markdown: string; baseUpdatedAt: number }>;
+
+const statusesKind = savedKind<readonly Status[]>({
+  countOf: (statuses) => statuses.length,
+  withPostChange: (statuses, change) => PostChange.applyToStatuses(statuses, change),
+});
 
 const getIsLoggedIn = (): boolean => {
   const root = document.getElementById('root');
@@ -42,43 +55,49 @@ const articleIdOfPath = (pathname: string): string | undefined => {
 };
 
 export const ArticleDetailScreen = ({ pathname }: ScreenProps) => {
-  const [data, setData] = useState<ArticleData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const articleId = articleIdOfPath(pathname);
+  const [data, setData] = useScreenState<ArticleData | null>('article:data', () => null);
+  const [isLoading, setIsLoading] = useState(data === null);
   const [error, setError] = useState<string | null>(null);
   const [isLoggedIn] = useState(() => getIsLoggedIn());
-  const [threadStatuses, setThreadStatuses] = useState<readonly Status[]>([]);
-  const threadActions = useStatusListActions((postId, updater) =>
-    setThreadStatuses((prev) => updateStatusesByPostId(prev, postId, updater))
+  const [threadStatuses, setThreadStatuses] = useScreenState<readonly Status[]>(
+    'article:thread',
+    () => [],
+    statusesKind,
   );
+  const threadActions = useStatusListActions();
   const [isPublishing, setIsPublishing] = useState(false);
   const [isUnpublishing, setIsUnpublishing] = useState(false);
-  const [isEditing, setIsEditing] = useState(false);
+  const [draft, setDraft] = useScreenState<ArticleDraft | undefined>('article:draft', () => undefined);
   const [isLoadingEdit, setIsLoadingEdit] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
+  const saving = useDraftSending('article:edit:' + articleId, () => setDraft(undefined));
+  const isSaving = saving.isSending;
+  const reportFailure = useSendFailure();
   const [saveError, setSaveError] = useState('');
-  const [editTitle, setEditTitle] = useState('');
-  const [editMarkdown, setEditMarkdown] = useState('');
-  const [editBaseUpdatedAt, setEditBaseUpdatedAt] = useState(0);
+
+  const changeDraft = (change: Partial<ArticleDraft>) => setDraft((prev) => prev && { ...prev, ...change });
 
   const fetchArticle = async () => {
-    const articleId = articleIdOfPath(pathname);
     if (!articleId) {
       setError('記事が見つかりません');
       setIsLoading(false);
       return;
     }
 
+    const startedAt = Date.now();
     try {
       const res = await fetch(`/api/iori/v1/articles/${articleId}`);
       const result = await res.json();
 
       if ('error' in result) {
+        setData(null);
         setError(result.error);
       } else {
         setData(result);
-        setThreadStatuses(result.thread.map(postToStatus));
+        setThreadStatuses(postChangeLog.replayOnStatuses(result.thread.map(postToStatus), startedAt));
       }
     } catch (err) {
+      // 前に取得した記事があれば、通信に失敗しても残す
       setError((err as Error).message);
     } finally {
       setIsLoading(false);
@@ -135,11 +154,8 @@ export const ArticleDetailScreen = ({ pathname }: ScreenProps) => {
       const res = await fetch(`/api/iori/v1/articles/${data.article.articleId}/edit`);
       if (!res.ok) throw await toApiError(res);
       const result = await res.json();
-      setEditTitle(result.title);
-      setEditMarkdown(result.markdown);
-      setEditBaseUpdatedAt(result.updatedAt);
       setSaveError('');
-      setIsEditing(true);
+      setDraft({ title: result.title, markdown: result.markdown, baseUpdatedAt: result.updatedAt });
     } catch (err) {
       console.error('Failed to load the article:', err);
       showToast(failureMessage('本文の読み込み', err), 'error');
@@ -149,24 +165,24 @@ export const ArticleDetailScreen = ({ pathname }: ScreenProps) => {
   };
 
   const handleSave = async () => {
-    if (!data) return;
+    if (!data || draft === undefined || !saving.start()) return;
 
-    setIsSaving(true);
     setSaveError('');
+    let saved: SentDraft<undefined> | undefined;
     try {
       const res = await fetch(`/api/iori/v1/articles/${data.article.articleId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: editTitle, markdown: editMarkdown, baseUpdatedAt: editBaseUpdatedAt }),
+        body: JSON.stringify(draft),
       });
       if (!res.ok) throw await toApiError(res);
       await fetchArticle();
-      setIsEditing(false);
+      saved = { value: undefined };
     } catch (err) {
       console.error('Failed to save the article:', err);
-      setSaveError(failureMessage('保存', err));
+      reportFailure(failureMessage('保存', err), setSaveError);
     } finally {
-      setIsSaving(false);
+      saving.finish(saved);
     }
   };
 
@@ -184,7 +200,7 @@ export const ArticleDetailScreen = ({ pathname }: ScreenProps) => {
     return <Loading />;
   }
 
-  if (error) {
+  if (error && data === null) {
     return (
       <div class='py-8 text-center'>
         <Notice tone='error'>{error}</Notice>
@@ -208,17 +224,17 @@ export const ArticleDetailScreen = ({ pathname }: ScreenProps) => {
     && article.rootPostId === null
     && body !== undefined;
 
-  if (isEditing) {
+  if (draft !== undefined) {
     return (
       <div>
         <PageHeader title='記事を編集'>
-          <button type='button' onClick={() => setIsEditing(false)} disabled={isSaving} class={textButtonClass}>
+          <button type='button' onClick={() => setDraft(undefined)} disabled={isSaving} class={textButtonClass}>
             キャンセル
           </button>
           <button
             type='button'
             onClick={handleSave}
-            disabled={isSaving || editTitle.trim() === '' || editMarkdown.trim() === ''}
+            disabled={isSaving || draft.title.trim() === '' || draft.markdown.trim() === ''}
             class={primaryButtonClass}
           >
             {isSaving ? '保存中...' : '保存'}
@@ -228,17 +244,17 @@ export const ArticleDetailScreen = ({ pathname }: ScreenProps) => {
           {saveError !== '' && <Notice tone='error'>{saveError}</Notice>}
           <input
             type='text'
-            value={editTitle}
+            value={draft.title}
             maxLength={200}
             disabled={isSaving}
             aria-label='タイトル'
             placeholder='タイトル'
-            onInput={(e) => setEditTitle((e.target as HTMLInputElement).value)}
+            onInput={(e) => changeDraft({ title: (e.target as HTMLInputElement).value })}
             class={`${inputClass} font-bold`}
           />
           <MarkdownEditor
-            value={editMarkdown}
-            onChange={setEditMarkdown}
+            value={draft.markdown}
+            onChange={(markdown) => changeDraft({ markdown })}
             disabled={isSaving}
             placeholder='本文（Markdown）'
             minHeight='400px'

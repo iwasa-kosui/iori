@@ -3,6 +3,7 @@ import { safeUrl } from '../../helper/safeUrl.ts';
 import type { QuoteView } from '../api/quote.ts';
 import { withoutAnchors } from '../api/quote.ts';
 import { accountHandle, detailHref } from '../api/status.ts';
+import { knownContent } from '../router/knownContent.ts';
 import { postContentClass, quoteBoxClass } from './styles.ts';
 
 const QuotedStatus = ({ status }: Readonly<{ status: Status }>) => {
@@ -19,6 +20,7 @@ const QuotedStatus = ({ status }: Readonly<{ status: Status }>) => {
     <div class={`${quoteBoxClass} px-3 py-2.5`}>
       <a
         href={detailHref(status)}
+        onClickCapture={() => knownContent.rememberStatus(status)}
         class='block rounded-md hover:bg-field'
       >
         <div class='flex items-center gap-2'>

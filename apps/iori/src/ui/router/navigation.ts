@@ -14,6 +14,12 @@ export type ScreenTarget = Readonly<{
   screenKey: string;
 }>;
 
+/** 画面を見ている人。canOpenMessages が false なら、メッセージはサーバーの応答に任せる */
+export type Viewer = Readonly<{ isLoggedIn: boolean; canOpenMessages: boolean }>;
+
+const canOpen = ({ access, screen }: ScreenRoute, { isLoggedIn, canOpenMessages }: Viewer): boolean =>
+  (access === 'public' || isLoggedIn) && (screen !== 'messages' || canOpenMessages);
+
 const screenKeyOf = (screen: InPageScreen, { pathname, searchParams }: URL): string => {
   if (screen === 'settings') return 'settings';
   // 記事の一覧は、だれの記事かを開いたときにだけ読む
@@ -21,13 +27,13 @@ const screenKeyOf = (screen: InPageScreen, { pathname, searchParams }: URL): str
 };
 
 export const ScreenTarget = {
-  of: (href: string, base: string, isLoggedIn: boolean): ScreenTarget | undefined => {
+  of: (href: string, base: string, viewer: Viewer): ScreenTarget | undefined => {
     if (!URL.canParse(href, base)) return undefined;
     const url = new URL(href, base);
     if (url.origin !== new URL(base).origin) return undefined;
     const route = inPageRouteOfPath(url.pathname);
     if (route === undefined || !isInPageScreen(route.screen)) return undefined;
-    if (route.access === 'signedIn' && !isLoggedIn) return undefined;
+    if (!canOpen(route, viewer)) return undefined;
     return {
       url: `${url.pathname}${url.search}${url.hash}`,
       pathname: url.pathname,
@@ -56,7 +62,7 @@ export type LinkPress = Readonly<{
   hasModifier: boolean;
   isPrevented: boolean;
   currentHref: string;
-  isLoggedIn: boolean;
+  viewer: Viewer;
 }>;
 
 export type LinkDecision =
@@ -67,8 +73,8 @@ export type LinkDecision =
 
 const BROWSER: LinkDecision = { kind: 'browser' };
 
-export const decideMove = (href: string, currentHref: string, isLoggedIn: boolean): LinkDecision => {
-  const target = ScreenTarget.of(href, currentHref, isLoggedIn);
+export const decideMove = (href: string, currentHref: string, viewer: Viewer): LinkDecision => {
+  const target = ScreenTarget.of(href, currentHref, viewer);
   if (target === undefined) return BROWSER;
   const next = new URL(href, currentHref);
   const current = new URL(currentHref);
@@ -79,7 +85,7 @@ export const decideMove = (href: string, currentHref: string, isLoggedIn: boolea
 export const decideLink = (press: LinkPress): LinkDecision => {
   if (press.isPrevented || press.button !== 0 || press.hasModifier || press.isDownload) return BROWSER;
   if (press.linkTarget !== '' && press.linkTarget !== '_self') return BROWSER;
-  return decideMove(press.href, press.currentHref, press.isLoggedIn);
+  return decideMove(press.href, press.currentHref, press.viewer);
 };
 
 export type PopDecision =
@@ -92,14 +98,18 @@ export type PopDecision =
   | Readonly<{ kind: 'withinScreen'; target: ScreenTarget; entry: HistoryEntry }>
   /** popstate は取り消せないので、いったん元の履歴へ戻してから確認する */
   | Readonly<{ kind: 'ask'; entry: HistoryEntry; stepsBack: number }>
+  /** 元の履歴へ戻し、自動保存を待ってから移る。先に URL が変わると、離脱をやめたときに画面と食い違う */
+  | Readonly<{ kind: 'saveFirst'; entry: HistoryEntry; stepsBack: number }>
   | Readonly<{ kind: 'move'; target: ScreenTarget; entry: HistoryEntry }>;
 
 export const decidePop = (
-  { shown, entry, target, needsConfirmation }: Readonly<{
+  { shown, entry, target, needsConfirmation, needsSaves }: Readonly<{
     shown: Readonly<{ target: ScreenTarget; entry: HistoryEntry }>;
     entry: HistoryEntry | undefined;
     target: ScreenTarget | undefined;
     needsConfirmation: boolean;
+    /** 読み直す移動で、自動保存が終わっていない */
+    needsSaves: boolean;
   }>,
 ): PopDecision => {
   if (entry?.key === shown.entry.key) return { kind: 'settled' };
@@ -109,5 +119,6 @@ export const decidePop = (
     return { kind: 'withinScreen', target, entry };
   }
   const stepsBack = shown.entry.index - entry.index;
-  return needsConfirmation && stepsBack !== 0 ? { kind: 'ask', entry, stepsBack } : { kind: 'move', target, entry };
+  if (stepsBack === 0 || !(needsConfirmation || needsSaves)) return { kind: 'move', target, entry };
+  return { kind: needsConfirmation ? 'ask' : 'saveFirst', entry, stepsBack };
 };

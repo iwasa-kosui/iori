@@ -75,6 +75,7 @@ const send = async <T>(
   try {
     const response = await fetch(path, {
       method,
+      keepalive: true,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });

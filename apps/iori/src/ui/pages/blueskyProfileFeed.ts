@@ -1,18 +1,26 @@
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
 import type { BlueskyAuthorFeedFilter } from '../../ports/blueskyProfileReader.ts';
+import type { ListPage } from '../hooks/refreshedList.ts';
 
 type ItemsUpdater = (items: readonly IoriBlueskyTimelineItemBody[]) => readonly IoriBlueskyTimelineItemBody[];
 
-export const withFeedItems = <F extends Readonly<{ items: readonly IoriBlueskyTimelineItemBody[] }>>(
-  feed: F | null,
-  updater: ItemsUpdater,
-): F | null => {
+type FeedItems = Readonly<{
+  items: readonly IoriBlueskyTimelineItemBody[];
+  held?: ListPage<IoriBlueskyTimelineItemBody> | undefined;
+}>;
+
+export const withFeedItems = <F extends FeedItems>(feed: F | null, updater: ItemsUpdater): F | null => {
   if (feed === null) return feed;
   const items = updater(feed.items);
-  return items === feed.items ? feed : { ...feed, items };
+  const { held } = feed;
+  const heldItems = held === undefined ? undefined : updater(held.items);
+  if (items === feed.items && heldItems === held?.items) return feed;
+  return held === undefined || heldItems === undefined
+    ? { ...feed, items }
+    : { ...feed, items, held: { ...held, items: heldItems } };
 };
 
-type CachedFeed = Readonly<{ items: readonly IoriBlueskyTimelineItemBody[]; failed: boolean }>;
+type CachedFeed = FeedItems & Readonly<{ failed: boolean }>;
 
 export type FeedCache<F extends CachedFeed> = Readonly<{
   actor: string | undefined;
@@ -39,6 +47,19 @@ export const shouldFetchFeed = <F extends CachedFeed>(
   if (cache === null) return true;
   const cached = cachedFeedOf(cache, actor, filter);
   return cached === undefined || cached.failed;
+};
+
+export type FeedLoad = 'none' | 'load' | 'refresh';
+
+/** refreshed は、この画面を開いてから取得した一覧。前に開いたときの一覧は、出したまま取得し直す */
+export const feedLoadOf = <F extends CachedFeed>(
+  cache: FeedCache<F>,
+  refreshed: ReadonlySet<BlueskyAuthorFeedFilter>,
+  actor: string | undefined,
+  filter: BlueskyAuthorFeedFilter | undefined,
+): FeedLoad => {
+  if (shouldFetchFeed(cache, actor, filter)) return 'load';
+  return filter === undefined || actor === undefined || refreshed.has(filter) ? 'none' : 'refresh';
 };
 
 export const withCachedFeed = <F extends CachedFeed>(

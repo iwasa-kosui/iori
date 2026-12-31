@@ -7,6 +7,7 @@ import {
   cachedFeedOf,
   emptyFeedCache,
   type FeedCache,
+  feedLoadOf,
   shouldFetchFeed,
   withCachedFeed,
   withCachedFeedItems,
@@ -152,6 +153,23 @@ describe('フィードのタブごとのキャッシュ', () => {
     expect(cachedFeedOf(next, 'alice', REPLIES)?.items).toEqual([item('at://a/2', true), item('at://a/r1')]);
     expect(cachedFeedOf(next, 'alice', POSTS)?.cursor).toBe('c2');
     expect(next.actor).toBe('alice');
+  });
+
+  it('前に開いたときの一覧は、消さずに1回だけ取得し直す', () => {
+    const cache = loadedPosts();
+
+    expect(feedLoadOf(cache, new Set(), 'alice', POSTS)).toBe('refresh');
+    expect(feedLoadOf(cache, new Set([POSTS]), 'alice', POSTS)).toBe('none');
+    expect(feedLoadOf(cache, new Set(), 'alice', REPLIES)).toBe('load');
+    expect(feedLoadOf(cache, new Set(), 'alice', undefined)).toBe('none');
+  });
+
+  it('見せる前のページにも、更新を反映する', () => {
+    const held = { items: [item('at://a/3')], cursor: 'c3' };
+    const next = withFeedItems({ ...feed, held }, (items) => withBlueskyLiked(items, 'at://a/3', true));
+
+    expect(next?.held).toEqual({ items: [item('at://a/3', true)], cursor: 'c3' });
+    expect(next?.items).toEqual(feed.items);
   });
 
   it('どの items も変わらなければ同じキャッシュをそのまま返す', () => {

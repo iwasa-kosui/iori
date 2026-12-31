@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import { PostChange } from '../hooks/postChange.ts';
-import { createScreenStore, savedKind } from './screenStore.ts';
+import { createScreenStore, savedKind, screenViewerOf } from './screenStore.ts';
 
 const MINUTE = 60_000;
 
@@ -42,9 +42,9 @@ const setup = () => {
 };
 
 describe('screenStore の上限と期限', () => {
-  it('12画面を超えたら、古い画面から捨てる', () => {
+  it('30画面を超えたら、古い画面から捨てる', () => {
     const { save, read, wait } = setup();
-    for (let index = 0; index < 13; index++) {
+    for (let index = 0; index < 31; index++) {
       save(`/screen-${index}`, statusesOf(1));
       wait(1);
     }
@@ -56,7 +56,7 @@ describe('screenStore の上限と期限', () => {
 
   it('開き直した画面は、新しい画面として数える', () => {
     const { save, read } = setup();
-    for (let index = 0; index < 12; index++) save(`/screen-${index}`, statusesOf(1));
+    for (let index = 0; index < 30; index++) save(`/screen-${index}`, statusesOf(1));
     save('/screen-0', statusesOf(2));
     save('/another', statusesOf(1));
 
@@ -180,5 +180,16 @@ describe('screenStore への投稿の変更', () => {
     expect(read('/')?.map(({ id, favourited }) => [id, favourited])).toEqual([['p1', true], ['p2', false]]);
     expect(read('/likes')?.map(({ id, favourited }) => [id, favourited])).toEqual([['p1', true]]);
     expect(heard).toEqual([change]);
+  });
+});
+
+describe('残す内容の持ち主', () => {
+  it.each([
+    ['ログイン中は利用者ごとに残す', 'user-1', 'true', 'user-1'],
+    ['未ログインでも残す', '', 'false', 'signedOut'],
+    ['利用者が分からなければ残さない', '', 'true', undefined],
+    ['文書に印が無ければ残さない', undefined, undefined, undefined],
+  ])('%s', (_, userId, isLoggedIn, expected) => {
+    expect(screenViewerOf(userId, isLoggedIn)).toBe(expected);
   });
 });

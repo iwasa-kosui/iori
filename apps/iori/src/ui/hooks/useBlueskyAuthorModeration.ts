@@ -20,10 +20,7 @@ import { useBlueskyItemsChange } from './useBlueskyItemsChange.ts';
 const REPORTED_NOTICE_MS = 4000;
 const removeAlways = () => true;
 
-export type BlueskyModerationChange = Readonly<{ muted?: boolean; blockUri?: string | null }>;
-
 export type UseBlueskyAuthorModerationOptions = Readonly<{
-  onModerated?: (did: string, change: BlueskyModerationChange) => void;
   removeItems?: (did: string) => boolean;
   keptItemsNote?: string;
 }>;
@@ -52,7 +49,7 @@ export const useBlueskyAuthorModeration = (
   shownItems?: BlueskyItemsUpdater,
   options: UseBlueskyAuthorModerationOptions = {},
 ): UseBlueskyAuthorModerationReturn => {
-  const { onModerated, removeItems = removeAlways, keptItemsNote } = options;
+  const { removeItems = removeAlways, keptItemsNote } = options;
   const updateItems = useBlueskyItemsChange(shownItems);
   const inFlightRef = useRef<boolean>(false);
   const reportInFlightRef = useRef<boolean>(false);
@@ -113,11 +110,11 @@ export const useBlueskyAuthorModeration = (
       if (!confirmed) return;
       inFlightRef.current = true;
       try {
-        await muteBlueskyActor(item.authorDid);
+        const { muted } = await muteBlueskyActor(item.authorDid);
         const removed = removeItems(item.authorDid);
         publishPostChange({ kind: 'blueskyActorHidden', did: item.authorDid, by: 'mute' });
+        publishPostChange({ kind: 'blueskyRelationChanged', did: item.authorDid, relation: { muted } });
         if (removed) shownItems?.((items) => withoutBlueskyActor(items, item.authorDid));
-        onModerated?.(item.authorDid, { muted: true });
         setNotice(blueskyModerationNotice({ action: 'mute', handle: item.authorHandle, removed, keptItemsNote }));
       } catch (cause) {
         console.error('Failed to mute:', cause);
@@ -126,7 +123,7 @@ export const useBlueskyAuthorModeration = (
         inFlightRef.current = false;
       }
     },
-    [shownItems, onModerated, removeItems, keptItemsNote],
+    [shownItems, removeItems, keptItemsNote],
   );
 
   const onBlockAuthor = useCallback(
@@ -142,11 +139,11 @@ export const useBlueskyAuthorModeration = (
       if (!confirmed) return;
       inFlightRef.current = true;
       try {
-        const result = await blockBlueskyActor(item.authorDid);
+        const { blockUri } = await blockBlueskyActor(item.authorDid);
         const removed = removeItems(item.authorDid);
         publishPostChange({ kind: 'blueskyActorHidden', did: item.authorDid, by: 'block' });
+        publishPostChange({ kind: 'blueskyRelationChanged', did: item.authorDid, relation: { blockUri } });
         if (removed) shownItems?.((items) => withoutBlueskyActor(items, item.authorDid));
-        onModerated?.(item.authorDid, { blockUri: result.blockUri });
         setNotice(blueskyModerationNotice({ action: 'block', handle: item.authorHandle, removed, keptItemsNote }));
       } catch (cause) {
         console.error('Failed to block:', cause);
@@ -155,7 +152,7 @@ export const useBlueskyAuthorModeration = (
         inFlightRef.current = false;
       }
     },
-    [shownItems, onModerated, removeItems, keptItemsNote],
+    [shownItems, removeItems, keptItemsNote],
   );
 
   const open = useCallback((next: IoriBlueskyTimelineItemBody) => {

@@ -482,7 +482,10 @@ const Composer = () => {
 
 const ServerTimeline = () => {
   const [isLoading, setIsLoading] = useState(true);
-  const { items: posts, loadFirstPage } = usePublicTimeline('local', () => !isLoading);
+  const { items: posts, isRestored, loadFirstPage } = usePublicTimeline(
+    'local',
+    (isRestored) => isRestored || !isLoading,
+  );
   const actions = useStatusListActions();
   const reply = useReplyDialog();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -492,7 +495,7 @@ const ServerTimeline = () => {
       try {
         const [, loggedIn] = await Promise.all([
           loadFirstPage(),
-          fetchVerifyCredentials().then(() => true, () => false),
+          readIsLoggedIn(document) && fetchVerifyCredentials().then(() => true, () => false),
         ]);
         setIsLoggedIn(loggedIn);
       } catch {
@@ -504,7 +507,7 @@ const ServerTimeline = () => {
     fetchPosts();
   }, []);
 
-  if (isLoading) return <TimelinePlaceholder withComposer={false} />;
+  if (isLoading && !isRestored) return <TimelinePlaceholder withComposer={false} />;
 
   return (
     <section>
@@ -560,7 +563,6 @@ const HomePage = () => {
   const isTimelineReady = timeline.state.status === 'success';
   const { refresh } = timeline;
   const navigation = useScreenNavigation();
-  useListShortcuts('posts');
 
   useEffect(() => {
     if (!isTimelineReady) return;
@@ -576,7 +578,7 @@ const HomePage = () => {
   }, [isTimelineReady, refresh]);
 
   if (timeline.state.status === 'loading') {
-    return <TimelinePlaceholder withComposer={readIsLoggedIn(document)} />;
+    return <TimelinePlaceholder withComposer />;
   }
 
   if (timeline.state.status === 'error') {
@@ -614,9 +616,12 @@ const HomePage = () => {
 };
 
 export const HomeScreen = () => {
-  return (
-    <TimelineProvider>
-      <HomePage />
-    </TimelineProvider>
-  );
+  useListShortcuts('posts');
+  return readIsLoggedIn(document)
+    ? (
+      <TimelineProvider>
+        <HomePage />
+      </TimelineProvider>
+    )
+    : <ServerTimeline />;
 };

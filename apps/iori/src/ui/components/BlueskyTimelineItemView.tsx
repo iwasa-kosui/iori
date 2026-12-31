@@ -9,6 +9,7 @@ import {
 } from '../../helper/blueskyUrl.ts';
 import { safeAbsoluteUrl } from '../../helper/safeUrl.ts';
 import { ITEM_ATTRIBUTE } from '../keyboard/attributes.ts';
+import { knownContent } from '../router/knownContent.ts';
 import { HeartIcon, ReplyIcon, RepostIcon } from './ActionIcons.tsx';
 import { segmentBlueskyText } from './blueskyRichText.ts';
 import { BlueskyVideoPlayer } from './BlueskyVideoPlayer.tsx';
@@ -335,7 +336,11 @@ export const BlueskyTimelineItemView = ({
       : []),
   ];
   return (
-    <article class={timelinePostClass(isSelected === true)} {...{ [ITEM_ATTRIBUTE]: item.feedItemId }}>
+    <article
+      class={timelinePostClass(isSelected === true)}
+      {...{ [ITEM_ATTRIBUTE]: item.feedItemId }}
+      onClickCapture={() => knownContent.rememberBlueskyItem(item)}
+    >
       {item.repostedByHandle !== null && (
         <div class={postContextClass}>
           <RepostIcon filled={false} class='h-[15px] w-[15px]' />

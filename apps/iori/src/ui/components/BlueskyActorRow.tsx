@@ -3,6 +3,7 @@ import type { Child } from 'hono/jsx';
 import type { IoriBlueskyActorBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
 import { safeAbsoluteUrl } from '../../helper/safeUrl.ts';
 import { blueskyProfilePageHref, isExternalHref } from '../api/blueskyLinks.ts';
+import { knownContent } from '../router/knownContent.ts';
 import { listRowClass, listRowHoverClass, postAvatarClass } from './styles.ts';
 
 type Props = Readonly<{ actor: IoriBlueskyActorBody; href?: string; trailing?: Child }>;
@@ -38,7 +39,9 @@ export const BlueskyActorRow = ({ actor, href: hrefOverride, trailing }: Props) 
       </span>
     </>
   );
-  const linkAttributes = external ? { target: '_blank', rel: 'noopener noreferrer' } : {};
+  const linkAttributes = external
+    ? { target: '_blank', rel: 'noopener noreferrer' }
+    : { onClickCapture: () => knownContent.rememberBlueskyActor(actor, href) };
   if (!hasTrailing) {
     return (
       <a href={href} {...linkAttributes} class={`${listRowClass} ${listRowHoverClass}`}>

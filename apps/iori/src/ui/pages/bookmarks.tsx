@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'hono/jsx';
+import { useState } from 'hono/jsx';
 
 import { bookmarksUrl, fetchBookmarks } from '../api/mastodonClient.ts';
 import { BlueskyBookmarksList } from '../components/BlueskyBookmarksList.tsx';
@@ -16,6 +16,7 @@ import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { useViewerStatuses } from '../hooks/useViewerStatuses.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import { pushScreenUrl } from '../router/screenUrl.ts';
+import { useScreenPop } from '../router/useScreenPop.ts';
 import {
   BOOKMARKS_SOURCE_TABS,
   type BookmarksSource,
@@ -89,11 +90,7 @@ export const BookmarksScreen = () => {
     : blueskyStatus.status.enabled;
   const visible = resolveBookmarksSource(source, blueskyEnabled);
 
-  useEffect(() => {
-    const handlePopState = () => setSource(parseBookmarksSource(window.location.search));
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  useScreenPop(() => setSource(parseBookmarksSource(window.location.search)));
 
   const handleSelectSource = (next: BookmarksSource) => {
     if (next === source) return;

@@ -23,7 +23,7 @@ const base: IoriFediverseConversationBody = {
 };
 
 const render = (overrides: Partial<IoriFediverseConversationBody> = {}): string =>
-  String(jsx(FediverseChatConvoRow, { conversation: { ...base, ...overrides }, now: NOW }));
+  String(jsx(FediverseChatConvoRow, { conversation: { ...base, ...overrides }, now: NOW, onOpen: () => {} }));
 
 describe('FediverseChatConvoRow', () => {
   it('安全でないアバターの URL は使わず、頭文字にする', () => {

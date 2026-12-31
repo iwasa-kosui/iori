@@ -2,14 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { StatusContext } from '../api/mastodonClient.ts';
-import {
-  applyContext,
-  resolveLocalPostThread,
-  showsRemoteContextLoading,
-  updateThreadStatuses,
-} from './localPostThread.ts';
+import { resolveLocalPostThread, ShownThread, showsRemoteContextLoading } from './localPostThread.ts';
 
-const post = (id: string) => ({ id }) as unknown as Status;
+const post = (id: string) => ({ id, account: { id: `account-${id}` } }) as unknown as Status;
 
 const apiError = (status: number, message: string) => Object.assign(new Error(message), { status });
 
@@ -53,18 +48,6 @@ describe('resolveLocalPostThread', () => {
   });
 });
 
-describe('applyContext', () => {
-  const thread = { currentPost: post('p'), ancestors: [post('old-a')], descendants: [post('old-d')] };
-
-  it('本体を残して祖先と子孫だけを新しい context に置き換える', () => {
-    expect(applyContext(thread, context)).toEqual({
-      currentPost: post('p'),
-      ancestors: [post('a1')],
-      descendants: [post('d1'), post('d2')],
-    });
-  });
-});
-
 describe('showsRemoteContextLoading', () => {
   const statusOf = (acct: string, reblog: Status | null = null) =>
     ({ id: 'p', account: { acct }, reblog }) as unknown as Status;
@@ -80,28 +63,56 @@ describe('showsRemoteContextLoading', () => {
   });
 });
 
-describe('updateThreadStatuses', () => {
-  const favourited = (status: Status): Status => ({ ...status, favourited: true });
-  const thread = { currentPost: post('p'), ancestors: [post('a1'), post('a2')], descendants: [post('d1'), post('d2')] };
-
-  it('祖先・本体・子孫のうち id が一致する投稿だけに updater を適用する', () => {
-    expect(updateThreadStatuses(thread, 'a2', favourited)).toEqual({
-      currentPost: post('p'),
-      ancestors: [post('a1'), { ...post('a2'), favourited: true }],
-      descendants: [post('d1'), post('d2')],
+describe('ShownThread', () => {
+  const thread: ShownThread = {
+    currentPost: post('p'),
+    ancestors: [post('a1'), post('a2')],
+    descendants: [post('d1'), post('d2')],
+    hasContext: true,
+    hasRemoteContext: true,
+  };
+  const like = (postId: string) =>
+    ShownThread.changePosts(thread, {
+      kind: 'statusUpdated',
+      postId,
+      update: (status) => ({ ...status, favourited: true }),
     });
-    expect(updateThreadStatuses(thread, 'p', favourited)?.currentPost).toEqual({ ...post('p'), favourited: true });
-    expect(updateThreadStatuses(thread, 'd1', favourited)?.descendants).toEqual([
-      { ...post('d1'), favourited: true },
-      post('d2'),
-    ]);
+
+  it.each([['a2'], ['p'], ['d1']])('%s への操作は、その投稿だけを変える', (postId) => {
+    const next = like(postId)!;
+    const liked = [...next.ancestors, next.currentPost, ...next.descendants].filter(({ favourited }) => favourited);
+    expect(liked.map(({ id }) => id)).toEqual([postId]);
   });
 
-  it('本体がないスレッドでも祖先と子孫を更新する', () => {
-    expect(updateThreadStatuses({ ...thread, currentPost: null }, 'd2', favourited)).toEqual({
-      currentPost: null,
-      ancestors: [post('a1'), post('a2')],
-      descendants: [post('d1'), { ...post('d2'), favourited: true }],
+  it('関係の無い操作では、同じ値を返す', () => {
+    expect(like('other')).toBe(thread);
+  });
+
+  it('開いている投稿が消えたら null にし、返信が消えたら返信だけを外す', () => {
+    const remove = (postId: string) => ShownThread.changePosts(thread, { kind: 'statusRemoved', postId });
+    expect(remove('p')).toBeNull();
+    expect(remove('d1')?.descendants).toEqual([post('d2')]);
+  });
+
+  it('返信だけの取得に失敗したら、前に取得した返信を残す', () => {
+    const loaded = { type: 'loaded', currentPost: post('p2'), ancestors: [], descendants: [] } as const;
+    expect(ShownThread.loaded(thread, { ...loaded, contextFailed: true })).toEqual({
+      ...thread,
+      currentPost: post('p2'),
     });
+    expect(ShownThread.loaded(null, { ...loaded, contextFailed: true })?.hasContext).toBe(false);
+  });
+
+  it('取得し直しても、相手のサーバーからの取り込みを終えたことを忘れない', () => {
+    const loaded = {
+      type: 'loaded',
+      currentPost: post('p2'),
+      ancestors: [],
+      descendants: [],
+      contextFailed: false,
+    } as const;
+    expect(ShownThread.loaded(null, loaded).hasRemoteContext).toBe(false);
+    expect(ShownThread.loaded(thread, loaded).hasRemoteContext).toBe(true);
+    expect(ShownThread.withContext(ShownThread.ofPost(post('p')), context)?.hasRemoteContext).toBe(false);
   });
 });

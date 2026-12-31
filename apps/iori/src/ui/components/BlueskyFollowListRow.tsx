@@ -1,16 +1,17 @@
 import { useRef, useState } from 'hono/jsx';
 
-import type { IoriBlueskyActorBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
 import { blueskyFollowFailureMessage, followBlueskyActor, unfollowBlueskyActor } from '../api/blueskyProfileClient.ts';
+import type { BlueskyActor } from '../hooks/postChange.ts';
+import { publishPostChange } from '../router/postChanges.ts';
 import { BlueskyActorRow } from './BlueskyActorRow.tsx';
 import { FollowToggleButton } from './FollowToggleButton.tsx';
 import { showToast } from './toast.ts';
 
-type Props = Readonly<{ actor: IoriBlueskyActorBody; href: string; viewerDid: string }>;
+type Props = Readonly<{ actor: BlueskyActor; href: string; viewerDid: string }>;
 
 export const BlueskyFollowListRow = ({ actor, href, viewerDid }: Props) => {
-  const [following, setFollowing] = useState(actor.followedByMe);
-  const [followUri, setFollowUri] = useState<string | undefined>(undefined);
+  const following = actor.followedByMe;
+  const followUri = actor.followUri ?? undefined;
   const [isToggling, setIsToggling] = useState(false);
   const isTogglingRef = useRef(false);
 
@@ -21,12 +22,14 @@ export const BlueskyFollowListRow = ({ actor, href, viewerDid }: Props) => {
     try {
       if (following) {
         await unfollowBlueskyActor(actor.did, followUri);
-        setFollowUri(undefined);
-        setFollowing(false);
+        publishPostChange({ kind: 'blueskyRelationChanged', did: actor.did, relation: { followUri: null } });
       } else {
         const result = await followBlueskyActor(actor.did, followUri);
-        setFollowUri(result.followUri);
-        setFollowing(true);
+        publishPostChange({
+          kind: 'blueskyRelationChanged',
+          did: actor.did,
+          relation: { followUri: result.followUri },
+        });
       }
     } catch (error) {
       console.error(following ? 'Failed to unfollow:' : 'Failed to follow:', error);

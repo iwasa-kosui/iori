@@ -13,8 +13,17 @@ import { createBuildCheck, fetchClientBuild } from './clientBuild.ts';
 import { HistoryEntry, newEntryKey } from './historyEntry.ts';
 import { type InPageScreen, screenNameOf, titleOf } from './inPageRoutes.ts';
 import { leaveGuard } from './leaveGuard.ts';
+import { messagesAccess } from './messagesAccess.ts';
 import { NAVIGATED_EVENT, needsFullLoad, requireFullLoad, sameScreenPress, setInPageNavigator } from './navigate.ts';
-import { decideLink, decideMove, decidePop, type LinkDecision, losesInput, ScreenTarget } from './navigation.ts';
+import {
+  decideLink,
+  decideMove,
+  decidePop,
+  type LinkDecision,
+  losesInput,
+  ScreenTarget,
+  type Viewer,
+} from './navigation.ts';
 import { applyFrame, markCurrentNav } from './pageFrame.ts';
 import { pendingSaves } from './pendingSaves.ts';
 import { takeReload } from './reloadLimit.ts';
@@ -47,7 +56,25 @@ const PREFETCH_DELAY_MS = 1500;
 /** 自動保存の応答を待つ上限。過ぎたら、離脱の警告に任せる */
 const SAVE_LIMIT_MS = 2000;
 /** 下部メニューの画面。押される前に読んでおく */
-const PREFETCHED_SCREENS: readonly InPageScreen[] = ['home', 'notifications', 'search', 'settings'];
+const SIGNED_IN_PREFETCHED: readonly InPageScreen[] = [
+  'home',
+  'localPost',
+  'notifications',
+  'messages',
+  'search',
+  'settings',
+  'remoteUser',
+  'localUser',
+  'blueskyPost',
+  'blueskyProfile',
+];
+const SIGNED_OUT_PREFETCHED: readonly InPageScreen[] = [
+  'home',
+  'localPost',
+  'localUser',
+  'remoteUser',
+  'articleDetail',
+];
 
 type View =
   | Readonly<{ kind: 'screen'; Screen: Screen }>
@@ -63,6 +90,8 @@ type Move = Readonly<{
   origin?: LinkOrigin | undefined;
   /** 入力した内容の破棄を、利用者が確認した */
   isConfirmed?: boolean;
+  /** 自動保存を待った後か */
+  isSettled?: boolean;
 }>;
 
 const LayoutHook = ({ id, run }: Readonly<{ id: number; run: () => void }>) => {
@@ -135,9 +164,12 @@ export const startRouter = (
   const host = document.getElementById('root')!;
   const main = document.querySelector<HTMLElement>('main');
   const isLoggedIn = readIsLoggedIn(document);
-  const first = ScreenTarget.of(window.location.href, window.location.href, isLoggedIn);
+  const viewer = (): Viewer => ({ isLoggedIn, canOpenMessages: messagesAccess.isAllowed() });
+  // サーバーが画面の HTML を返したので、メッセージも開ける
+  const first = ScreenTarget.of(window.location.href, window.location.href, { isLoggedIn, canOpenMessages: true });
   const FirstScreen = first === undefined ? undefined : modules.loaded(first.screen);
   if (first === undefined || FirstScreen === undefined) return undefined;
+  if (first.screen === 'messages') messagesAccess.set(true);
 
   const root = createRoot(host);
   const t = screenNamesOf(host.dataset.locale);
@@ -165,22 +197,22 @@ export const startRouter = (
   if (restoredEntry === undefined) writeHistoryEntry(shown.entry);
 
   const loadAfterSaves = async (
-    { target, isConfirmed }: Move,
+    { target, isConfirmed, isSettled }: Move,
     { isReplacing, staysOnFailure = false }: Readonly<{ isReplacing: boolean; staysOnFailure?: boolean }>,
   ) => {
     const id = latestMove;
-    const outcome = await pendingSaves.settle(SAVE_LIMIT_MS);
+    const outcome = isSettled === true ? 'saved' : await pendingSaves.settle(SAVE_LIMIT_MS);
     if (id !== latestMove || signal.aborted || (staysOnFailure && outcome === 'failed')) return;
     if (isConfirmed === true) leaveGuard.release();
     loadFully(loader, target.url, isReplacing);
   };
 
-  const isHome = (target: ScreenTarget) => target.screen === 'home';
+  /** ログイン中のホームは、読んでいる位置を自分で残す */
+  const keepsOwnPosition = (target: ScreenTarget) => isLoggedIn && target.screen === 'home';
 
   const savePosition = (origin?: LinkOrigin) => {
     if (shown.view.kind !== 'screen') return;
-    // ホームは、読んでいる位置を自分で残す
-    const position: ScreenPosition = isHome(shown.target) ? { y: 0, anchor: undefined } : capturePosition();
+    const position: ScreenPosition = keepsOwnPosition(shown.target) ? { y: 0, anchor: undefined } : capturePosition();
     positions = ScreenPositions.save(positions, shown.entry.key, { ...position, origin });
   };
 
@@ -225,7 +257,7 @@ export const startRouter = (
     if (shown.view.kind !== 'screen') return;
     if (history === 'pop') {
       const position = positions.get(shown.entry.key);
-      if (position !== undefined && !isHome(target)) stopKeeping = keepPosition(position);
+      if (position !== undefined && !keepsOwnPosition(target)) stopKeeping = keepPosition(position);
     } else if (target.hash !== '') stopKeeping = keepHashPosition(target.hash);
   };
 
@@ -396,7 +428,7 @@ export const startRouter = (
       hasModifier: event.metaKey || event.ctrlKey || event.shiftKey || event.altKey,
       isPrevented: event.defaultPrevented,
       currentHref: window.location.href,
-      isLoggedIn,
+      viewer: viewer(),
     });
     if (follow(decision, 'push', originOf(link))) event.preventDefault();
   };
@@ -408,28 +440,45 @@ export const startRouter = (
 
   const prepare = (event: Event) => {
     const link = linkOf(event);
-    const target = link === undefined ? undefined : ScreenTarget.of(link.href, window.location.href, isLoggedIn);
+    const target = link === undefined ? undefined : ScreenTarget.of(link.href, window.location.href, viewer());
     if (target === undefined || modules.loaded(target.screen) !== undefined || readSaveData(navigator)) return;
     modules.load(target.screen).catch(() => {});
   };
 
-  const askBeforePop = async (entry: HistoryEntry, stepsBack: number) => {
+  const needsSaves = (): boolean => needsFullLoad() && pendingSaves.isActive();
+
+  const canReload = async (): Promise<boolean> => {
+    if (!needsSaves()) return true;
+    latestMove += 1;
+    const id = latestMove;
+    const outcome = await pendingSaves.settle(SAVE_LIMIT_MS);
+    if (id !== latestMove || signal.aborted || outcome === 'failed') return false;
+    if (outcome === 'saved') return true;
+    const isConfirmed = await leaveGuard.confirmReload();
+    if (!isConfirmed || id !== latestMove || signal.aborted) return false;
+    leaveGuard.release();
+    return true;
+  };
+
+  /** 元の履歴へ戻して確かめ、よければもう一度移る */
+  const checkBeforePop = async (entry: HistoryEntry, stepsBack: number, check: () => Promise<boolean>) => {
     isReturning = true;
     window.history.go(stepsBack);
-    if (!await confirmLeaving()) return;
+    if (!await check()) return;
     allowedKey = entry.key;
     window.history.go(-stepsBack);
   };
 
   const onPopState = () => {
     const entry = readHistoryEntry();
-    const target = ScreenTarget.of(window.location.href, window.location.href, isLoggedIn);
+    const target = ScreenTarget.of(window.location.href, window.location.href, viewer());
     const isAllowed = allowedKey !== undefined && entry?.key === allowedKey;
     const decision = decidePop({
       shown,
       entry,
       target,
       needsConfirmation: target !== undefined && !isAllowed && needsConfirmation(target),
+      needsSaves: !isAllowed && needsSaves(),
     });
     switch (decision.kind) {
       case 'settled':
@@ -450,7 +499,14 @@ export const startRouter = (
         writeHistoryEntry(shown.entry);
         return;
       case 'ask':
-        void askBeforePop(decision.entry, decision.stepsBack);
+        void checkBeforePop(
+          decision.entry,
+          decision.stepsBack,
+          async () => await confirmLeaving() && await canReload(),
+        );
+        return;
+      case 'saveFirst':
+        void checkBeforePop(decision.entry, decision.stepsBack, canReload);
         return;
       case 'withinScreen': {
         if (shown.view.kind !== 'screen') {
@@ -463,7 +519,7 @@ export const startRouter = (
         shown = { ...shown, entry: decision.entry, target: decision.target };
         markCurrentNav(shown.target.pathname);
         const position = positions.get(decision.entry.key);
-        if (position === undefined || isHome(decision.target)) return;
+        if (position === undefined || keepsOwnPosition(decision.target)) return;
         // 画面が、この後の popstate の処理で中身を替える
         queueMicrotask(() => {
           if (shown.entry.key === decision.entry.key) stopKeeping = keepPosition(position);
@@ -472,14 +528,17 @@ export const startRouter = (
       }
       case 'move':
         allowedKey = undefined;
-        void open({ target: decision.target, history: 'pop', isConfirmed: isAllowed });
+        void open({ target: decision.target, history: 'pop', isConfirmed: isAllowed, isSettled: isAllowed });
     }
   };
 
   const checkBuild = createBuildCheck({ loadedVersion: host.dataset.build, onNewBuild: requireFullLoad });
 
   const prefetch = () => {
-    const next = PREFETCHED_SCREENS.find((screen) => modules.loaded(screen) === undefined);
+    const screens = isLoggedIn ? SIGNED_IN_PREFETCHED : SIGNED_OUT_PREFETCHED;
+    const next = screens.find((screen) =>
+      modules.loaded(screen) === undefined && (screen !== 'messages' || messagesAccess.isAllowed())
+    );
     if (next === undefined || signal.aborted || readSaveData(navigator)) return;
     whenIdle(() => {
       if (signal.aborted) return;
@@ -493,19 +552,21 @@ export const startRouter = (
   const stopWatchingUrl = watchScreenUrl({
     beforePush: savePosition,
     afterPush: (entry) => {
-      const target = ScreenTarget.of(window.location.href, window.location.href, isLoggedIn) ?? shown.target;
+      const target = ScreenTarget.of(window.location.href, window.location.href, viewer()) ?? shown.target;
       shown = { ...shown, entry, target };
     },
   });
   const unsetNavigator = setInPageNavigator({
-    move: (url, history) => follow(decideMove(url, window.location.href, isLoggedIn), history),
+    move: (url, history) => follow(decideMove(url, window.location.href, viewer()), history),
   });
   let isDiscarded = false;
   const stopWatchingClear = onShownDataCleared(() => {
     positions = ScreenPositions.empty;
     isDiscarded = true;
   });
-  const restored = restoredEntry === undefined || isHome(first) ? undefined : positions.get(restoredEntry.key);
+  const restored = restoredEntry === undefined || keepsOwnPosition(first)
+    ? undefined
+    : positions.get(restoredEntry.key);
   if (restored !== undefined) stopKeeping = keepPosition(restored);
 
   const { capture, passive } = { capture: { signal, capture: true }, passive: { signal, passive: true } } as const;

@@ -3,9 +3,9 @@ import { safeAbsoluteUrl } from '../../helper/safeUrl.ts';
 import { chatConvoPath, convoTitle, formatChatTime, lastMessageSummary } from '../hooks/blueskyChat.ts';
 import { listRowClass, listRowHoverClass, postAvatarClass } from './styles.ts';
 
-type Props = Readonly<{ convo: IoriBlueskyChatConvoBody; now: number }>;
+type Props = Readonly<{ convo: IoriBlueskyChatConvoBody; now: number; onOpen: () => void }>;
 
-export const BlueskyChatConvoRow = ({ convo, now }: Props) => {
+export const BlueskyChatConvoRow = ({ convo, now, onOpen }: Props) => {
   const peer = convo.peers[0];
   const title = convoTitle(convo.peers);
   const avatar = safeAbsoluteUrl(peer?.avatar);
@@ -13,6 +13,7 @@ export const BlueskyChatConvoRow = ({ convo, now }: Props) => {
   return (
     <a
       href={chatConvoPath(convo.id)}
+      onClickCapture={onOpen}
       data-testid='bluesky-chat-convo'
       class={`${listRowClass} ${convo.unreadCount > 0 ? 'bg-field' : listRowHoverClass}`}
     >

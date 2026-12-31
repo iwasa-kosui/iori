@@ -145,6 +145,57 @@ describe('useScreenState', () => {
     expect(shown).toEqual(range(290).filter((id) => id !== 5));
   });
 
+  it('値を undefined に戻して離れると、前に残した値を消す', () => {
+    let setDraft: (value: string | undefined) => void = () => {};
+    let draft: string | undefined;
+    const Draft = () => {
+      [draft, setDraft] = useScreenState<string | undefined>('test:draft', () => undefined);
+      return null;
+    };
+    open('/articles/1', Draft);
+    setDraft('書きかけ');
+    open('/likes');
+    open('/articles/1', Draft);
+    expect(draft).toBe('書きかけ');
+    setDraft(undefined);
+    open('/likes');
+
+    open('/articles/1', Draft);
+
+    expect(draft).toBeUndefined();
+  });
+
+  it('離れた後に値を undefined に戻しても、残した値を消す', () => {
+    let setDraft: (value: string | undefined) => void = () => {};
+    let draft: string | undefined;
+    const Draft = () => {
+      [draft, setDraft] = useScreenState<string | undefined>('test:draft', () => undefined);
+      return null;
+    };
+    open('/articles/1', Draft);
+    setDraft('書きかけ');
+    open('/likes');
+    setDraft(undefined);
+
+    open('/articles/1', Draft);
+
+    expect(draft).toBeUndefined();
+  });
+
+  it('上限に収まる一覧が一度も無ければ、何も残さない', () => {
+    const copyKind = savedKind<List>({ countOf: (list) => list.length, toSaved: (list) => [...list] });
+    const Large = () => {
+      [shown, , isRestored] = useScreenState<List>('test:large', () => range(310), copyKind);
+      return null;
+    };
+    open('/likes', Large);
+    open('/bookmarks');
+
+    open('/likes', Large);
+
+    expect(isRestored).toBe(false);
+  });
+
   it('破棄した後に離れた画面は残さない', () => {
     open('/likes')([1]);
 

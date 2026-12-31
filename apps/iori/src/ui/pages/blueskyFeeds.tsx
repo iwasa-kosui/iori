@@ -26,12 +26,14 @@ import { PageHeader } from '../components/PageHeader.tsx';
 import { inputClass, secondaryButtonClass } from '../components/styles.ts';
 import { TabList } from '../components/Tabs.tsx';
 import { isStaleGeneration, startGeneration } from '../hooks/generation.ts';
+import { PostChange } from '../hooks/postChange.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import { savedKind } from '../router/screenStore.ts';
 import { pushScreenUrl, replaceScreenUrl } from '../router/screenUrl.ts';
 import { leaveForSignIn } from '../router/shownData.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
+import { useScreenPop } from '../router/useScreenPop.ts';
 import { useScreenState } from '../router/useScreenState.ts';
 import {
   type BlueskyFeedView,
@@ -213,14 +215,10 @@ const FeedsContent = () => {
     void loadFeeds(isRestored);
   }, [loadFeeds]);
 
-  useEffect(() => {
-    const handlePopState = () => {
-      setRequestedUri(feedUriOfSearch(window.location.search));
-      setRequestedView(feedViewOfSearch(window.location.search));
-    };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  useScreenPop(() => {
+    setRequestedUri(feedUriOfSearch(window.location.search));
+    setRequestedView(feedViewOfSearch(window.location.search));
+  });
 
   const savedFeeds = state.kind === 'ready' ? state.feeds : [];
   const unsavedUri = state.kind === 'ready' ? unsavedFeedUriOf(savedFeeds, requestedUri) : undefined;
@@ -344,6 +342,7 @@ const FeedsContent = () => {
                   load={loadMembers}
                   keyOf={actorKey}
                   failureMessage={blueskyListMembersFailureMessage}
+                  changeItems={PostChange.applyToBlueskyActors}
                   emptyMessage='このリストにはまだメンバーがいません'
                   renderItem={(actor: IoriBlueskyActorBody) => (
                     <BlueskyActorRow key={actor.did} actor={actor} href={blueskyActorPagePath(actor)} />

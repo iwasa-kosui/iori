@@ -48,7 +48,7 @@ export default defineConfig({
           groups: [{
             name: 'navigation',
             test:
-              /src\/ui\/(router\/(navigate|leaveGuard|screenUrl|historyEntry|useScreenNavigation|viewerData|shownData)|hooks\/homeSnapshotKey|components\/focusLost)\.ts$/,
+              /src\/ui\/(router\/(navigate|messagesAccess|leaveGuard|screenUrl|historyEntry|useScreenNavigation|viewerData|shownData)|hooks\/homeSnapshotKey|components\/focusLost)\.ts$/,
           }],
         },
       },

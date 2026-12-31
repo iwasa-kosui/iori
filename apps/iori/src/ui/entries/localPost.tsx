@@ -1,4 +1,4 @@
 import { LocalPostScreen } from '../pages/localPost.tsx';
-import { bootScreen } from '../router/boot.tsx';
+import { bootInPageScreen } from '../router/bootInPage.tsx';
 
-bootScreen(LocalPostScreen);
+bootInPageScreen('localPost', LocalPostScreen);

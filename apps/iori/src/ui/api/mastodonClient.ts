@@ -249,6 +249,8 @@ export const fetchAccountStatuses = (
 export const fetchRelationships = async (accountIds: readonly string[]): Promise<readonly Relationship[]> =>
   (await request<Relationship[]>('/api/v1/accounts/relationships', { 'id[]': accountIds })).body;
 
+export const SIGNED_OUT_RELATIONSHIP = { isLoggedIn: false, isFollowing: false, isMuted: false, isBlocked: false };
+
 // 3つの取得のうちログインが必要なのは relationships だけなので、401 を未ログイン、422（アクターを持たない利用者）を関係なしとみなす
 export const fetchRelationshipOrSignedOut = async (accountId: string) => {
   try {
@@ -260,7 +262,7 @@ export const fetchRelationshipOrSignedOut = async (accountId: string) => {
       isBlocked: relationship?.blocking ?? false,
     };
   } catch (error) {
-    if (isUnauthorizedError(error)) return { isLoggedIn: false, isFollowing: false, isMuted: false, isBlocked: false };
+    if (isUnauthorizedError(error)) return SIGNED_OUT_RELATIONSHIP;
     if (isUnprocessableError(error)) return { isLoggedIn: true, isFollowing: false, isMuted: false, isBlocked: false };
     throw error;
   }
@@ -611,6 +613,7 @@ export const fetchRegistrationMode = async (): Promise<RegistrationMode> =>
 
 export const saveRegistrationMode = async (mode: RegistrationMode): Promise<RegistrationMode> => {
   const res = await fetch('/api/iori/v1/admin/registration', {
+    ...KEEPALIVE,
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'same-origin',
@@ -693,6 +696,7 @@ export const fetchPreferences = async (): Promise<UserPreferencesBody> =>
 
 export const savePreferences = async (preferences: UserPreferencesBody): Promise<UserPreferencesBody> => {
   const res = await fetch('/api/iori/v1/preferences', {
+    ...KEEPALIVE,
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'same-origin',

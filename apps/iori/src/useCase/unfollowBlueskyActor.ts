@@ -18,7 +18,7 @@ export type UnfollowBlueskyActorUseCase = UseCase<Input, Ok, Err>;
 
 type Deps = Readonly<{
   reader: Pick<BlueskyProfileReader, 'getProfile'>;
-  client: Pick<BlueskyClient, 'deleteFollow'>;
+  client: Pick<BlueskyClient, 'deleteFollow' | 'findFollow'>;
 }>;
 
 const followUriPattern = /^at:\/\/[^/]+\/app\.bsky\.graph\.follow\/[^/]+$/;
@@ -30,8 +30,11 @@ const create = ({ reader, client }: Deps): UnfollowBlueskyActorUseCase => {
       return RA.err(isBlueskyProfileNotFound(profile.err) ? { type: 'BlueskyProfileNotFound' } : profile.err);
     }
     const viewerFollowingUri = profile.val.viewerFollowingUri;
-    const target = followUri ?? viewerFollowingUri;
-    if (target === undefined) return RA.ok({ following: false });
+    const known = followUri ?? viewerFollowingUri;
+    const found = await (known === undefined ? client.findFollow(did) : RA.ok({ uri: known }));
+    if (!found.ok) return RA.err(found.err);
+    if (found.val === undefined) return RA.ok({ following: false });
+    const target = found.val.uri;
     const targets = viewerFollowingUri !== undefined && viewerFollowingUri !== target
         && followUriPattern.test(target) && followUriPattern.test(viewerFollowingUri)
       ? [target, viewerFollowingUri]

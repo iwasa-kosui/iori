@@ -181,7 +181,7 @@ describe('createWorkerPageFallback', () => {
 
   it('画面内の移動が有効でも、対象外の画面の HTML は変えない', async () => {
     const identity = loggedIn();
-    const request = () => new Request('https://worker.test/users/alice');
+    const request = () => new Request('https://worker.test/sign-in');
 
     expect(await (await inPage(request(), identity))!.text()).toBe(await (await fallback(request(), identity))!.text());
   });
