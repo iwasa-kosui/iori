@@ -704,13 +704,13 @@ const ServerTimeline = () => {
   return (
     <section>
       <FediverseReplyModal dialog={reply} />
-      <div class='mb-4 flex min-h-10 items-center justify-between gap-3'>
-        <h1 class='min-w-0 truncate text-xl font-bold text-ink'>
+      <div class='mb-4 flex min-h-10 flex-wrap items-center justify-between gap-x-3 gap-y-1'>
+        <h1 class='min-w-0 break-words text-xl font-bold text-ink'>
           {readSiteName(document, location.hostname)}
         </h1>
-        <div class='flex flex-shrink-0 items-center gap-4'>
-          <a href='/about' class={textButtonClass}>このサイトについて</a>
-          <a href='/sign-in' class={secondaryButtonClass}>ログイン</a>
+        <div class='ml-auto flex flex-shrink-0 items-center gap-3 sm:gap-4'>
+          <a href='/about' class={`${textButtonClass} !text-xs sm:!text-sm`}>このサイトについて</a>
+          <a href='/sign-in' class={`${secondaryButtonClass} !px-3.5 sm:!px-5`}>ログイン</a>
         </div>
       </div>
       {posts.length > 0

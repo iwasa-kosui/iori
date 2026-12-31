@@ -77,6 +77,17 @@ export const GlobeIcon = () => (
   </svg>
 );
 
+export const EyeOffIcon = () => (
+  <svg aria-hidden='true' class='h-[18px] w-[18px]' fill='none' viewBox='0 0 24 24' stroke='currentColor'>
+    <path
+      stroke-linecap='round'
+      stroke-linejoin='round'
+      stroke-width='2'
+      d='M3 3l18 18M10 5.2a9 9 0 012-.2c5 0 8.5 4.5 9.5 7a13 13 0 01-2.6 3.7M6.5 6.7A13 13 0 002.5 12c1 2.5 4.5 7 9.5 7a9 9 0 004.3-1.1M9.9 9.9a3 3 0 004.2 4.2'
+    />
+  </svg>
+);
+
 export const SendIcon = () => (
   <svg class='h-[18px] w-[18px]' fill='none' viewBox='0 0 24 24' stroke='currentColor'>
     <path

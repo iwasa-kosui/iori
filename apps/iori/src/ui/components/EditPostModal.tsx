@@ -64,8 +64,8 @@ export const EditPostModal = ({
               name='spoiler_text'
               value={cw}
               onInput={(e) => onCwChange((e.target as HTMLInputElement).value)}
-              placeholder='注意書き（CW）'
-              aria-label='注意書き（CW）'
+              placeholder='注意書きを入力'
+              aria-label='注意書き'
               disabled={isSending}
               class={`${inputClass} mb-2`}
             />
