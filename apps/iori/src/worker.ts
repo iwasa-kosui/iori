@@ -69,6 +69,7 @@ import { type BlueskySyncQueueMessage, processBlueskySyncMessages } from './sche
 import { PluginScheduledMessage } from './scheduled/pluginScheduledMessage.ts';
 import { type PluginScheduledQueueMessage, processPluginScheduledMessages } from './scheduled/pluginScheduledTasks.ts';
 import { dispatchScheduled, scheduledTasks } from './scheduled/scheduledTasks.ts';
+import { resolveStylesheetHref } from './stylesheet.ts';
 import type { IoriWorkerEnv } from './workerEnv.ts';
 import { createWorkerPageFallback } from './workerPageFallback.ts';
 
@@ -375,6 +376,7 @@ export default {
           pageRequest,
           identity,
           async () => (await runtime.instanceSettings.getInstanceSettingsUseCase.run()).val,
+          () => resolveStylesheetHref(env.ASSETS, new URL(pageRequest.url).origin),
         );
       },
       serveUpload: async (filename) => {

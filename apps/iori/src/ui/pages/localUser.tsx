@@ -24,7 +24,8 @@ import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { FollowToggleButton } from '../components/FollowToggleButton.tsx';
 import { MessageButton } from '../components/MessageButton.tsx';
 import { Modal } from '../components/Modal.tsx';
-import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import { EmptyText, Notice } from '../components/Notice.tsx';
+import { ProfilePlaceholder } from '../components/Placeholder.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { ProfileHeader } from '../components/ProfileHeader.tsx';
 import { statusActionProps, type StatusActions } from '../components/statusActionProps.ts';
@@ -357,7 +358,7 @@ const App = () => {
   };
 
   if (data === null) {
-    return <Loading />;
+    return <ProfilePlaceholder />;
   }
 
   if ('error' in data) {
