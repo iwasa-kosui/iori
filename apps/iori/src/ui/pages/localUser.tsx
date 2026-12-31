@@ -16,15 +16,16 @@ import {
   lookupAccount,
   unfollow,
 } from '../api/mastodonClient.ts';
+import { readMeCache } from '../api/pageCache.ts';
 import { profileHeaderUrl } from '../api/profileHeader.ts';
-import { accountHandle, remoteUserPathOf, updateStatusesByPostId } from '../api/status.ts';
+import { accountHandle, accountHref, remoteUserPathOf } from '../api/status.ts';
 import { ActorLink } from '../components/ActorLink.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { FollowToggleButton } from '../components/FollowToggleButton.tsx';
+import { KnownProfilePlaceholder } from '../components/KnownProfilePlaceholder.tsx';
 import { MessageButton } from '../components/MessageButton.tsx';
 import { Modal } from '../components/Modal.tsx';
 import { EmptyText, Notice } from '../components/Notice.tsx';
-import { ProfilePlaceholder } from '../components/Placeholder.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { ProfileHeader } from '../components/ProfileHeader.tsx';
 import { statusActionProps, type StatusActions } from '../components/statusActionProps.ts';
@@ -36,14 +37,19 @@ import {
   textButtonClass,
 } from '../components/styles.ts';
 import { showToast } from '../components/toast.ts';
-import { appendUniqueById } from '../hooks/appendUnique.ts';
 import { fediverseChatPath, fediverseErrorMessageOf } from '../hooks/fediverseConversation.ts';
+import { ProfilePosts, savedProfileKind } from '../hooks/profilePosts.ts';
+import type { RefreshedList } from '../hooks/refreshedList.ts';
+import { useIsAtTop, useShowAtTop } from '../hooks/scrollTop.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useReplyDialog, type UseReplyDialogReturn } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { knownContent, KnownProfile } from '../router/knownContent.ts';
+import { postChangeLog } from '../router/postChanges.ts';
 import type { ScreenProps } from '../router/screen.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
+import { useScreenState } from '../router/useScreenState.ts';
 import { ProfileViewer } from './profileViewer.ts';
 
 const ACCOUNT_LIST_LIMIT = 80;
@@ -213,10 +219,17 @@ type LocalUserData = Readonly<{
   account: Account;
   followers: readonly Account[];
   following: readonly Account[];
-  statuses: readonly Status[];
-  nextMaxId: string | undefined;
+  posts: RefreshedList<Status>;
   viewer: ProfileViewer;
 }>;
+
+const knownProfileOf = (pathname: string): KnownProfile | undefined => {
+  const me = readMeCache();
+  return knownContent.profile(pathname)
+    ?? (me !== undefined && accountHref(me) === pathname ? KnownProfile.ofAccount(me) : undefined);
+};
+
+const profileKind = savedProfileKind<LocalUserData>();
 
 const usernameOfPath = (pathname: string): string | undefined => {
   const pathParts = pathname.split('/');
@@ -245,7 +258,12 @@ const fetchViewer = async (accountId: string): Promise<ProfileViewer> => {
 export const LocalUserScreen = ({ pathname }: ScreenProps) => {
   useListShortcuts('posts');
   const navigation = useScreenNavigation();
-  const [data, setData] = useState<{ error: string } | LocalUserData | null>(null);
+  const username = usernameOfPath(pathname);
+  const [data, setData] = useScreenState<LocalUserData | null>('user:profile', () => null, profileKind);
+  const [hadData] = useState(data !== null);
+  const [known] = useState(() => knownProfileOf(pathname));
+  const [error, setError] = useState<string | undefined>(undefined);
+  const isAtTop = useIsAtTop();
   const [isLoggedIn] = useState(() => getIsLoggedIn());
   const isFetchingMoreRef = useRef(false);
   const [isTogglingFollow, setIsTogglingFollow] = useState(false);
@@ -254,9 +272,9 @@ export const LocalUserScreen = ({ pathname }: ScreenProps) => {
   const isOpeningMessageRef = useRef(false);
 
   useEffect(() => {
-    const username = usernameOfPath(pathname);
     if (!username) return;
     const fetchFirstPage = async () => {
+      const startedAt = Date.now();
       try {
         const account = await lookupAccount(username);
         const remotePath = remoteUserPathOf(account);
@@ -270,41 +288,30 @@ export const LocalUserScreen = ({ pathname }: ScreenProps) => {
           fetchFollowing(account.id, { limit: ACCOUNT_LIST_LIMIT }),
           isLoggedIn ? fetchViewer(account.id) : Promise.resolve(ProfileViewer.guest),
         ]);
-        setData({
-          account,
-          followers: followers.items,
-          following: following.items,
-          statuses: page.items,
-          nextMaxId: page.nextMaxId,
-          viewer,
-        });
+        const latest = postChangeLog.replay<LocalUserData>(
+          { account, followers: followers.items, following: following.items, posts: ProfilePosts.of(page), viewer },
+          startedAt,
+          ProfilePosts.changePosts,
+        );
+        setData((prev) => ProfilePosts.refresh(prev, latest, isAtTop()));
       } catch (error) {
-        setData({
-          error: isNotFoundError(error)
-            ? `ユーザー「${username}」は見つかりません`
-            : error instanceof Error
-            ? error.message
-            : String(error),
-        });
+        if (isNotFoundError(error)) {
+          setData(null);
+          setError(`ユーザー「${username}」は見つかりません`);
+        } else if (!hadData) setError(error instanceof Error ? error.message : String(error));
       }
     };
     fetchFirstPage();
   }, []);
 
-  const loaded = data !== null && !('error' in data) ? data : undefined;
-  const accountId = loaded?.account.id;
+  const accountId = data?.account.id;
 
   const loadMore = useCallback(async (maxId: string) => {
     if (accountId === undefined || isFetchingMoreRef.current) return;
     isFetchingMoreRef.current = true;
     try {
       const page = await fetchAccountStatuses(accountId, { maxId, excludeReblogs: true });
-      const nextMaxId = page.items.length === 0 || page.nextMaxId === maxId ? undefined : page.nextMaxId;
-      setData((prev) =>
-        prev === null || 'error' in prev
-          ? prev
-          : { ...prev, statuses: appendUniqueById(prev.statuses, page.items), nextMaxId }
-      );
+      setData((prev) => prev === null ? prev : ProfilePosts.append(prev, page, maxId));
     } catch (error) {
       console.error('Failed to load more posts:', error);
     } finally {
@@ -312,30 +319,24 @@ export const LocalUserScreen = ({ pathname }: ScreenProps) => {
     }
   }, [accountId]);
 
-  useInfiniteScroll({ nextCursor: loaded?.nextMaxId, onLoadMore: loadMore });
+  useInfiniteScroll({ nextCursor: data?.posts.cursor, onLoadMore: loadMore });
+  useShowAtTop(
+    data?.posts.held !== undefined,
+    useCallback(() => setData((prev) => prev === null ? prev : ProfilePosts.showHeld(prev)), []),
+  );
 
-  const updateStatus = useCallback((postId: string, updater: (status: Status) => Status) => {
-    setData((prev) =>
-      prev === null || 'error' in prev
-        ? prev
-        : { ...prev, statuses: updateStatusesByPostId(prev.statuses, postId, updater) }
-    );
-  }, []);
-
-  const actions = useStatusListActions(updateStatus);
+  const actions = useStatusListActions();
   const reply = useReplyDialog();
 
   const toggleFollow = async () => {
-    if (loaded === undefined || loaded.viewer.kind !== 'other') return;
-    const isFollowing = loaded.viewer.following;
+    if (data === null || data.viewer.kind !== 'other') return;
+    const isFollowing = data.viewer.following;
     const action = isFollowing ? 'フォロー解除' : 'フォロー';
     setIsTogglingFollow(true);
     try {
-      const relationship = await (isFollowing ? unfollow : follow)(loaded.account.id);
+      const relationship = await (isFollowing ? unfollow : follow)(data.account.id);
       setData((prev) =>
-        prev === null || 'error' in prev
-          ? prev
-          : { ...prev, viewer: ProfileViewer.following(prev.viewer, relationship.following) }
+        prev === null ? prev : { ...prev, viewer: ProfileViewer.following(prev.viewer, relationship.following) }
       );
     } catch (error) {
       console.error(`Failed to ${action}:`, error);
@@ -346,12 +347,12 @@ export const LocalUserScreen = ({ pathname }: ScreenProps) => {
   };
 
   const openMessage = async () => {
-    if (loaded === undefined || isOpeningMessageRef.current) return;
+    if (data === null || isOpeningMessageRef.current) return;
     isOpeningMessageRef.current = true;
     setIsOpeningMessage(true);
     setMessageError(undefined);
     try {
-      const { key } = await openFediverseConversation(loaded.account.uri);
+      const { key } = await openFediverseConversation(data.account.uri);
       navigation.assign(fediverseChatPath(key));
     } catch (error) {
       console.error('Failed to open the Fediverse conversation:', error);
@@ -362,11 +363,9 @@ export const LocalUserScreen = ({ pathname }: ScreenProps) => {
   };
 
   if (data === null) {
-    return <ProfilePlaceholder withSiteRow />;
-  }
-
-  if ('error' in data) {
-    return <Notice tone='error'>{data.error}</Notice>;
+    return error === undefined
+      ? <KnownProfilePlaceholder known={known} withSiteRow />
+      : <Notice tone='error'>{error}</Notice>;
   }
 
   return (
@@ -375,7 +374,7 @@ export const LocalUserScreen = ({ pathname }: ScreenProps) => {
       handle={`@${accountHandle(data.account)}`}
       followers={data.followers}
       following={data.following}
-      statuses={data.statuses}
+      statuses={data.posts.items}
       isLoggedIn={isLoggedIn}
       actions={actions}
       reply={reply}

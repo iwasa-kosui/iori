@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'hono/jsx';
+import { useEffect, useState } from 'hono/jsx';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { IoriStatusInteractionsResponse } from '../../adaptor/routes/workerIoriActionsRouter.ts';
@@ -11,6 +11,7 @@ import {
   fetchStatusInteractions,
   fetchVerifyCredentials,
 } from '../api/mastodonClient.ts';
+import { readMeCache } from '../api/pageCache.ts';
 import { accountHref, displayStatus, isLocalAccount, withEditOf } from '../api/status.ts';
 import { EditPostModal } from '../components/EditPostModal.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
@@ -23,26 +24,29 @@ import { statusActionProps } from '../components/statusActionProps.ts';
 import { linkClass, secondaryButtonClass, textButtonClass } from '../components/styles.ts';
 import { showToast } from '../components/toast.ts';
 import { useEditDialog } from '../hooks/useEditDialog.ts';
+import { useFocusedPost } from '../hooks/useFocusedPost.ts';
 import { useQuoteDialog } from '../hooks/useQuoteDialog.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
-import { publishPostChange } from '../router/postChanges.ts';
+import { knownContent } from '../router/knownContent.ts';
+import { postChangeLog, publishPostChange } from '../router/postChanges.ts';
 import type { ScreenProps } from '../router/screen.ts';
+import { savedKind } from '../router/screenStore.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
+import { useScreenState } from '../router/useScreenState.ts';
 import {
-  applyContext,
   resolveLocalPostThread,
   shouldReloadContext,
+  ShownThread,
   showsRemoteContextLoading,
-  updateThreadStatuses,
 } from './localPostThread.ts';
 
-type ThreadData = {
-  ancestors: readonly Status[];
-  currentPost: Status | null;
-  descendants: readonly Status[];
-};
+const threadKind = savedKind<ShownThread | null>({
+  countOf: (thread) => thread === null ? 0 : 1 + thread.ancestors.length + thread.descendants.length,
+  toSaved: (thread) => thread ?? undefined,
+  withPostChange: ShownThread.changePosts,
+});
 
 const getIsLoggedIn = (): boolean => {
   const root = document.getElementById('root');
@@ -57,21 +61,32 @@ const postIdOfPath = (pathname: string): string | undefined => {
 
 export const LocalPostScreen = ({ pathname }: ScreenProps) => {
   useListShortcuts('posts');
-  const [threadData, setThreadData] = useState<ThreadData | null>(null);
+  const postId = postIdOfPath(pathname);
+  const [threadData, setThreadData, isRestored] = useScreenState<ShownThread | null>(
+    'post:thread',
+    () => {
+      const known = postId === undefined ? undefined : knownContent.status(postId);
+      return known === undefined ? null : ShownThread.ofPost(known);
+    },
+    threadKind,
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [contextFailed, setContextFailed] = useState(false);
   const [isRetryingContext, setIsRetryingContext] = useState(false);
   const [isLoadingRemoteContext, setIsLoadingRemoteContext] = useState(false);
-  const [interactions, setInteractions] = useState<IoriStatusInteractionsResponse | null>(null);
+  const [interactions, setInteractions] = useScreenState<IoriStatusInteractionsResponse | null>(
+    'post:interactions',
+    () => null,
+  );
   const [isLoadingInteractions, setIsLoadingInteractions] = useState(false);
   const [isLoggedIn] = useState(() => getIsLoggedIn());
-  const [currentAccountId, setCurrentAccountId] = useState<string | undefined>(undefined);
+  const [currentAccountId, setCurrentAccountId] = useState<string | undefined>(() => readMeCache()?.id);
 
   const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
 
-  const postId = postIdOfPath(pathname);
   const navigation = useScreenNavigation();
+  const { containerRef, ancestorsRef, style } = useFocusedPost(threadData?.ancestors.length);
 
   const fetchThread = async (): Promise<boolean> => {
     if (!postId) {
@@ -80,6 +95,7 @@ export const LocalPostScreen = ({ pathname }: ScreenProps) => {
       return false;
     }
 
+    const startedAt = Date.now();
     const [status, context] = await Promise.allSettled([
       fetchStatus(postId),
       fetchStatusContext(postId),
@@ -93,11 +109,13 @@ export const LocalPostScreen = ({ pathname }: ScreenProps) => {
         setError(thread.message);
         break;
       case 'loaded':
-        setThreadData({
-          currentPost: thread.currentPost,
-          ancestors: thread.ancestors,
-          descendants: thread.descendants,
-        });
+        setThreadData((prev) =>
+          ShownThread.mapStatuses(
+            ShownThread.loaded(prev, thread),
+            (statuses) => postChangeLog.replayOnStatuses(statuses, startedAt),
+          )
+        );
+        setError(null);
         setContextFailed(thread.contextFailed);
         break;
     }
@@ -113,7 +131,7 @@ export const LocalPostScreen = ({ pathname }: ScreenProps) => {
       const remote = await fetchRemoteContext(postId);
       if (shouldReloadContext(remote)) {
         const context = await fetchStatusContext(postId);
-        setThreadData((prev) => applyContext(prev, context));
+        setThreadData((prev) => ShownThread.withContext(prev, context));
         setContextFailed(false);
       }
     } catch (err) {
@@ -142,8 +160,9 @@ export const LocalPostScreen = ({ pathname }: ScreenProps) => {
     setIsRetryingContext(true);
     try {
       const context = await fetchStatusContext(postId);
-      setThreadData((prev) => prev && { ...prev, ancestors: context.ancestors, descendants: context.descendants });
+      setThreadData((prev) => ShownThread.withContext(prev, context));
       setContextFailed(false);
+      setError(null);
     } catch {
       setContextFailed(true);
     } finally {
@@ -153,20 +172,17 @@ export const LocalPostScreen = ({ pathname }: ScreenProps) => {
 
   useEffect(() => {
     fetchThread().then(async (loaded) => {
-      if (loaded && isLoggedIn) await Promise.all([loadRemoteContext(), loadInteractions()]);
+      // 相手のサーバーからの取り込みは、開いたときに済んでいる
+      if (loaded && isLoggedIn) await Promise.all([isRestored ? undefined : loadRemoteContext(), loadInteractions()]);
     });
-    if (isLoggedIn) {
+    if (isLoggedIn && currentAccountId === undefined) {
       fetchVerifyCredentials()
         .then((account) => setCurrentAccountId(account.id))
         .catch((err) => console.error('Failed to load the current account:', err));
     }
   }, []);
 
-  const updateStatus = useCallback((postId: string, updater: (status: Status) => Status) => {
-    setThreadData((prev) => updateThreadStatuses(prev, postId, updater));
-  }, []);
-
-  const actions = useStatusListActions(updateStatus);
+  const actions = useStatusListActions();
 
   const reply = useReplyDialog({ onReplySent: () => void fetchThread() });
 
@@ -176,7 +192,6 @@ export const LocalPostScreen = ({ pathname }: ScreenProps) => {
     onEdited: (updated) => {
       const update = (status: Status): Status => withEditOf(status, updated);
       publishPostChange({ kind: 'statusUpdated', postId: updated.id, update });
-      updateStatus(updated.id, update);
     },
   });
 
@@ -186,7 +201,7 @@ export const LocalPostScreen = ({ pathname }: ScreenProps) => {
       await deleteStatus(postId);
       publishPostChange({ kind: 'statusRemoved', postId });
       // If the deleted post is the current post, navigate back to user page
-      if (threadData?.currentPost?.id === postId) {
+      if (threadData?.currentPost.id === postId) {
         navigation.assign(accountHref(displayStatus(threadData.currentPost).account));
       } else {
         // Otherwise, refresh the thread
@@ -200,13 +215,13 @@ export const LocalPostScreen = ({ pathname }: ScreenProps) => {
     }
   };
 
-  if (isLoading) {
+  if (threadData === null && isLoading) {
     return <Loading />;
   }
 
-  if (error) return <Notice tone='error' class='py-8 text-center'>{error}</Notice>;
+  if (threadData === null && error) return <Notice tone='error' class='py-8 text-center'>{error}</Notice>;
 
-  if (!threadData) {
+  if (threadData === null) {
     return (
       <div class='py-8 text-center'>
         <p class='text-sm text-muted'>投稿が見つかりません</p>
@@ -215,18 +230,16 @@ export const LocalPostScreen = ({ pathname }: ScreenProps) => {
     );
   }
 
-  const focusedPost = threadData.currentPost === null ? undefined : displayStatus(threadData.currentPost);
-  const originalPostUrl = focusedPost === undefined || isLocalAccount(focusedPost.account)
-    ? undefined
-    : focusedPost.url ?? undefined;
+  const focusedPost = displayStatus(threadData.currentPost);
+  const originalPostUrl = isLocalAccount(focusedPost.account) ? undefined : focusedPost.url ?? undefined;
+  const isWaitingForReplies = isLoading && !threadData.hasContext && focusedPost.replies_count > 0;
+  const loadFailed = !isLoading && (contextFailed || (error !== null && !threadData.hasContext));
 
   return (
-    <div class='flex flex-col h-full'>
+    <div ref={containerRef} class='flex flex-col h-full' style={style}>
       <PageHeader
         title='投稿'
-        back={focusedPost === undefined
-          ? { href: '/', label: 'ホーム' }
-          : { href: accountHref(focusedPost.account), label: `@${focusedPost.account.acct}` }}
+        back={{ href: accountHref(focusedPost.account), label: `@${focusedPost.account.acct}` }}
       >
         {!isLoggedIn && <a href='/' class={textButtonClass}>ホーム</a>}
       </PageHeader>
@@ -235,7 +248,7 @@ export const LocalPostScreen = ({ pathname }: ScreenProps) => {
       <div class='flex-1'>
         <div>
           {threadData.ancestors.length > 0 && (
-            <>
+            <div ref={ancestorsRef}>
               {threadData.ancestors.map((post) => (
                 <div key={post.id} class='relative'>
                   <PostView
@@ -251,7 +264,7 @@ export const LocalPostScreen = ({ pathname }: ScreenProps) => {
                   />
                 </div>
               ))}
-            </>
+            </div>
           )}
           {threadData.currentPost && (
             <div class='relative'>
@@ -279,7 +292,7 @@ export const LocalPostScreen = ({ pathname }: ScreenProps) => {
               )}
             </div>
           )}
-          {contextFailed && (
+          {loadFailed && (
             <div class='flex flex-wrap items-center gap-3 py-3'>
               <Notice tone='error'>返信とスレッドを読み込めませんでした。</Notice>
               <button
@@ -311,6 +324,7 @@ export const LocalPostScreen = ({ pathname }: ScreenProps) => {
               ))}
             </>
           )}
+          {isWaitingForReplies && <Loading />}
           {showsRemoteContextLoading(isLoadingRemoteContext || isLoadingInteractions, threadData.currentPost) && (
             <p role='status' class='py-4 text-center text-sm text-muted'>
               相手のサーバーから返信や反応を読み込んでいます

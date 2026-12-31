@@ -1,6 +1,7 @@
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
 import { PostChange } from '../hooks/postChange.ts';
+import { knownContent } from './knownContent.ts';
 import { screenStore } from './screenStore.ts';
 
 /** 取得を始める前の操作でも、サーバーが後から処理することがある */
@@ -14,21 +15,27 @@ export const createPostChangeLog = (now: () => number = () => Date.now()) => {
   const since = (startedAt: number): readonly PostChange[] =>
     recorded.filter(({ at }) => at >= startedAt - OVERLAP_MS).map(({ change }) => change);
 
+  /** 取得の途中や直前の操作を、取得した内容に反映する */
+  const replay = <T>(value: T, startedAt: number, apply: (value: T, change: PostChange) => T): T =>
+    since(startedAt).reduce(apply, value);
+
   return {
+    replay,
     record: (change: PostChange): void => {
       const at = now();
       const kept = recorded.filter((entry) => at - entry.at < KEEP_MS && !PostChange.isUndoneBy(entry.change, change));
       recorded = [...kept, { at, change }];
     },
     replayOnStatuses: (statuses: readonly Status[], startedAt: number, viewerAccountId?: string): readonly Status[] =>
-      since(startedAt).reduce(
-        (current, change) => PostChange.applyToStatuses(current, change, viewerAccountId),
+      replay(
         statuses,
+        startedAt,
+        (current, change) => PostChange.applyToStatuses(current, change, viewerAccountId),
       ),
     replayOnBlueskyItems: (
       items: readonly IoriBlueskyTimelineItemBody[],
       startedAt: number,
-    ): readonly IoriBlueskyTimelineItemBody[] => since(startedAt).reduce(PostChange.applyToBlueskyItems, items),
+    ): readonly IoriBlueskyTimelineItemBody[] => replay(items, startedAt, PostChange.applyToBlueskyItems),
   } as const;
 };
 
@@ -37,4 +44,5 @@ export const postChangeLog = createPostChangeLog();
 export const publishPostChange = (change: PostChange): void => {
   postChangeLog.record(change);
   screenStore.changePosts(change);
+  knownContent.changePosts(change);
 };

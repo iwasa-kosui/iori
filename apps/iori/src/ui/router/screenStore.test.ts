@@ -42,9 +42,9 @@ const setup = () => {
 };
 
 describe('screenStore の上限と期限', () => {
-  it('12画面を超えたら、古い画面から捨てる', () => {
+  it('30画面を超えたら、古い画面から捨てる', () => {
     const { save, read, wait } = setup();
-    for (let index = 0; index < 13; index++) {
+    for (let index = 0; index < 31; index++) {
       save(`/screen-${index}`, statusesOf(1));
       wait(1);
     }
@@ -56,7 +56,7 @@ describe('screenStore の上限と期限', () => {
 
   it('開き直した画面は、新しい画面として数える', () => {
     const { save, read } = setup();
-    for (let index = 0; index < 12; index++) save(`/screen-${index}`, statusesOf(1));
+    for (let index = 0; index < 30; index++) save(`/screen-${index}`, statusesOf(1));
     save('/screen-0', statusesOf(2));
     save('/another', statusesOf(1));
 

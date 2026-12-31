@@ -1,6 +1,7 @@
 import type { Account } from '../../adaptor/mastodon/entities.ts';
 import { safeAbsoluteUrl } from '../../helper/safeUrl.ts';
 import { accountHandle, accountHref } from '../api/status.ts';
+import { knownContent } from '../router/knownContent.ts';
 import { CustomEmojiText } from './CustomEmojiText.tsx';
 import { listRowClass, listRowHoverClass, postAvatarClass } from './styles.ts';
 
@@ -65,7 +66,15 @@ export const FediverseAccountRow = ({ account, onSelect, disabled }: Props) => {
     </>
   );
   return onSelect === undefined
-    ? <a href={accountHref(account)} class={ROW_CLASS}>{content}</a>
+    ? (
+      <a
+        href={accountHref(account)}
+        onClickCapture={() => knownContent.rememberAccount(account)}
+        class={ROW_CLASS}
+      >
+        {content}
+      </a>
+    )
     : (
       <button
         type='button'

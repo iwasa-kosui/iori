@@ -24,16 +24,16 @@ import {
 } from '../api/mastodonClient.ts';
 import { readIsLoggedIn } from '../api/navPrefetch.ts';
 import { profileHeaderUrl } from '../api/profileHeader.ts';
-import { isLocalAccount, updateStatusesByPostId } from '../api/status.ts';
+import { isLocalAccount } from '../api/status.ts';
 import { confirmDialog } from '../components/askConfirmation.tsx';
 import { CustomEmojiText } from '../components/CustomEmojiText.tsx';
 import { FediverseAccountRow } from '../components/FediverseAccountRow.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { FollowToggleButton } from '../components/FollowToggleButton.tsx';
+import { KnownProfilePlaceholder } from '../components/KnownProfilePlaceholder.tsx';
 import { MessageButton } from '../components/MessageButton.tsx';
 import { EmptyText, Notice } from '../components/Notice.tsx';
 import { PagedList } from '../components/PagedList.tsx';
-import { ProfilePlaceholder } from '../components/Placeholder.tsx';
 import { PostMenu, type PostMenuItem } from '../components/PostMenu.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { ProfileHeader } from '../components/ProfileHeader.tsx';
@@ -43,16 +43,20 @@ import { statusActionProps, type StatusActions } from '../components/statusActio
 import { postContentClass, primaryButtonClass } from '../components/styles.ts';
 import { TabList } from '../components/Tabs.tsx';
 import { showToast } from '../components/toast.ts';
-import { appendUniqueById } from '../hooks/appendUnique.ts';
 import { fediverseChatPath, fediverseErrorMessageOf } from '../hooks/fediverseConversation.ts';
+import { ProfilePosts, savedProfileKind } from '../hooks/profilePosts.ts';
+import type { RefreshedList } from '../hooks/refreshedList.ts';
+import { useIsAtTop, useShowAtTop } from '../hooks/scrollTop.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useReplyDialog, type UseReplyDialogReturn } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
-import { publishPostChange } from '../router/postChanges.ts';
+import { knownContent } from '../router/knownContent.ts';
+import { postChangeLog, publishPostChange } from '../router/postChanges.ts';
 import type { ScreenProps } from '../router/screen.ts';
 import { replaceScreenUrl } from '../router/screenUrl.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
+import { useScreenState } from '../router/useScreenState.ts';
 import { shouldReloadStatuses } from './remoteUserStatuses.ts';
 import {
   isRemoteFollowListTab,
@@ -307,6 +311,7 @@ export const RemoteUserFollowList = (
   }, [accountId, kind]);
   return (
     <PagedList
+      saveAs={`user:${kind}`}
       load={load}
       keyOf={accountKey}
       failureMessage={remoteFollowListFailureMessage}
@@ -318,13 +323,14 @@ export const RemoteUserFollowList = (
 
 type RemoteUserData = Readonly<{
   account: Account;
-  statuses: readonly Status[];
-  nextMaxId: string | undefined;
+  posts: RefreshedList<Status>;
   isFollowing: boolean;
   isMuted: boolean;
   isBlocked: boolean;
   isLoggedIn: boolean;
 }>;
+
+const profileKind = savedProfileKind<RemoteUserData>();
 
 const REPORTED_NOTICE_MS = 4000;
 
@@ -350,7 +356,11 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
   const [isOpeningMessage, setIsOpeningMessage] = useState(false);
   const [messageError, setMessageError] = useState<string | undefined>(undefined);
   const isOpeningMessageRef = useRef(false);
-  const [data, setData] = useState<{ error: string } | RemoteUserData | null>(null);
+  const [data, setData] = useScreenState<RemoteUserData | null>('user:profile', () => null, profileKind);
+  const [hadData] = useState(data !== null);
+  const [known] = useState(() => knownContent.profile(pathname));
+  const [error, setError] = useState<string | undefined>(undefined);
+  const isAtTop = useIsAtTop();
   const [tab, setTab] = useState<RemoteUserTab>(() => remoteUserTabOfSearch(window.location.search));
 
   const selectTab = useCallback((next: RemoteUserTab) => {
@@ -370,9 +380,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
         if (shouldReloadStatuses(remote, hasLoadedMoreRef.current === true)) {
           const page = await fetchAccountStatuses(actorId, { excludeReblogs: true });
           if (hasLoadedMoreRef.current !== true) {
-            setData((prev) =>
-              prev === null || 'error' in prev ? prev : { ...prev, statuses: page.items, nextMaxId: page.nextMaxId }
-            );
+            setData((prev) => prev === null ? prev : { ...prev, posts: ProfilePosts.of(page) });
           }
         }
       } catch (error) {
@@ -382,6 +390,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
       }
     };
     const fetchFirstPage = async () => {
+      const startedAt = Date.now();
       try {
         const [account, page, relationship] = await Promise.all([
           fetchAccount(actorId),
@@ -392,16 +401,19 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
           navigation.replace(`/users/${encodeURIComponent(account.username)}`);
           return;
         }
-        setData({ account, statuses: page.items, nextMaxId: page.nextMaxId, ...relationship });
-        if (relationship.isLoggedIn) void loadRemoteStatuses();
+        const latest = postChangeLog.replay<RemoteUserData>(
+          { account, posts: ProfilePosts.of(page), ...relationship },
+          startedAt,
+          ProfilePosts.changePosts,
+        );
+        setData((prev) => ProfilePosts.refresh(prev, latest, isAtTop()));
+        // 相手のサーバーからの取り込みは、開いたときに済んでいる
+        if (relationship.isLoggedIn && !hadData) void loadRemoteStatuses();
       } catch (error) {
-        setData({
-          error: isNotFoundError(error)
-            ? 'このアカウントは見つかりません'
-            : error instanceof Error
-            ? error.message
-            : String(error),
-        });
+        if (isNotFoundError(error)) {
+          setData(null);
+          setError('このアカウントは見つかりません');
+        } else if (!hadData) setError(error instanceof Error ? error.message : String(error));
       }
     };
     fetchFirstPage();
@@ -413,8 +425,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
     return () => clearTimeout(timer);
   }, [isReported]);
 
-  const loaded = data !== null && !('error' in data) ? data : undefined;
-  const accountId = loaded?.account.id;
+  const accountId = data?.account.id;
 
   const loadMore = useCallback(async (maxId: string) => {
     if (accountId === undefined || isFetchingMoreRef.current) return;
@@ -422,12 +433,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
     hasLoadedMoreRef.current = true;
     try {
       const page = await fetchAccountStatuses(accountId, { maxId, excludeReblogs: true });
-      const nextMaxId = page.items.length === 0 || page.nextMaxId === maxId ? undefined : page.nextMaxId;
-      setData((prev) =>
-        prev === null || 'error' in prev
-          ? prev
-          : { ...prev, statuses: appendUniqueById(prev.statuses, page.items), nextMaxId }
-      );
+      setData((prev) => prev === null ? prev : ProfilePosts.append(prev, page, maxId));
     } catch (error) {
       console.error('Failed to load more posts:', error);
     } finally {
@@ -435,26 +441,22 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
     }
   }, [accountId]);
 
-  const isShowingPosts = !(loaded?.isLoggedIn === true && isRemoteFollowListTab(tab));
-  useInfiniteScroll({ nextCursor: isShowingPosts ? loaded?.nextMaxId : undefined, onLoadMore: loadMore });
+  const isShowingPosts = !(data?.isLoggedIn === true && isRemoteFollowListTab(tab));
+  useInfiniteScroll({ nextCursor: isShowingPosts ? data?.posts.cursor : undefined, onLoadMore: loadMore });
+  useShowAtTop(
+    isShowingPosts && data?.posts.held !== undefined,
+    useCallback(() => setData((prev) => prev === null ? prev : ProfilePosts.showHeld(prev)), []),
+  );
 
-  const updateStatus = useCallback((postId: string, updater: (status: Status) => Status) => {
-    setData((prev) =>
-      prev === null || 'error' in prev
-        ? prev
-        : { ...prev, statuses: updateStatusesByPostId(prev.statuses, postId, updater) }
-    );
-  }, []);
-
-  const actions = useStatusListActions(updateStatus);
+  const actions = useStatusListActions();
   const reply = useReplyDialog();
 
   const handleFollow = async () => {
-    if (!data || 'error' in data) return;
+    if (data === null) return;
     setIsTogglingFollow(true);
     try {
       const relationship = await follow(data.account.id);
-      setData((prev) => prev === null || 'error' in prev ? prev : { ...prev, isFollowing: relationship.following });
+      setData((prev) => prev === null ? prev : { ...prev, isFollowing: relationship.following });
     } catch (error) {
       console.error('Failed to follow:', error);
       showToast(failureMessage('フォロー', error), 'error');
@@ -464,11 +466,11 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
   };
 
   const handleUnfollow = async () => {
-    if (!data || 'error' in data) return;
+    if (data === null) return;
     setIsTogglingFollow(true);
     try {
       const relationship = await unfollow(data.account.id);
-      setData((prev) => prev === null || 'error' in prev ? prev : { ...prev, isFollowing: relationship.following });
+      setData((prev) => prev === null ? prev : { ...prev, isFollowing: relationship.following });
     } catch (error) {
       console.error('Failed to unfollow:', error);
       showToast(failureMessage('フォロー解除', error), 'error');
@@ -478,12 +480,12 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
   };
 
   const handleMute = async () => {
-    if (!data || 'error' in data) return;
+    if (data === null) return;
     setIsMuting(true);
     try {
       const relationship = await mute(data.account.id);
       publishPostChange({ kind: 'accountHidden', accountId: data.account.id, by: 'mute' });
-      setData((prev) => prev === null || 'error' in prev ? prev : { ...prev, isMuted: relationship.muting });
+      setData((prev) => prev === null ? prev : { ...prev, isMuted: relationship.muting });
     } catch (error) {
       console.error('Failed to mute:', error);
       showToast(failureMessage('ミュート', error), 'error');
@@ -493,12 +495,12 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
   };
 
   const handleUnmute = async () => {
-    if (!data || 'error' in data) return;
+    if (data === null) return;
     setIsMuting(true);
     try {
       const relationship = await unmute(data.account.id);
       publishPostChange({ kind: 'accountShown', accountId: data.account.id, by: 'mute' });
-      setData((prev) => prev === null || 'error' in prev ? prev : { ...prev, isMuted: relationship.muting });
+      setData((prev) => prev === null ? prev : { ...prev, isMuted: relationship.muting });
     } catch (error) {
       console.error('Failed to unmute:', error);
       showToast(failureMessage('ミュート解除', error), 'error');
@@ -519,7 +521,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
   };
 
   const handleReportSubmit = async ({ category, comment }: { category: ReportCategory; comment: string }) => {
-    if (!data || 'error' in data) return;
+    if (data === null) return;
     setIsReporting(true);
     setReportError(undefined);
     try {
@@ -539,7 +541,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
   };
 
   const handleBlock = async () => {
-    if (!data || 'error' in data) return;
+    if (data === null) return;
     const confirmed = await confirmDialog({
       title: `@${data.account.acct} をブロックしますか？`,
       description: 'フォローとフォロワーの関係も解除されます',
@@ -552,7 +554,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
       const relationship = await block(data.account.id);
       publishPostChange({ kind: 'accountHidden', accountId: data.account.id, by: 'block' });
       setData((prev) =>
-        prev === null || 'error' in prev
+        prev === null
           ? prev
           : { ...prev, isBlocked: relationship.blocking, isFollowing: relationship.following }
       );
@@ -565,13 +567,13 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
   };
 
   const handleUnblock = async () => {
-    if (!data || 'error' in data) return;
+    if (data === null) return;
     setIsBlocking(true);
     try {
       const relationship = await unblock(data.account.id);
       publishPostChange({ kind: 'accountShown', accountId: data.account.id, by: 'block' });
       setData((prev) =>
-        prev === null || 'error' in prev
+        prev === null
           ? prev
           : { ...prev, isBlocked: relationship.blocking, isFollowing: relationship.following }
       );
@@ -584,7 +586,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
   };
 
   const handleMessage = async () => {
-    if (!data || 'error' in data || isOpeningMessageRef.current) return;
+    if (data === null || isOpeningMessageRef.current) return;
     isOpeningMessageRef.current = true;
     setIsOpeningMessage(true);
     setMessageError(undefined);
@@ -600,17 +602,13 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
   };
 
   if (data === null) {
-    return <ProfilePlaceholder />;
-  }
-
-  if ('error' in data) {
-    return <Notice tone='error'>{data.error}</Notice>;
+    return error === undefined ? <KnownProfilePlaceholder known={known} /> : <Notice tone='error'>{error}</Notice>;
   }
 
   return (
     <RemoteUserPage
       account={data.account}
-      statuses={data.statuses}
+      statuses={data.posts.items}
       isFollowing={data.isFollowing}
       isMuted={data.isMuted}
       isBlocked={data.isBlocked}

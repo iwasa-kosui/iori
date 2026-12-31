@@ -1,6 +1,6 @@
 import type { PostChange } from '../hooks/postChange.ts';
 
-const MAX_SCREENS = 12;
+const MAX_SCREENS = 30;
 const MAX_ITEMS_PER_SCREEN = 300;
 export const MAX_ITEMS = 2000;
 const MAX_AGE_MS = 30 * 60 * 1000;
