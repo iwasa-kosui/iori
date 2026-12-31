@@ -79,7 +79,6 @@ import { createD1RemotePostUpdatedStore } from '../../d1/post/remotePostUpdatedS
 import { createD1RemotePostUpserter } from '../../d1/post/remotePostUpserter.ts';
 import { createD1PushSubscriptionsResolverByUserId } from '../../d1/pushSubscription/pushSubscriptionsResolverByUserId.ts';
 import { createD1AcceptedRelaysResolver } from '../../d1/relay/acceptedRelaysResolver.ts';
-import { createD1RelayLastUnsubscribedAtResolver } from '../../d1/relay/relayLastUnsubscribedAtResolver.ts';
 import { createD1RelayResolverByActorUri } from '../../d1/relay/relayResolverByActorUri.ts';
 import { createD1RelaySubscriptionAcceptedStore } from '../../d1/relay/relaySubscriptionAcceptedStore.ts';
 import { createD1RepostCreatedStore } from '../../d1/repost/repostCreatedStore.ts';
@@ -103,6 +102,7 @@ type CloudflareInboxListenerConfig = Readonly<{
   vapidPublicKey?: string;
   vapidPrivateKey?: string;
   blockedInboxDomains: readonly string[];
+  isForwardedByUnsubscribedRelay: () => Promise<boolean>;
 }>;
 
 export const createCloudflareInboxListener = (db: IoriD1Db, config: CloudflareInboxListenerConfig) => {
@@ -256,7 +256,7 @@ export const createCloudflareInboxListener = (db: IoriD1Db, config: CloudflareIn
       inboxActorResolver,
       followedByLocalActorResolverByActorUri: createD1FollowedByLocalActorResolverByActorUri(db),
       acceptedRelaysResolver: createD1AcceptedRelaysResolver(db),
-      relayLastUnsubscribedAtResolver: createD1RelayLastUnsubscribedAtResolver(db),
+      isForwardedByUnsubscribedRelay: config.isForwardedByUnsubscribedRelay,
       remotePostUpserter,
       actorResolverByUri,
       federatedTimelineItemResolverByPostId: createD1FederatedTimelineItemResolverByPostId(db),
@@ -352,7 +352,7 @@ export const createCloudflareInboxListener = (db: IoriD1Db, config: CloudflareIn
       relayResolverByActorUri: createD1RelayResolverByActorUri(db),
       followedByLocalActorResolverByActorUri: createD1FollowedByLocalActorResolverByActorUri(db),
       acceptedRelaysResolver: createD1AcceptedRelaysResolver(db),
-      relayLastUnsubscribedAtResolver: createD1RelayLastUnsubscribedAtResolver(db),
+      isForwardedByUnsubscribedRelay: config.isForwardedByUnsubscribedRelay,
       inboxActorResolver,
       addReceivedRepostUseCase,
       remotePostUpserter,

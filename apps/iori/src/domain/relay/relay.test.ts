@@ -15,12 +15,16 @@ const pending = Relay.requestSubscription({
   actorUri: RelayActorUri.orThrow('https://relay.example/actor'),
   createdAt: at(1),
   followUri,
+  keyUri: null,
 }, at(1)).aggregateState;
 const accepted = Relay.acceptSubscription(pending, at(2)).aggregateState;
 const rejected = Relay.orThrow({ ...pending, status: 'rejected' });
-const unsubscribed = Relay.unsubscribe(accepted, at(3)).aggregateState;
-const resubscribed = Relay.resubscribe(unsubscribed, { inboxUrl: pending.inboxUrl, followUri: nextFollowUri }, at(4))
-  .aggregateState;
+const unsubscribed = Relay.unsubscribe(accepted, { keyUri: null }, at(3)).aggregateState;
+const resubscribed = Relay.resubscribe(
+  unsubscribed,
+  { actorUri: pending.actorUri, inboxUrl: pending.inboxUrl, followUri: nextFollowUri, keyUri: null },
+  at(4),
+).aggregateState;
 
 describe('Relay', () => {
   it('解除したリレーは、遅れて届いた Accept を受け付けない', () => {
@@ -39,7 +43,7 @@ describe('Relay', () => {
   it.each([pending, accepted, rejected])('$status のリレーを解除できる', (relay) => {
     if (!Relay.isSubscribed(relay)) throw new Error('not subscribed');
 
-    const event = Relay.unsubscribe(relay, at(9));
+    const event = Relay.unsubscribe(relay, { keyUri: null }, at(9));
 
     expect(event.aggregateState).toMatchObject({
       status: 'unsubscribed',
@@ -50,9 +54,9 @@ describe('Relay', () => {
     expect(event.eventName).toBe('relay.unsubscribed');
   });
 
-  it('解除より前に公開された投稿は、転送されても取り込まない', () => {
-    expect(Relay.isForwardableSince(at(2), at(3))).toBe(false);
-    expect(Relay.isForwardableSince(at(4), at(3))).toBe(true);
-    expect(Relay.isForwardableSince(at(2), undefined)).toBe(true);
+  it('解除していないリレーは、送り直す前の Follow への Accept でも承認済みになる', () => {
+    const renewed = Relay.renewFollow(pending, nextFollowUri, at(5)).aggregateState;
+
+    expect(Relay.awaitingAcceptance(renewed, followUri).ok).toBe(true);
   });
 });

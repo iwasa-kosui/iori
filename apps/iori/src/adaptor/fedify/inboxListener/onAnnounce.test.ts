@@ -85,7 +85,7 @@ const createDeps = (
     relayResolverByActorUri: { resolve: vi.fn(async () => RA.ok(relay)) },
     followedByLocalActorResolverByActorUri,
     acceptedRelaysResolver: { resolve: vi.fn(async () => RA.ok(acceptedRelays)) },
-    relayLastUnsubscribedAtResolver: { resolve: vi.fn(async () => RA.ok(undefined)) },
+    isForwardedByUnsubscribedRelay: vi.fn(async () => false),
     inboxActorResolver,
     addReceivedRepostUseCase,
     articleResolver,

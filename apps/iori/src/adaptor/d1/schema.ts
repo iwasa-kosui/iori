@@ -492,6 +492,8 @@ export const relaysTable = sqliteTable('relays', {
   acceptedAt: timestamp(),
   followUri: text('followUri'),
   lastUnsubscribedAt: timestamp(),
+  keyUri: text('keyUri'),
+  undoSentAt: timestamp(),
 }, (table) => [
   uniqueIndex('relays_inboxUrl_unique').on(table.inboxUrl),
   uniqueIndex('relays_actorUri_unique').on(table.actorUri),

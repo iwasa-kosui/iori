@@ -58,9 +58,11 @@ async (c, next) => {
       // 4xx だと relay が配送の失敗として再送しうるので、受け付けたことにして捨てる
       return new Response(null, { status: 202 });
     }
-    if (await isFromUnsubscribedRelay(c.req.raw)) {
+    // 受信済みの投稿の削除と編集を反映するため、Create と Announce だけを捨てる
+    const activityType = activityTypeOf(activity);
+    if ((activityType === 'Create' || activityType === 'Announce') && await isFromUnsubscribedRelay(c.req.raw)) {
       console.info('iori inbox: dropped an activity from an unsubscribed relay.', {
-        activityType: activityTypeOf(activity),
+        activityType,
         path: c.req.path,
       });
       await c.req.raw.body?.cancel();

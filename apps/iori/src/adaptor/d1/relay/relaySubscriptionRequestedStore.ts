@@ -17,6 +17,7 @@ export const createD1RelaySubscriptionRequestedStore = (
         createdAt: new Date(state.createdAt),
         acceptedAt: null,
         lastUnsubscribedAt: lastUnsubscribedAt === null ? null : new Date(lastUnsubscribedAt),
+        undoSentAt: null,
       };
       await db.batch([
         db.insert(relaysTable).values(row).onConflictDoUpdate({

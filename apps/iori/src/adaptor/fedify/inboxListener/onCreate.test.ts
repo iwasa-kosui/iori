@@ -1,12 +1,11 @@
 import { Create, Note, Person } from '@fedify/vocab';
 import { FetchError } from '@fedify/vocab-runtime';
 import { RA } from '@iwasa-kosui/result';
-import { Temporal } from 'temporal-polyfill';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { FederatedTimelineItemResolverByPostId } from '../../../domain/federatedTimeline/federatedTimelineItem.ts';
 import type { RemotePostUpserter } from '../../../domain/post/post.ts';
-import type { AcceptedRelaysResolver, RelayLastUnsubscribedAtResolver } from '../../../domain/relay/relay.ts';
+import type { AcceptedRelaysResolver } from '../../../domain/relay/relay.ts';
 import { createOnCreate } from './onCreate.ts';
 
 const followersId = new URL('https://remote.example/users/alice/followers');
@@ -21,9 +20,7 @@ const forwardingDeps = (followed = true, acceptedRelays: unknown[] = []) => ({
   acceptedRelaysResolver: {
     resolve: vi.fn<AcceptedRelaysResolver['resolve']>(async () => RA.ok(acceptedRelays as never)),
   },
-  relayLastUnsubscribedAtResolver: {
-    resolve: vi.fn<RelayLastUnsubscribedAtResolver['resolve']>(async () => RA.ok(undefined)),
-  },
+  isForwardedByUnsubscribedRelay: vi.fn(async () => false),
   remotePostUpserter: {
     resolve: vi.fn<RemotePostUpserter['resolve']>(async () => RA.ok({ postId: 'post-1', actorId: 'actor-1' } as never)),
   },
@@ -231,27 +228,15 @@ describe('createOnCreate', () => {
       expect(federatedTimelineItemCreatedStore.store).toHaveBeenCalledOnce();
     });
 
-    it.each([
-      ['解除より前に公開された投稿は取り込まない', '2026-01-01T00:00:00Z', 0],
-      ['解除より後に公開された投稿は取り込む', '2026-01-03T00:00:00Z', 1],
-    ])('転送された Create のうち、%s', async (_name, published, saved) => {
-      const { listener, create, relayLastUnsubscribedAtResolver, federatedTimelineItemCreatedStore } = setup(false, [
-        { relayId: 'relay-1' },
+    it('解除したリレーが署名して転送した Create は、別のリレーが承認済みでも取り込まない', async () => {
+      const { listener, create, isForwardedByUnsubscribedRelay, federatedTimelineItemCreatedStore } = setup(false, [
+        { relayId: 'relay-2' },
       ]);
-      relayLastUnsubscribedAtResolver.resolve.mockImplementation(async () =>
-        RA.ok(Date.parse('2026-01-02T00:00:00Z') as never)
-      );
-      const note = new Note({
-        id: new URL('https://remote.example/posts/1'),
-        content: 'hi',
-        attribution: alice,
-        tos: [publicUri],
-        published: Temporal.Instant.from(published),
-      });
+      isForwardedByUnsubscribedRelay.mockResolvedValue(true);
 
-      await listener(createCtx(), create(note));
+      await listener(createCtx(), create(createNote()));
 
-      expect(federatedTimelineItemCreatedStore.store).toHaveBeenCalledTimes(saved);
+      expect(federatedTimelineItemCreatedStore.store).not.toHaveBeenCalled();
     });
 
     it('saves an unlisted Create to the federated timeline when exactly one relay is accepted', async () => {

@@ -12,4 +12,6 @@ export const reconstructD1Relay = (row: typeof relaysTable.$inferSelect): Relay 
     acceptedAt: row.acceptedAt?.getTime() ?? (row.status === 'accepted' ? row.createdAt.getTime() : null),
     followUri: row.followUri,
     lastUnsubscribedAt: row.lastUnsubscribedAt?.getTime() ?? null,
+    keyUri: row.keyUri,
+    undoSentAt: row.undoSentAt?.getTime() ?? null,
   });

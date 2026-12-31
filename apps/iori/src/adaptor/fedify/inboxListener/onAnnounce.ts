@@ -14,12 +14,7 @@ import type {
 import type { FollowedByLocalActorResolverByActorUri } from '../../../domain/follow/follow.ts';
 import type { RemotePostAttachment, RemotePostUpserter } from '../../../domain/post/post.ts';
 import { PostId } from '../../../domain/post/postId.ts';
-import {
-  type AcceptedRelaysResolver,
-  Relay,
-  type RelayLastUnsubscribedAtResolver,
-  type RelayResolverByActorUri,
-} from '../../../domain/relay/relay.ts';
+import { type AcceptedRelaysResolver, Relay, type RelayResolverByActorUri } from '../../../domain/relay/relay.ts';
 import { RelayActorUri } from '../../../domain/relay/relayUri.ts';
 import type { AddReceivedRepostUseCase } from '../../../useCase/addReceivedRepost.ts';
 import { isBlockedRemoteObject } from '../../../useCase/helper/isBlockedRemoteObject.ts';
@@ -35,7 +30,6 @@ import { extractQuoteUri } from '../extractQuoteUri.ts';
 import { extractRecipientActorUris } from '../extractRecipients.ts';
 import { extractVisibility } from '../extractVisibility.ts';
 import type { InboxActorResolver } from '../inboxActorResolver.ts';
-import { publishedAtOf } from '../publishedAtOf.ts';
 import { INSTANCE_ACTOR_IDENTIFIER } from '../sharedKeyDispatcher.ts';
 import { extractAttachments } from './extractAttachments.ts';
 import { saveFederatedNote } from './saveFederatedNote.ts';
@@ -48,7 +42,7 @@ export type OnAnnounceDeps = Readonly<{
   relayResolverByActorUri: RelayResolverByActorUri;
   followedByLocalActorResolverByActorUri: FollowedByLocalActorResolverByActorUri;
   acceptedRelaysResolver: AcceptedRelaysResolver;
-  relayLastUnsubscribedAtResolver: RelayLastUnsubscribedAtResolver;
+  isForwardedByUnsubscribedRelay: () => Promise<boolean>;
   inboxActorResolver: InboxActorResolver;
   addReceivedRepostUseCase: AddReceivedRepostUseCase;
   articleResolver: ArticleResolver;
@@ -84,9 +78,8 @@ const saveForwardedAnnounce = async (
     return;
   }
   const [relay] = relaysResult.val;
-  const lastUnsubscribedAt = (await deps.relayLastUnsubscribedAtResolver.resolve()).val;
-  if (!Relay.isForwardableSince(publishedAtOf(activity), lastUnsubscribedAt)) {
-    getLogger().info(`Skipping a forwarded Announce published before a relay was unsubscribed: ${activity.id?.href}`);
+  if (await deps.isForwardedByUnsubscribedRelay()) {
+    getLogger().info(`Skipping a Announce forwarded by an unsubscribed relay: ${activity.id?.href}`);
     return;
   }
 

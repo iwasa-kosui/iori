@@ -65,6 +65,7 @@ const createRelay = () =>
     actorUri: RelayActorUri.orThrow(RELAY_ACTOR_URI),
     createdAt: Instant.now(),
     followUri: RelayFollowUri.orThrow(FOLLOW_URI),
+    keyUri: null,
   }, Instant.now()).aggregateState;
 
 const sha256Base64 = async (body: string) =>
@@ -124,7 +125,9 @@ describe('relay への送信', { timeout: 30_000 }, () => {
     const { ctx, keyCache } = await setup();
     const useCase = SubscribeRelayUseCase.create({
       relayResolverByActorUri: { resolve: vi.fn(async () => RA.ok(createRelay())) } as never,
+      relayResolverByInboxUrl: { resolve: vi.fn() } as never,
       relaySubscriptionRequestedStore: { store: vi.fn() } as never,
+      relayFollowRenewedStore: { store: vi.fn(async () => RA.ok(undefined)) } as never,
     });
 
     await useCase.run({ relayActorUri: RELAY_ACTOR_URI, ctx });
@@ -158,6 +161,8 @@ describe('relay への送信', { timeout: 30_000 }, () => {
           return RA.ok(undefined);
         }),
       } as never,
+      relayResolverByInboxUrl: { resolve: vi.fn(async () => RA.ok(undefined)) } as never,
+      relayFollowRenewedStore: { store: vi.fn() } as never,
     });
     vi.spyOn(ctx, 'getDocumentLoader').mockReturnValue(
       (async () => ({ document: { id: RELAY_ACTOR_URI, inbox: RELAY_INBOX_URL } })) as never,
@@ -168,6 +173,8 @@ describe('relay への送信', { timeout: 30_000 }, () => {
     const unsubscribe = UnsubscribeRelayUseCase.create({
       relayResolver: { resolve: vi.fn(async () => RA.ok(relay)) } as never,
       relayUnsubscribedStore: { store: vi.fn(async () => RA.ok({ type: 'unsubscribed' })) } as never,
+      relayUndoFollowSentStore: { store: vi.fn() } as never,
+      relayUndoFollowFailedStore: { store: vi.fn() } as never,
     });
 
     await unsubscribe.run({ relayId: relay!.relayId, ctx });
@@ -203,6 +210,8 @@ describe('relay への送信', { timeout: 30_000 }, () => {
     const useCase = UnsubscribeRelayUseCase.create({
       relayResolver: { resolve: vi.fn(async () => RA.ok(relay)) } as never,
       relayUnsubscribedStore: { store } as never,
+      relayUndoFollowSentStore: { store: vi.fn() } as never,
+      relayUndoFollowFailedStore: { store: vi.fn(async () => RA.ok(undefined)) } as never,
     });
 
     const result = await useCase.run({ relayId: relay.relayId, ctx });

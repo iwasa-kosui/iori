@@ -1,29 +1,24 @@
 import type { FollowedByLocalActorResolverByActorUri } from '../../domain/follow/follow.ts';
-import { Relay, type RelayResolverByActorUri } from '../../domain/relay/relay.ts';
-import { RelayActorUri } from '../../domain/relay/relayUri.ts';
+import { Relay, type RelayResolverByActorUri, type RelayResolverByKeyUri } from '../../domain/relay/relay.ts';
+import { RelayActorUri, type RelayKeyUri } from '../../domain/relay/relayUri.ts';
 
-const KEY_ID_PARAMETER = /\bkeyid="([^"]+)"/i;
-
-const signerActorUriOf = (headers: Headers): RelayActorUri | undefined => {
-  const signature = headers.get('Signature-Input') ?? headers.get('Signature');
-  const keyId = signature === null ? undefined : KEY_ID_PARAMETER.exec(signature)?.[1];
-  if (keyId === undefined || !URL.canParse(keyId)) return undefined;
-  const actorUri = new URL(keyId);
-  actorUri.hash = '';
-  return RelayActorUri.orThrow(actorUri.href);
-};
-
-export type IsFromUnsubscribedRelayDeps = Readonly<{
+export type IsUnsubscribedRelayKeyDeps = Readonly<{
+  relayResolverByKeyUri: RelayResolverByKeyUri;
   relayResolverByActorUri: RelayResolverByActorUri;
   followedByLocalActorResolverByActorUri: FollowedByLocalActorResolverByActorUri;
 }>;
 
-// 転送された活動の送り元は HTTP の署名にしか現れず、Queue に入った後は分からないので、受信の時点で捨てる
-export const createIsFromUnsubscribedRelay =
-  (deps: IsFromUnsubscribedRelayDeps) => async (request: Request): Promise<boolean> => {
-    const actorUri = signerActorUriOf(request.headers);
-    if (actorUri === undefined) return false;
-    const relay = (await deps.relayResolverByActorUri.resolve({ actorUri })).val;
+const actorUriBeforeFragment = (keyUri: RelayKeyUri): RelayActorUri => {
+  const url = new URL(keyUri);
+  url.hash = '';
+  return RelayActorUri.orThrow(url.href);
+};
+
+export const createIsUnsubscribedRelayKey =
+  (deps: IsUnsubscribedRelayKeyDeps) => async (keyUri: RelayKeyUri): Promise<boolean> => {
+    const relay = (await deps.relayResolverByKeyUri.resolve({ keyUri })).val
+      // 鍵の URL を記録していないリレーは、actor に '#' を付けた形だけを見分ける
+      ?? (await deps.relayResolverByActorUri.resolve({ actorUri: actorUriBeforeFragment(keyUri) })).val;
     if (relay === undefined || Relay.isSubscribed(relay)) return false;
-    return !(await deps.followedByLocalActorResolverByActorUri.resolve({ actorUri })).val;
+    return !(await deps.followedByLocalActorResolverByActorUri.resolve({ actorUri: relay.actorUri })).val;
   };

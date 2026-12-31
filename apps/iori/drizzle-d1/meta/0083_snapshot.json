@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "8988200f-dd12-4bc2-9fc8-ce0404fb60e8",
+  "id": "3fab8687-18a1-415d-a2c9-044a87ca5494",
   "prevId": "b20fcc6b-86ab-489b-9f18-7a5732a91c17",
   "tables": {
     "actors": {
@@ -6175,6 +6175,20 @@
         },
         "lastUnsubscribedAt": {
           "name": "lastUnsubscribedAt",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "keyUri": {
+          "name": "keyUri",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "undoSentAt": {
+          "name": "undoSentAt",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,

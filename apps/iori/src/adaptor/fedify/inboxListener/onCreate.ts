@@ -12,11 +12,7 @@ import type {
 import type { FollowedByLocalActorResolverByActorUri } from '../../../domain/follow/follow.ts';
 import type { RemotePostUpserter } from '../../../domain/post/post.ts';
 import { Visibility } from '../../../domain/post/visibility.ts';
-import {
-  type AcceptedRelaysResolver,
-  Relay,
-  type RelayLastUnsubscribedAtResolver,
-} from '../../../domain/relay/relay.ts';
+import { type AcceptedRelaysResolver } from '../../../domain/relay/relay.ts';
 import type { AddRemotePostUseCase } from '../../../useCase/addRemotePost.ts';
 import type { FetchReplyNotesRecursiveUseCase } from '../../../useCase/fetchReplyNotesRecursive.ts';
 import {
@@ -31,7 +27,6 @@ import { extractQuoteUri } from '../extractQuoteUri.ts';
 import { extractRecipientActorUris } from '../extractRecipients.ts';
 import { extractVisibility } from '../extractVisibility.ts';
 import type { InboxActorResolver } from '../inboxActorResolver.ts';
-import { publishedAtOf } from '../publishedAtOf.ts';
 import { isFetchFailure } from '../relayForwardedCreate/refetchRelayForwardedNote.ts';
 import { resolveImplicitQuoteUri } from '../resolveImplicitQuoteUri.ts';
 import { extractAttachments } from './extractAttachments.ts';
@@ -44,7 +39,7 @@ export type OnCreateDeps = Readonly<{
   origin: string;
   followedByLocalActorResolverByActorUri: FollowedByLocalActorResolverByActorUri;
   acceptedRelaysResolver: AcceptedRelaysResolver;
-  relayLastUnsubscribedAtResolver: RelayLastUnsubscribedAtResolver;
+  isForwardedByUnsubscribedRelay: () => Promise<boolean>;
   inboxActorResolver: InboxActorResolver;
   remotePostUpserter: RemotePostUpserter;
   actorResolverByUri: ActorResolverByUri;
@@ -84,9 +79,8 @@ const saveForwardedCreate = async (
     return;
   }
   const [relay] = relaysResult.val;
-  const lastUnsubscribedAt = (await deps.relayLastUnsubscribedAtResolver.resolve()).val;
-  if (!Relay.isForwardableSince(publishedAtOf(note), lastUnsubscribedAt)) {
-    getLogger().info(`Skipping a forwarded Create published before a relay was unsubscribed: ${note.id?.href}`);
+  if (await deps.isForwardedByUnsubscribedRelay()) {
+    getLogger().info(`Skipping a Create forwarded by an unsubscribed relay: ${note.id?.href}`);
     return;
   }
   if (note.attributionId?.href !== actorId.href) {
