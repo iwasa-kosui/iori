@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
 import { blueskyPostUrl } from '../../helper/blueskyUrl.ts';
@@ -15,6 +14,8 @@ import type { BlueskyItemsUpdater } from '../hooks/optimisticBlueskyLike.ts';
 import { useBlueskyQuoteDialog } from '../hooks/useBlueskyQuoteDialog.ts';
 import { useBlueskyUriActions } from '../hooks/useBlueskyUriActions.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import type { ScreenProps } from '../router/screen.ts';
+import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 import { updateThreadItems } from './blueskyThread.ts';
 
 type ThreadNode = BlueskyPostThread['ancestors'][number];
@@ -22,8 +23,8 @@ type ThreadNode = BlueskyPostThread['ancestors'][number];
 const REPLY_INDENT_CLASSES = ['', 'ml-4', 'ml-8', 'ml-12'] as const;
 const POST_PATH_PATTERN = /^\/bluesky\/profile\/([^/]+)\/post\/([^/]+)\/?$/;
 
-const postUriFromLocation = (): string | undefined => {
-  const match = POST_PATH_PATTERN.exec(window.location.pathname);
+const postUriOfPath = (pathname: string): string | undefined => {
+  const match = POST_PATH_PATTERN.exec(pathname);
   if (match === null) return undefined;
   try {
     return `at://${decodeURIComponent(match[1]!)}/app.bsky.feed.post/${decodeURIComponent(match[2]!)}`;
@@ -67,8 +68,10 @@ const moderationOptions = {
   keptItemsNote: 'この画面の投稿は再読み込みまで表示されます',
 };
 
-const BlueskyPostPage = () => {
+export const BlueskyPostScreen = ({ pathname }: ScreenProps) => {
   useListShortcuts('posts');
+  const uri = postUriOfPath(pathname);
+  const navigation = useScreenNavigation();
   const [thread, setThread] = useState<BlueskyPostThread | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -79,19 +82,18 @@ const BlueskyPostPage = () => {
     setThread((prev) => prev === null ? prev : updateThreadItems(prev, updater));
   }, []);
   const reloadThread = useCallback(() => {
-    const uri = postUriFromLocation();
     if (uri === undefined) return;
     fetchBlueskyPostThread(uri)
       .then(setThread)
       .catch((err) => console.error('Failed to reload the Bluesky thread:', err));
-  }, []);
+  }, [uri]);
   const onPostDeleted = useCallback((item: IoriBlueskyTimelineItemBody) => {
-    if (item.uri !== postUriFromLocation()) {
+    if (item.uri !== uri) {
       reloadThread();
       return;
     }
-    window.location.href = '/';
-  }, [reloadThread]);
+    navigation.assign('/');
+  }, [uri, reloadThread]);
   const { actions: uriActions, replyDialog, reportDialog, notice } = useBlueskyUriActions(updateItems, {
     ...moderationOptions,
     onPostDeleted,
@@ -100,7 +102,6 @@ const BlueskyPostPage = () => {
   const actions: BlueskyPostActions = { ...uriActions, onQuote: quoteDialog.open };
 
   useEffect(() => {
-    const uri = postUriFromLocation();
     if (uri === undefined) {
       setError('投稿が見つからないか、表示できません。');
       setIsLoading(false);
@@ -176,8 +177,3 @@ const BlueskyPostPage = () => {
     </div>
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<BlueskyPostPage />, root);
-}

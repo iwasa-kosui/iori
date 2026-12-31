@@ -1,5 +1,4 @@
 import { type PropsWithChildren, useCallback, useEffect, useRef, useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import type { Account, Status } from '../../adaptor/mastodon/entities.ts';
 import { safeUrl } from '../../helper/safeUrl.ts';
@@ -48,6 +47,8 @@ import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useReplyDialog, type UseReplyDialogReturn } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import type { ScreenProps } from '../router/screen.ts';
+import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 import { shouldReloadStatuses } from './remoteUserStatuses.ts';
 import {
   isRemoteFollowListTab,
@@ -323,14 +324,15 @@ type RemoteUserData = Readonly<{
 
 const REPORTED_NOTICE_MS = 4000;
 
-const getActorIdFromUrl = () => {
-  const pathParts = window.location.pathname.split('/');
+const actorIdOfPath = (pathname: string): string | undefined => {
+  const pathParts = pathname.split('/');
   const actorIdIndex = pathParts.indexOf('remote-users') + 1;
   return pathParts[actorIdIndex];
 };
 
-const App = () => {
+export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
   useListShortcuts('posts');
+  const navigation = useScreenNavigation();
   const isFetchingMoreRef = useRef(false);
   const hasLoadedMoreRef = useRef(false);
   const [isMuting, setIsMuting] = useState(false);
@@ -357,7 +359,7 @@ const App = () => {
   }, []);
 
   useEffect(() => {
-    const actorId = getActorIdFromUrl();
+    const actorId = actorIdOfPath(pathname);
     if (!actorId) return;
     const loadRemoteStatuses = async () => {
       setIsLoadingRemoteStatuses(true);
@@ -385,7 +387,7 @@ const App = () => {
           fetchRelationshipOrSignedOut(actorId),
         ]);
         if (isLocalAccount(account)) {
-          window.location.replace(`/users/${encodeURIComponent(account.username)}`);
+          navigation.replace(`/users/${encodeURIComponent(account.username)}`);
           return;
         }
         setData({ account, statuses: page.items, nextMaxId: page.nextMaxId, ...relationship });
@@ -582,7 +584,7 @@ const App = () => {
     setMessageError(undefined);
     try {
       const { key } = await openFediverseConversation(data.account.uri);
-      window.location.href = fediverseChatPath(key);
+      navigation.assign(fediverseChatPath(key));
     } catch (error) {
       console.error('Failed to open the Fediverse conversation:', error);
       setMessageError(fediverseErrorMessageOf(error));
@@ -638,8 +640,3 @@ const App = () => {
     </RemoteUserPage>
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<App />, root);
-}

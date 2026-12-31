@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import { fetchPublicTimeline, isUnauthorizedError } from '../api/mastodonClient.ts';
 import { addRelay, fetchRelays, type Relay } from '../api/relays.ts';
@@ -23,7 +22,7 @@ import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 
-const FederatedTimelinePage = () => {
+export const FederatedTimelineScreen = () => {
   useListShortcuts('posts');
   const { items, setFirstPage, updateItem } = usePublicTimeline('remote');
   const actions = useStatusListActions(updateItem);
@@ -35,6 +34,7 @@ const FederatedTimelinePage = () => {
   const [relayError, setRelayError] = useState('');
   const [relaySuccess, setRelaySuccess] = useState(false);
   const [isSubscribing, setIsSubscribing] = useState(false);
+  const [willReload, setWillReload] = useState(false);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -68,6 +68,12 @@ const FederatedTimelinePage = () => {
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
+  useEffect(() => {
+    if (!willReload) return;
+    const timer = setTimeout(() => window.location.reload(), 2000);
+    return () => clearTimeout(timer);
+  }, [willReload]);
+
   const handleRelaySubmit = async (e: Event) => {
     e.preventDefault();
     setRelayError('');
@@ -78,9 +84,7 @@ const FederatedTimelinePage = () => {
     if (outcome.ok) {
       setRelaySuccess(true);
       setRelayUri('');
-      setTimeout(() => {
-        window.location.reload();
-      }, 2000);
+      setWillReload(true);
     } else {
       setRelayError(outcome.message);
     }
@@ -177,8 +181,3 @@ const FederatedTimelinePage = () => {
     </section>
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<FederatedTimelinePage />, root);
-}

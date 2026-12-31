@@ -1,5 +1,3 @@
-import { render } from 'hono/jsx/dom';
-
 import { createTranslator } from '../../i18n/translator.ts';
 import { readSiteName } from '../api/instanceSettings.ts';
 import { Notice } from '../components/Notice.tsx';
@@ -31,7 +29,7 @@ const errorMessageFor = (code: string | null): string | undefined => {
   return Object.hasOwn(ERROR_MESSAGES, code) ? ERROR_MESSAGES[code] : FALLBACK_ERROR_MESSAGE;
 };
 
-const SignUpPage = () => {
+export const SignUpScreen = () => {
   const query = new URLSearchParams(window.location.search);
   const error = errorMessageFor(query.get('error'));
   const invite = query.get('invite');
@@ -92,8 +90,3 @@ const SignUpPage = () => {
     </section>
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<SignUpPage />, root);
-}

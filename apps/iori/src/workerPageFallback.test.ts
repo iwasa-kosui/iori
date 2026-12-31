@@ -159,4 +159,107 @@ describe('createWorkerPageFallback', () => {
     expect(html).not.toContain('<script>alert');
     expect(html).toContain('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;');
   });
+
+  type PageParts = Readonly<{
+    title: string;
+    entry: string;
+    isPrivate: boolean;
+    shell: string;
+    bodyClass: string | undefined;
+  }>;
+
+  const page = (entry: string, title: string, overrides: Partial<PageParts> = {}): PageParts => ({
+    entry,
+    title: `${title} | My Site`,
+    isPrivate: false,
+    shell: 'shell',
+    bodyClass: undefined,
+    ...overrides,
+  });
+  const privatePage = (entry: string, title: string): PageParts => page(entry, title, { isPrivate: true });
+  const settingsPage = page('settings', '設定', { isPrivate: true, shell: 'shell shell-wide', bodyClass: 'no-fab' });
+
+  const pages: readonly (readonly [string, PageParts])[] = [
+    ['/', page('home', '', { title: 'My Site' })],
+    ['/about', page('about', 'このサイトについて')],
+    ['/articles', page('articles', '記事')],
+    ['/articles/a1', page('articleDetail', '記事')],
+    ['/users/alice/articles/a1/', page('articleDetail', '記事')],
+    ['/bookmarks', privatePage('bookmarks', 'ブックマーク')],
+    ['/federated', privatePage('federatedTimeline', '連合タイムライン')],
+    ['/feeds', privatePage('blueskyFeeds', 'フィード')],
+    ['/follow', page('follow', 'フォロー')],
+    ['/likes', page('likedPosts', 'いいねした投稿')],
+    ['/messages', privatePage('messages', 'メッセージ')],
+    ['/messages/3kconvo', privatePage('messages', 'メッセージ')],
+    ['/messages/fediverse/WyJhIl0', privatePage('messages', 'メッセージ')],
+    ['/notifications', page('notifications', '通知')],
+    ['/search', page('search', '検索')],
+    ['/settings', settingsPage],
+    ['/settings/profile', settingsPage],
+    ['/settings/account', settingsPage],
+    ['/settings/posting', settingsPage],
+    ['/settings/my-plugins', settingsPage],
+    ['/settings/site', settingsPage],
+    ['/settings/users', settingsPage],
+    ['/settings/federation', settingsPage],
+    ['/settings/plugins/', settingsPage],
+    ['/sign-in', page('signIn', 'ログイン')],
+    ['/sign-up', page('signUp', 'アカウント登録')],
+    ['/remote-users/r1', page('remoteUser', 'プロフィール')],
+    ['/users/alice', page('localUser', 'プロフィール')],
+    ['/posts/p1', page('localPost', '投稿')],
+    ['/users/alice/posts/p1/', page('localPost', '投稿')],
+    ['/bluesky/profile/alice.bsky.social', privatePage('blueskyProfile', 'Bluesky のプロフィール')],
+    ['/bluesky/profile/did:plc:abc', privatePage('blueskyProfile', 'Bluesky のプロフィール')],
+    ['/bluesky/profile/did:plc:abc/post/3kxyz', privatePage('blueskyPost', 'Bluesky')],
+  ];
+
+  const PART_PATTERNS = {
+    title: /<title>(.*)<\/title>/,
+    robots: /\n *<meta name="robots" content="(noindex)">/,
+    entry: /<script type="module" src="\/static\/(\w+)\.js">/,
+    body: /<body(?: class="([^"]*)")?>/,
+    shell: /<div class="(shell[^"]*)">/,
+  } as const;
+
+  const partsOf = (html: string): PageParts => {
+    const valueOf = (name: keyof typeof PART_PATTERNS) => PART_PATTERNS[name].exec(html)?.[1];
+    return {
+      title: valueOf('title') ?? '',
+      entry: valueOf('entry') ?? '',
+      isPrivate: valueOf('robots') !== undefined,
+      shell: valueOf('shell') ?? '',
+      bodyClass: valueOf('body'),
+    };
+  };
+
+  /** 画面ごとに変わる所を除いた HTML。ナビの現在地は navCurrent.test.ts で確かめる */
+  const commonPartOf = (html: string): string =>
+    Object.values(PART_PATTERNS)
+      .reduce((rest, pattern) => rest.replace(pattern, ''), html)
+      .replace(/<nav [\s\S]*?<\/nav>/g, '');
+
+  it('ログイン中の HTML は、画面ごとの title、entry、noindex、枠の class だけが違う', async () => {
+    const identity = loggedIn();
+    const htmls = await Promise.all(
+      pages.map(async ([path]) => await (await fallback(new Request(`https://worker.test${path}`), identity))!.text()),
+    );
+
+    expect(pages.map(([path], index) => [path, partsOf(htmls[index]!)])).toEqual(pages);
+    expect(new Set(htmls.map(commonPartOf)).size).toBe(1);
+  });
+
+  it('未ログインの HTML も同じで、ログインが要る画面だけ /sign-in へ移す', async () => {
+    const responses = await Promise.all(
+      pages.map(async ([path]) => (await fallback(new Request(`https://worker.test${path}`), { isLoggedIn: false }))!),
+    );
+
+    expect(pages.filter((_, index) => responses[index]!.headers.get('Location') === '/sign-in').map(([path]) => path))
+      .toEqual(pages.filter(([, { isPrivate }]) => isPrivate).map(([path]) => path));
+    const publicPages = pages.flatMap(([path, parts], index) => parts.isPrivate ? [] : [{ path, parts, index }]);
+    const htmls = await Promise.all(publicPages.map(({ index }) => responses[index]!.text()));
+    expect(htmls.map(partsOf)).toEqual(publicPages.map(({ parts }) => ({ ...parts, shell: 'shell shell-solo' })));
+    expect(new Set(htmls.map(commonPartOf)).size).toBe(1);
+  });
 });

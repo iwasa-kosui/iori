@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import type { Account, Status } from '../../adaptor/mastodon/entities.ts';
 import { safeUrl } from '../../helper/safeUrl.ts';
@@ -43,6 +42,8 @@ import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useReplyDialog, type UseReplyDialogReturn } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import type { ScreenProps } from '../router/screen.ts';
+import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 import { ProfileViewer } from './profileViewer.ts';
 
 const ACCOUNT_LIST_LIMIT = 80;
@@ -217,8 +218,8 @@ type LocalUserData = Readonly<{
   viewer: ProfileViewer;
 }>;
 
-const getUsernameFromUrl = () => {
-  const pathParts = window.location.pathname.split('/');
+const usernameOfPath = (pathname: string): string | undefined => {
+  const pathParts = pathname.split('/');
   const usernameIndex = pathParts.indexOf('users') + 1;
   return pathParts[usernameIndex];
 };
@@ -241,8 +242,9 @@ const fetchViewer = async (accountId: string): Promise<ProfileViewer> => {
   }
 };
 
-const App = () => {
+export const LocalUserScreen = ({ pathname }: ScreenProps) => {
   useListShortcuts('posts');
+  const navigation = useScreenNavigation();
   const [data, setData] = useState<{ error: string } | LocalUserData | null>(null);
   const [isLoggedIn] = useState(() => getIsLoggedIn());
   const isFetchingMoreRef = useRef(false);
@@ -252,14 +254,14 @@ const App = () => {
   const isOpeningMessageRef = useRef(false);
 
   useEffect(() => {
-    const username = getUsernameFromUrl();
+    const username = usernameOfPath(pathname);
     if (!username) return;
     const fetchFirstPage = async () => {
       try {
         const account = await lookupAccount(username);
         const remotePath = remoteUserPathOf(account);
         if (remotePath !== undefined) {
-          window.location.replace(remotePath);
+          navigation.replace(remotePath);
           return;
         }
         const [page, followers, following, viewer] = await Promise.all([
@@ -350,7 +352,7 @@ const App = () => {
     setMessageError(undefined);
     try {
       const { key } = await openFediverseConversation(loaded.account.uri);
-      window.location.href = fediverseChatPath(key);
+      navigation.assign(fediverseChatPath(key));
     } catch (error) {
       console.error('Failed to open the Fediverse conversation:', error);
       setMessageError(fediverseErrorMessageOf(error));
@@ -387,8 +389,3 @@ const App = () => {
     />
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<App />, root);
-}

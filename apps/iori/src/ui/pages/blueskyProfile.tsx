@@ -1,5 +1,4 @@
 import { type PropsWithChildren, useCallback, useEffect, useRef, useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import type {
   IoriBlueskyActorBody,
@@ -64,6 +63,8 @@ import { useBlueskyQuoteDialog } from '../hooks/useBlueskyQuoteDialog.ts';
 import { useBlueskyUriActions } from '../hooks/useBlueskyUriActions.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import type { ScreenProps } from '../router/screen.ts';
+import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 import {
   cachedFeedOf,
   emptyFeedCache,
@@ -368,7 +369,7 @@ type FeedData = Readonly<{
   failed: boolean;
 }>;
 
-const App = () => {
+export const BlueskyProfileScreen = ({ pathname }: ScreenProps) => {
   useListShortcuts('posts');
   const isFetchingMoreRef = useRef(false);
   const feedGenerationRef = useRef(0);
@@ -390,7 +391,8 @@ const App = () => {
   const feedCacheRef = useRef(feedCache);
   feedCacheRef.current = feedCache;
   const [tab, setTab] = useState<BlueskyProfileTab>(() => profileTabOfSearch(window.location.search));
-  const actor = blueskyActorOfPath(window.location.pathname);
+  const actor = blueskyActorOfPath(pathname);
+  const navigation = useScreenNavigation();
   const filter = authorFeedFilterOfTab(tab);
   const updateItems: BlueskyItemsUpdater = useCallback((updater) => {
     setFeedCache((prev) => withCachedFeedItems(prev, updater));
@@ -612,7 +614,7 @@ const App = () => {
     setMessageError(null);
     try {
       const { convoId } = await openBlueskyChatConvo(loaded.profile.did);
-      window.location.href = chatConvoPath(convoId);
+      navigation.assign(chatConvoPath(convoId));
     } catch (error) {
       console.error('Failed to open the Bluesky conversation:', error);
       setMessageError(chatErrorMessageOf(error));
@@ -674,8 +676,3 @@ const App = () => {
     </>
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<App />, root);
-}

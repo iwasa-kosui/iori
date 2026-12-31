@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import { readTimeZone } from '../api/instanceSettings.ts';
@@ -58,7 +57,7 @@ const redirectToSignIn = () => {
   window.location.href = '/sign-in';
 };
 
-const SearchPage = () => {
+export const SearchScreen = () => {
   useListShortcuts('posts');
   const timeZone = readTimeZone(document);
   const [source, setSource] = useState<SearchSource>(() => parseSearchSource(window.location.search));
@@ -398,8 +397,3 @@ const SearchPage = () => {
     </section>
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<SearchPage />, root);
-}

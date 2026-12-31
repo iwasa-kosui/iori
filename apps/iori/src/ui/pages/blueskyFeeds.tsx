@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import type { IoriBlueskyActorBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
 import {
@@ -29,6 +28,7 @@ import { TabList } from '../components/Tabs.tsx';
 import { isStaleGeneration, startGeneration } from '../hooks/generation.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 import {
   type BlueskyFeedView,
   fallbackFeedUriOf,
@@ -171,6 +171,7 @@ const FeedsContent = () => {
   const [unsavedAttempt, setUnsavedAttempt] = useState(0);
   const generationRef = useRef<number | null>(null);
   const unsavedGenerationRef = useRef<number | null>(null);
+  const navigation = useScreenNavigation();
 
   const loadFeeds = useCallback(async () => {
     const generation = startGeneration(generationRef);
@@ -270,7 +271,11 @@ const FeedsContent = () => {
     setRequestedView(next);
   };
 
-  const urlForm = <FeedUrlForm onResolved={openUri} />;
+  const openResolvedUri = (uri: string) => {
+    if (navigation.isShown()) openUri(uri);
+  };
+
+  const urlForm = <FeedUrlForm onResolved={openResolvedUri} />;
 
   if (state.kind === 'loading') {
     return (
@@ -347,7 +352,7 @@ const FeedsContent = () => {
   );
 };
 
-const FeedsPage = () => {
+export const BlueskyFeedsScreen = () => {
   useListShortcuts('posts');
   const { status, loadFailed } = useBlueskyStatus();
   const isPending = status === undefined && !loadFailed;
@@ -366,8 +371,3 @@ const FeedsPage = () => {
     </section>
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<FeedsPage />, root);
-}

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { Article } from '../../domain/article/article.ts';
@@ -23,6 +22,7 @@ import {
 import { showToast } from '../components/toast.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { postToStatus } from '../legacyConversion.ts';
+import type { ScreenProps } from '../router/screen.ts';
 
 type ArticleData = {
   article: Article;
@@ -35,7 +35,13 @@ const getIsLoggedIn = (): boolean => {
   return root?.dataset.isLoggedIn === 'true';
 };
 
-const ArticleDetailPage = () => {
+const articleIdOfPath = (pathname: string): string | undefined => {
+  const pathParts = pathname.split('/');
+  const articlesIndex = pathParts.indexOf('articles');
+  return pathParts[articlesIndex + 1];
+};
+
+export const ArticleDetailScreen = ({ pathname }: ScreenProps) => {
   const [data, setData] = useState<ArticleData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -54,14 +60,8 @@ const ArticleDetailPage = () => {
   const [editMarkdown, setEditMarkdown] = useState('');
   const [editBaseUpdatedAt, setEditBaseUpdatedAt] = useState(0);
 
-  const getArticleIdFromUrl = () => {
-    const pathParts = window.location.pathname.split('/');
-    const articlesIndex = pathParts.indexOf('articles');
-    return pathParts[articlesIndex + 1];
-  };
-
   const fetchArticle = async () => {
-    const articleId = getArticleIdFromUrl();
+    const articleId = articleIdOfPath(pathname);
     if (!articleId) {
       setError('記事が見つかりません');
       setIsLoading(false);
@@ -300,8 +300,3 @@ const ArticleDetailPage = () => {
     </div>
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<ArticleDetailPage />, root);
-}

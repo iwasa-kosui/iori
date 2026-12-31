@@ -65,6 +65,7 @@ export const useReadingPosition = (
   const anchorRef = useRef<ReadingAnchor | undefined>(initialAnchor);
   // 復元中はユーザーが操作するまで読み位置を上書きしない（描画途中の高さで別のアイテムを拾わないように）
   const isRestoringRef = useRef(initialAnchor !== undefined);
+  const hasUnsavedRef = useRef(false);
   const dataRef = useRef(data);
   dataRef.current = data;
   const previousKeysRef = useRef<readonly string[]>([]);
@@ -72,6 +73,7 @@ export const useReadingPosition = (
   const [enteringKeys, setEnteringKeys] = useState<ReadonlySet<string>>(EMPTY);
 
   const save = useCallback(() => {
+    hasUnsavedRef.current = false;
     const current = dataRef.current;
     if (current === null || current === undefined) return;
     writeHomeSnapshot({
@@ -117,8 +119,15 @@ export const useReadingPosition = (
     let frame: number | undefined;
     let saveTimer: ReturnType<typeof setTimeout> | undefined;
     const scheduleSave = () => {
+      hasUnsavedRef.current = true;
       if (saveTimer !== undefined) clearTimeout(saveTimer);
       saveTimer = setTimeout(save, SAVE_DEBOUNCE_MS);
+    };
+
+    const rememberPosition = () => {
+      if (isRestoringRef.current === true) return;
+      anchorRef.current = captureAnchor();
+      scheduleSave();
     };
 
     const handleScroll = () => {
@@ -128,9 +137,7 @@ export const useReadingPosition = (
         if (window.scrollY <= AT_TOP_THRESHOLD_PX) {
           setUnseenKeys((prev) => prev.size === 0 ? prev : EMPTY);
         }
-        if (isRestoringRef.current === true) return;
-        anchorRef.current = captureAnchor();
-        scheduleSave();
+        rememberPosition();
       });
     };
     const handleUserInput = () => {
@@ -154,7 +161,11 @@ export const useReadingPosition = (
     return () => {
       root.style.overflowAnchor = previousOverflowAnchor;
       history.scrollRestoration = previousRestoration;
-      if (frame !== undefined) cancelAnimationFrame(frame);
+      if (frame !== undefined) {
+        cancelAnimationFrame(frame);
+        rememberPosition();
+      }
+      if (hasUnsavedRef.current === true) save();
       if (saveTimer !== undefined) clearTimeout(saveTimer);
       resizeObserver?.disconnect();
       window.removeEventListener('scroll', handleScroll);
@@ -169,6 +180,7 @@ export const useReadingPosition = (
   // タイムラインの中身が変わったら（新着・続きの読み込み・いいね等）保存し直す
   useEffect(() => {
     if (data === null) return;
+    hasUnsavedRef.current = true;
     const timer = setTimeout(save, SAVE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [data, save]);

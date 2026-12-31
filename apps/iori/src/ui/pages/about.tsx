@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import { IORI_SOURCE_URL } from '../../helper/sourceRepository.ts';
 import { fetchInstanceSettingsOrThrow, readSiteName } from '../api/instanceSettings.ts';
@@ -221,7 +220,7 @@ const AboutView = ({ lang, siteName, siteDescription, aboutText }: AboutViewProp
   );
 };
 
-const AboutPage = () => {
+export const AboutScreen = () => {
   const lang = detectLanguage();
   document.documentElement.lang = lang;
   const [settings, setSettings] = useState({ siteDescription: '', aboutText: '' });
@@ -240,8 +239,3 @@ const AboutPage = () => {
     />
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<AboutPage />, root);
-}

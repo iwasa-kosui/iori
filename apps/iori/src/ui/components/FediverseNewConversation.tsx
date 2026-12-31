@@ -14,6 +14,7 @@ import {
   recipientCandidates,
   resolvableRecipientHandle,
 } from '../hooks/fediverseRecipient.ts';
+import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 import { FediverseAccountRow } from './FediverseAccountRow.tsx';
 import { Loading, Notice } from './Notice.tsx';
 import { cardClass, inputClass } from './styles.ts';
@@ -33,6 +34,7 @@ export const FediverseNewConversation = () => {
   const [isOpening, setIsOpening] = useState(false);
   const [selfAccountId, setSelfAccountId] = useState<string | undefined>(undefined);
   const isOpeningRef = useRef(false);
+  const navigation = useScreenNavigation();
   const [pending] = useState<{ timer: ReturnType<typeof setTimeout> | null; seq: number }>(
     () => ({ timer: null, seq: 0 }),
   );
@@ -99,7 +101,7 @@ export const FediverseNewConversation = () => {
     setError(null);
     try {
       const { key } = await openFediverseConversation(account.uri);
-      window.location.href = fediverseChatPath(key);
+      navigation.assign(fediverseChatPath(key));
     } catch (cause) {
       console.error('Failed to open the Fediverse conversation:', cause);
       setError(fediverseErrorMessageOf(cause));

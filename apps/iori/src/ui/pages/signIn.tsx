@@ -5,7 +5,6 @@ import {
   WebAuthnAbortService,
 } from '@simplewebauthn/browser';
 import { useEffect, useRef, useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import { readSiteName } from '../api/instanceSettings.ts';
 import { fetchAuthenticationOptions, signInWithPasskey } from '../api/passkeyClient.ts';
@@ -44,7 +43,7 @@ const signInWithPasskeyFlow = async (next: string, useBrowserAutofill: boolean, 
   window.location.assign(redirectTo);
 };
 
-const SignInPage = () => {
+export const SignInScreen = () => {
   const params = new URLSearchParams(window.location.search);
   const error = errorMessageFor(params.get('error'));
   const next = params.get('next') ?? '';
@@ -185,8 +184,3 @@ const SignInPage = () => {
     </section>
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<SignInPage />, root);
-}

@@ -53,6 +53,7 @@ export const usePullToRefresh = ({ onRefresh }: UsePullToRefreshProps): UsePullT
     const previousOverscroll = root.style.overscrollBehaviorY;
     root.style.overscrollBehaviorY = 'contain';
     let doneTimer: ReturnType<typeof setTimeout> | undefined;
+    let isActive = true;
 
     const changePhase = (next: PullPhase) => {
       phaseRef.current = next;
@@ -104,6 +105,7 @@ export const usePullToRefresh = ({ onRefresh }: UsePullToRefreshProps): UsePullT
       (onRefreshRef.current ?? onRefresh)()
         .catch(() => 'failed' as const)
         .then((next) => {
+          if (!isActive) return;
           setResult(next);
           changePhase('done');
           doneTimer = setTimeout(() => changePhase('idle'), DONE_DISPLAY_MS);
@@ -117,6 +119,7 @@ export const usePullToRefresh = ({ onRefresh }: UsePullToRefreshProps): UsePullT
 
     return () => {
       root.style.overscrollBehaviorY = previousOverscroll;
+      isActive = false;
       if (doneTimer !== undefined) clearTimeout(doneTimer);
       window.removeEventListener('touchstart', handleTouchStart);
       window.removeEventListener('touchmove', handleTouchMove);

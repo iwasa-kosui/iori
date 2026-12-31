@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import { favouritesUrl, fetchFavourites, isUnauthorizedError } from '../api/mastodonClient.ts';
@@ -129,7 +128,7 @@ const FediverseLikedPosts = () => {
   );
 };
 
-const LikedPostsPage = () => {
+export const LikedPostsScreen = () => {
   useListShortcuts('posts');
   const [source, setSource] = useState<LikedPostsSource>(() => parseLikedPostsSource(window.location.search));
   const { status, loadFailed } = useBlueskyStatus();
@@ -176,8 +175,3 @@ const LikedPostsPage = () => {
     </section>
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<LikedPostsPage />, root);
-}

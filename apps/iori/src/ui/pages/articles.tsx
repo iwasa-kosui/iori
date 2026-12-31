@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import type { Article } from '../../domain/article/article.ts';
 import { ARTICLES_URL, failureMessage, toApiError } from '../api/mastodonClient.ts';
@@ -56,7 +55,7 @@ const readCachedArticles = (url: string): ArticlesResponse | null => {
     : null;
 };
 
-const ArticlesPage = () => {
+export const ArticlesScreen = () => {
   const [authorFilter] = useState(getAuthorFilter);
   const [articlesUrl] = useState(() => articlesUrlFor(authorFilter));
   const [cached] = useState(() => readCachedArticles(articlesUrl));
@@ -372,8 +371,3 @@ const ArticlesPage = () => {
     </div>
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<ArticlesPage />, root);
-}

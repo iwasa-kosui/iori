@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'hono/jsx';
-import { render } from 'hono/jsx/dom';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { IoriStatusInteractionsResponse } from '../../adaptor/routes/workerIoriActionsRouter.ts';
@@ -28,6 +27,8 @@ import { useQuoteDialog } from '../hooks/useQuoteDialog.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import type { ScreenProps } from '../router/screen.ts';
+import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 import {
   applyContext,
   resolveLocalPostThread,
@@ -47,7 +48,13 @@ const getIsLoggedIn = (): boolean => {
   return root?.dataset.isLoggedIn === 'true';
 };
 
-const LocalPostPage = () => {
+const postIdOfPath = (pathname: string): string | undefined => {
+  const pathParts = pathname.split('/');
+  const postsIndex = pathParts.indexOf('posts');
+  return pathParts[postsIndex + 1];
+};
+
+export const LocalPostScreen = ({ pathname }: ScreenProps) => {
   useListShortcuts('posts');
   const [threadData, setThreadData] = useState<ThreadData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -62,14 +69,10 @@ const LocalPostPage = () => {
 
   const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
 
-  const getPostIdFromUrl = () => {
-    const pathParts = window.location.pathname.split('/');
-    const postsIndex = pathParts.indexOf('posts');
-    return pathParts[postsIndex + 1];
-  };
+  const postId = postIdOfPath(pathname);
+  const navigation = useScreenNavigation();
 
   const fetchThread = async (): Promise<boolean> => {
-    const postId = getPostIdFromUrl();
     if (!postId) {
       setError('投稿が見つかりません');
       setIsLoading(false);
@@ -102,7 +105,6 @@ const LocalPostPage = () => {
   };
 
   const loadRemoteContext = async () => {
-    const postId = getPostIdFromUrl();
     if (!postId) return;
 
     setIsLoadingRemoteContext(true);
@@ -121,7 +123,6 @@ const LocalPostPage = () => {
   };
 
   const loadInteractions = async () => {
-    const postId = getPostIdFromUrl();
     if (!postId) return;
 
     setIsLoadingInteractions(true);
@@ -135,7 +136,6 @@ const LocalPostPage = () => {
   };
 
   const handleRetryContext = async () => {
-    const postId = getPostIdFromUrl();
     if (!postId) return;
 
     setIsRetryingContext(true);
@@ -190,7 +190,7 @@ const LocalPostPage = () => {
       await deleteStatus(postId);
       // If the deleted post is the current post, navigate back to user page
       if (threadData?.currentPost?.id === postId) {
-        window.location.href = accountHref(displayStatus(threadData.currentPost).account);
+        navigation.assign(accountHref(displayStatus(threadData.currentPost).account));
       } else {
         // Otherwise, refresh the thread
         fetchThread();
@@ -358,8 +358,3 @@ const LocalPostPage = () => {
     </div>
   );
 };
-
-if (globalThis.window) {
-  const root = document.getElementById('root')!;
-  render(<LocalPostPage />, root);
-}
