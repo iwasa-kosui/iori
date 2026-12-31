@@ -42,7 +42,7 @@ export const ProfileSettingsPage = () => {
         <TabList
           idPrefix='profile'
           label='プロフィール'
-          tabs={[{ id: 'iori', label: 'iori' }, { id: 'bluesky', label: 'Bluesky' }]}
+          tabs={[{ id: 'iori', label: 'Fediverse' }, { id: 'bluesky', label: 'Bluesky' }]}
           selected={selected}
           onSelect={select}
           hasPanels
