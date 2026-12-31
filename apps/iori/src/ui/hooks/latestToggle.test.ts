@@ -180,7 +180,6 @@ describe('画面を移ったとき', () => {
     const api = requests<string>();
     const screen = () => ({
       apply: vi.fn(),
-      revert: vi.fn(),
       send: (value: boolean) => (value ? api.on : api.off)(),
       commit: vi.fn(),
     });

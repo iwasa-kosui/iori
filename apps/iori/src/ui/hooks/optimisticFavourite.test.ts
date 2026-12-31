@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import { updateStatusesByPostId } from '../api/status.ts';
+import { createLatestToggle } from './latestToggle.ts';
 import { runExclusive, runOptimisticFavourite, withOptimisticFavourite } from './optimisticFavourite.ts';
 
 const status = (id: string, overrides: Partial<Status> = {}): Status =>
@@ -121,7 +122,7 @@ describe('runOptimisticFavourite', () => {
     expect(updateThreadPost).toHaveBeenCalledTimes(2);
   });
 
-  it('restores the value saved before the press and returns the failure when the request rejects', async () => {
+  it('returns to the confirmed value and returns the failure when the request rejects', async () => {
     const before = status('p1', { favourites_count: 2 });
     const timeline = createTimeline(before);
     const failure = new Error('network');
@@ -138,10 +139,10 @@ describe('runOptimisticFavourite', () => {
     ).resolves.toEqual({ kind: 'failed', value: true, error: failure });
 
     expect(timeline.get()).toEqual(before);
-    expect(updateThreadPost).toHaveBeenCalledTimes(1);
+    expect(updateThreadPost).toHaveBeenCalledTimes(2);
   });
 
-  it('restores the thread post saved before the press when the request rejects', async () => {
+  it('returns the thread post to the confirmed value when the request rejects', async () => {
     const timelineBefore = status('p1', { favourites_count: 2 });
     const threadBefore = status('p1', { favourites_count: 5 });
     const timeline = createTimeline(timelineBefore);
@@ -159,6 +160,31 @@ describe('runOptimisticFavourite', () => {
 
     expect(timeline.get()).toEqual(timelineBefore);
     expect(thread.get()).toEqual(threadBefore);
+  });
+
+  it('一覧とスレッドで同じ投稿を続けて押し、送信に失敗したら、どちらも元の表示に戻す', async () => {
+    const before = status('p1', { favourites_count: 2 });
+    const timeline = createTimeline(before);
+    const thread = createTimeline(before);
+    const pending = deferred<Status>();
+    const toggle = createLatestToggle<Status>();
+    const press = (updateThreadPost?: typeof thread.update) =>
+      runOptimisticFavourite({
+        postId: 'p1',
+        favourited: true,
+        request: () => pending.promise,
+        updateTimelineItem: timeline.update,
+        updateThreadPost,
+        toggle,
+      });
+
+    const first = press();
+    const second = press(thread.update);
+    pending.reject(new Error('network'));
+    await Promise.all([first, second]);
+
+    expect(timeline.get()).toEqual(before);
+    expect(thread.get()).toEqual(before);
   });
 
   it('keeps an update to another field that arrived while the request was pending when it fails', async () => {

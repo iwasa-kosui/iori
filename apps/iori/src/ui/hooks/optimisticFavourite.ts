@@ -51,33 +51,14 @@ export const runOptimisticFavourite = async ({
   updateThreadPost?: StatusUpdater;
   toggle?: LatestToggle<Status>;
 }>): Promise<ToggleOutcome> => {
-  let beforeTimeline: Status | undefined;
-  let beforeThread: Status | undefined;
   const withValue = (status: Status, value: boolean): Status =>
     displayStatus(status).favourited === value ? status : withOptimisticFavourite(status, value);
   const apply = (value: boolean) => {
-    updateTimelineItem(postId, (status) => {
-      beforeTimeline ??= status;
-      return withValue(status, value);
-    });
-    updateThreadPost?.(postId, (status) => {
-      beforeThread ??= status;
-      return withValue(status, value);
-    });
+    updateTimelineItem(postId, (status) => withValue(status, value));
+    updateThreadPost?.(postId, (status) => withValue(status, value));
   };
   return toggle(postId, favourited, {
     apply,
-    revert: (confirmed) => {
-      if (confirmed === favourited) return apply(confirmed);
-      const timelineBefore = beforeTimeline;
-      if (timelineBefore !== undefined) {
-        updateTimelineItem(postId, (status) => withFavouriteOf(status, timelineBefore));
-      }
-      const threadBefore = beforeThread;
-      if (threadBefore !== undefined) {
-        updateThreadPost?.(postId, (status) => withFavouriteOf(status, threadBefore));
-      }
-    },
     send: (value) => (value === favourited ? request : reverseRequest)(postId),
     commit: (updated) => {
       updateTimelineItem(postId, (status) => withFavouriteOf(status, updated));

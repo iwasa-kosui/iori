@@ -222,7 +222,6 @@ describe('mastodon client requests', () => {
     const toggle = createLatestToggle<Status>(onPageLeave);
     const task = {
       apply: () => {},
-      revert: () => {},
       send: (value: boolean) => (value ? favourite : unfavourite)('p1'),
       commit: () => {},
     };

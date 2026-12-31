@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
-import { runOptimisticBlueskyLike, withBlueskyLiked, withRestoredBlueskyLiked } from './optimisticBlueskyLike.ts';
+import { runOptimisticBlueskyLike, withBlueskyLiked } from './optimisticBlueskyLike.ts';
 
 const item = (feedItemId: string, uri: string, liked: boolean): IoriBlueskyTimelineItemBody =>
   ({ feedItemId, uri, liked }) as IoriBlueskyTimelineItemBody;
@@ -51,16 +51,6 @@ describe('withBlueskyLiked', () => {
     const items = [item('plain', POST, true)];
 
     expect(withBlueskyLiked(items, POST, true)[0]).toBe(items[0]);
-  });
-});
-
-describe('withRestoredBlueskyLiked', () => {
-  it('記録した値に戻し、記録にない行は変えない', () => {
-    const items = [item('a', POST, true), item('b', POST, true), item('c', OTHER, true)];
-
-    const result = withRestoredBlueskyLiked(items, POST, new Map([['a', false]]));
-
-    expect(result.map((entry) => entry.liked)).toEqual([false, true, true]);
   });
 });
 
@@ -121,7 +111,7 @@ describe('runOptimisticBlueskyLike', () => {
     expect(list.get().map((entry) => entry.liked)).toEqual([true, true, false]);
   });
 
-  it('押している間に別の行が追加されても、失敗の巻き戻しでその行は変えない', async () => {
+  it('押している間に同じ投稿の行が追加されたら、失敗の後はどちらの行も確定した値にする', async () => {
     const list = createItems([item('plain', POST, false)]);
     const pending = deferred<{ liked: boolean }>();
 
@@ -136,6 +126,6 @@ describe('runOptimisticBlueskyLike', () => {
     pending.reject(new Error('502'));
     await done;
 
-    expect(list.get().map((entry) => [entry.feedItemId, entry.liked])).toEqual([['plain', false], ['late', true]]);
+    expect(list.get().map((entry) => [entry.feedItemId, entry.liked])).toEqual([['plain', false], ['late', false]]);
   });
 });

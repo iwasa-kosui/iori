@@ -11,7 +11,7 @@ describe('toggleFailureMessage', () => {
       if (!value) throw new TypeError('Failed to fetch');
       return undefined;
     });
-    const task = { apply: () => {}, revert: () => {}, send, commit: () => {} };
+    const task = { apply: () => {}, send, commit: () => {} };
 
     const first = toggle('p1', true, task);
     const second = await toggle('p1', false, task);

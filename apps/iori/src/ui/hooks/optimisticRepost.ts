@@ -42,31 +42,12 @@ export const runOptimisticRepost = async ({
   onRepostUndone?: (original: Status) => void;
   toggle?: LatestToggle<Status>;
 }>): Promise<ToggleOutcome> => {
-  let beforeTimeline: Status | undefined;
-  let beforeThread: Status | undefined;
   const apply = (value: boolean) => {
-    updateTimelineItem?.(postId, (status) => {
-      beforeTimeline ??= status;
-      return withOptimisticRepost(status, value);
-    });
-    updateThreadPost?.(postId, (status) => {
-      beforeThread ??= status;
-      return withOptimisticRepost(status, value);
-    });
+    updateTimelineItem?.(postId, (status) => withOptimisticRepost(status, value));
+    updateThreadPost?.(postId, (status) => withOptimisticRepost(status, value));
   };
   return toggle(postId, reposted, {
     apply,
-    revert: (confirmed) => {
-      if (confirmed === reposted) return apply(confirmed);
-      const timelineBefore = beforeTimeline;
-      if (timelineBefore !== undefined) {
-        updateTimelineItem?.(postId, (status) => withRepostOf(status, timelineBefore));
-      }
-      const threadBefore = beforeThread;
-      if (threadBefore !== undefined) {
-        updateThreadPost?.(postId, (status) => withRepostOf(status, threadBefore));
-      }
-    },
     send: (value) => (value ? reblog : unreblog)(postId),
     commit: async (result, value) => {
       await refreshTimeline();

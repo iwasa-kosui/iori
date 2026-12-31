@@ -1,11 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
-import {
-  runOptimisticBlueskyRepost,
-  withBlueskyReposted,
-  withRestoredBlueskyReposted,
-} from './optimisticBlueskyRepost.ts';
+import { runOptimisticBlueskyRepost, withBlueskyReposted } from './optimisticBlueskyRepost.ts';
 
 const item = (feedItemId: string, uri: string, reposted: boolean): IoriBlueskyTimelineItemBody =>
   ({ feedItemId, uri, reposted }) as IoriBlueskyTimelineItemBody;
@@ -55,16 +51,6 @@ describe('withBlueskyReposted', () => {
     const items = [item('plain', POST, true)];
 
     expect(withBlueskyReposted(items, POST, true)[0]).toBe(items[0]);
-  });
-});
-
-describe('withRestoredBlueskyReposted', () => {
-  it('記録した値に戻し、記録にない行は変えない', () => {
-    const items = [item('a', POST, true), item('b', POST, true), item('c', OTHER, true)];
-
-    const result = withRestoredBlueskyReposted(items, POST, new Map([['a', false]]));
-
-    expect(result.map((entry) => entry.reposted)).toEqual([false, true, true]);
   });
 });
 
@@ -125,7 +111,7 @@ describe('runOptimisticBlueskyRepost', () => {
     expect(list.get().map((entry) => entry.reposted)).toEqual([true, true, false]);
   });
 
-  it('押している間に別の行が追加されても、失敗の巻き戻しでその行は変えない', async () => {
+  it('押している間に同じ投稿の行が追加されたら、失敗の後はどちらの行も確定した値にする', async () => {
     const list = createItems([item('plain', POST, false)]);
     const pending = deferred<{ reposted: boolean }>();
 
@@ -142,7 +128,7 @@ describe('runOptimisticBlueskyRepost', () => {
 
     expect(list.get().map((entry) => [entry.feedItemId, entry.reposted])).toEqual([
       ['plain', false],
-      ['late', true],
+      ['late', false],
     ]);
   });
 

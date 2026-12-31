@@ -3,7 +3,6 @@ import { ToggleState } from './toggleState.ts';
 export type ToggleTask<T> = Readonly<{
   /** 応答を待たずに画面を切り替える。同じ値で繰り返し呼んでも結果は変わらない */
   apply: (value: boolean) => void;
-  revert: (confirmed: boolean) => void;
   send: (value: boolean) => Promise<T>;
   commit: (result: T, value: boolean) => void | Promise<void>;
 }>;
@@ -53,7 +52,7 @@ export const createLatestToggle = <T>(
         const { state, task } = step(ToggleState.reject);
         // 送信中に元の指定へ戻していれば、画面はすでに正しい
         if (ToggleState.isSettled(state)) return { kind: 'settled' };
-        task.revert(state.confirmed);
+        task.apply(state.confirmed);
         return { kind: 'failed', value: target, error };
       }
       const accepted = step(ToggleState.accept);

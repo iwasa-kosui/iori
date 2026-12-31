@@ -7,16 +7,6 @@ type BlueskyItems = readonly IoriBlueskyTimelineItemBody[];
 export const withBlueskyReposted = (items: BlueskyItems, uri: string, reposted: boolean): BlueskyItems =>
   items.map((item) => item.uri === uri && item.reposted !== reposted ? { ...item, reposted } : item);
 
-export const withRestoredBlueskyReposted = (
-  items: BlueskyItems,
-  uri: string,
-  before: ReadonlyMap<string, boolean>,
-): BlueskyItems =>
-  items.map((item) => {
-    const restored = item.uri === uri ? before.get(item.feedItemId) : undefined;
-    return restored === undefined || restored === item.reposted ? item : { ...item, reposted: restored };
-  });
-
 export const runOptimisticBlueskyRepost = async ({
   feedItemId,
   uri,
@@ -34,20 +24,9 @@ export const runOptimisticBlueskyRepost = async ({
   updateItems: BlueskyItemsUpdater;
   toggle?: LatestToggle<Readonly<{ reposted: boolean }>>;
 }>): Promise<ToggleOutcome> => {
-  const before = new Map<string, boolean>();
-  const apply = (value: boolean) =>
-    updateItems((items) => {
-      for (const item of items) {
-        if (item.uri === uri && !before.has(item.feedItemId)) before.set(item.feedItemId, item.reposted === true);
-      }
-      return withBlueskyReposted(items, uri, value);
-    });
+  const apply = (value: boolean) => updateItems((items) => withBlueskyReposted(items, uri, value));
   return toggle(uri, reposted, {
     apply,
-    revert: (confirmed) =>
-      confirmed === reposted
-        ? apply(confirmed)
-        : updateItems((items) => withRestoredBlueskyReposted(items, uri, before)),
     send: (value) => (value === reposted ? request : reverseRequest)(feedItemId),
     commit: (result) => updateItems((items) => withBlueskyReposted(items, uri, result.reposted)),
   });
