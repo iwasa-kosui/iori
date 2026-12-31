@@ -8,12 +8,15 @@ const MAX_AGE_MS = 30 * 60 * 1000;
 /** url は、同じ画面でもタブなどの URL ごとに分けて残す。path は、画面に1つだけ残す */
 export type SavedScope = 'url' | 'path';
 
+/** leaving は画面を離れるとき、left は離れた後に応答が届いたとき */
+export type SavedMoment = 'leaving' | 'left';
+
 export type SavedKind<T> = Readonly<{
   scope: SavedScope;
   countOf: (value: T) => number;
   maxItems: number;
   /** 送信中の印などを落とす。保存しないときは undefined を返す */
-  toSaved: (value: T) => T | undefined;
+  toSaved: (value: T, moment: SavedMoment) => T | undefined;
   withPostChange: (value: T, change: PostChange) => T;
 }>;
 
@@ -65,9 +68,13 @@ const withinLimits = (screens: SavedScreens): SavedScreens => {
   return screens.slice(dropped);
 };
 
-const withValue = <T>(screen: SavedScreen, { name, owner, value, kind }: SavedEntry<T>): SavedScreen => {
+const withValue = <T>(
+  screen: SavedScreen,
+  { name, owner, value, kind }: SavedEntry<T>,
+  moment: SavedMoment,
+): SavedScreen => {
   const others = new Map([...screen.values].filter(([key]) => key !== name));
-  const saved = kind.toSaved(value);
+  const saved = kind.toSaved(value, moment);
   if (saved === undefined) return { ...screen, values: others };
   const next: SavedScreen = {
     ...screen,
@@ -81,23 +88,25 @@ const read = (screens: SavedScreens, screenKey: string, name: string, now: numbe
   return screen !== undefined && isFresh(screen, now) ? screen.values.get(name) : undefined;
 };
 
+const saveAt = (moment: SavedMoment) => <T>(screens: SavedScreens, entry: SavedEntry<T>, now: number): SavedScreens => {
+  const fresh = screens.filter((screen) => isFresh(screen, now));
+  const current = fresh.find(({ key }) => key === entry.screenKey);
+  const others = fresh.filter((screen) => screen !== current);
+  const saved = withValue({ key: entry.screenKey, values: current?.values ?? new Map(), savedAt: now }, entry, moment);
+  return withinLimits([...others, saved]);
+};
+
 export const SavedScreens = {
   empty: [] as SavedScreens,
   read,
-  save: <T>(screens: SavedScreens, entry: SavedEntry<T>, now: number): SavedScreens => {
-    const fresh = screens.filter((screen) => isFresh(screen, now));
-    const current = fresh.find(({ key }) => key === entry.screenKey);
-    const others = fresh.filter((screen) => screen !== current);
-    const saved = withValue({ key: entry.screenKey, values: current?.values ?? new Map(), savedAt: now }, entry);
-    return withinLimits([...others, saved]);
-  },
+  save: saveAt('leaving'),
   /** 離れた後に届いた値で書き換える。表示の期限は、離れた時刻から数えたまま変えない */
   saveLate: <T>(screens: SavedScreens, entry: SavedEntry<T>, now: number): SavedScreens => {
     const current = screens.find(({ key }) => key === entry.screenKey);
-    if (current === undefined || !isFresh(current, now)) return SavedScreens.save(screens, entry, now);
+    if (current === undefined || !isFresh(current, now)) return saveAt('left')(screens, entry, now);
     const saved = current.values.get(entry.name);
     if (saved !== undefined && saved.owner !== entry.owner) return screens;
-    return withinLimits(screens.map((screen) => screen === current ? withValue(screen, entry) : screen));
+    return withinLimits(screens.map((screen) => screen === current ? withValue(screen, entry, 'left') : screen));
   },
   changePosts: (screens: SavedScreens, change: PostChange): SavedScreens =>
     screens.map((screen) => ({

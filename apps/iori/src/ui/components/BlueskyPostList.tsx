@@ -6,7 +6,7 @@ import { isStaleGeneration, startGeneration } from '../hooks/generation.ts';
 import { PostChange } from '../hooks/postChange.ts';
 import { RefreshedList } from '../hooks/refreshedList.ts';
 import { blueskyItemKey, savedReadyListKind } from '../hooks/savedLists.ts';
-import { isAtTop, scrollToTop, useShowAtTop } from '../hooks/scrollTop.ts';
+import { scrollToTop, useIsAtTop, useShowAtTop } from '../hooks/scrollTop.ts';
 import { useBlueskyQuoteDialog } from '../hooks/useBlueskyQuoteDialog.ts';
 import { useBlueskyUriActions } from '../hooks/useBlueskyUriActions.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
@@ -53,6 +53,7 @@ export const BlueskyPostList = ({ saveAs, load, emptyMessage, failureMessage }: 
   );
   const generationRef = useRef<number | null>(null);
   const loadingCursorRef = useRef<string | undefined>(undefined);
+  const isAtTop = useIsAtTop();
 
   const { actions: uriActions, replyDialog } = useBlueskyUriActions();
   const quoteDialog = useBlueskyQuoteDialog();

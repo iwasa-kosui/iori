@@ -418,6 +418,68 @@ describe('画面を離れて戻ったとき', () => {
     expect(shownPosts()).toContain(readingId);
   });
 
+  it('ホームの更新の応答が離れた後に届いても、戻ったときに新着を知らせる', async () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function(this: Element) {
+      const index = [...document.querySelectorAll('[data-item-key]')].indexOf(this);
+      const top = index * 100 - window.scrollY;
+      return { top, bottom: top + 100, width: 100, height: 100 } as DOMRect;
+    });
+    open(HomeScreen, '/');
+    await settle();
+    scrollTo(530);
+    await settle();
+    open(NotificationsScreen, '/notifications');
+    await settle();
+    overrides = [
+      [
+        /^\/api\/v1\/timelines\/home/,
+        (url, init) =>
+          url.searchParams.get('since_id') === 'post-0'
+            ? [{ ...statusAt(-1), id: 'post-900' }]
+            : pageOfStatuses(url, init),
+      ],
+      ...overrides,
+    ];
+    holdResponses();
+    open(HomeScreen, '/');
+    await settle(2);
+    open(NotificationsScreen, '/notifications');
+    await releaseResponses();
+
+    open(HomeScreen, '/');
+    await settle();
+
+    expect(newItemsButton()).toEqual(['1件の新しい投稿']);
+  });
+
+  it('ホームの続きを待つ間に離れても、切り詰めた一覧に離れた位置の続きを足さない', async () => {
+    const wait = gate();
+    const pages = statusPages(400);
+    let isWaiting = false;
+    overrides = [
+      [/^\/api\/v1\/timelines\/home/, async (url, init) => {
+        if (url.searchParams.get('max_id') === 'post-359') {
+          isWaiting = true;
+          await wait.opened;
+        }
+        return pages(url, init);
+      }],
+      ...overrides,
+    ];
+    open(HomeScreen, '/');
+    await settle(400);
+    expect(isWaiting).toBe(true);
+    open(NotificationsScreen, '/notifications');
+    await settle();
+
+    wait.open();
+    await settle();
+    open(HomeScreen, '/');
+    await settle(400);
+
+    expect(shownPosts()).toEqual(Array.from({ length: 400 }, (_, index) => `post-${index}`));
+  });
+
   it('続きを待つ間に一覧が置き換わっても、間を抜かずに続きを読み込む', async () => {
     const itemsFrom = (prefix: string) =>
       Array.from({ length: PAGE_SIZE }, (_, index) => ({
@@ -502,6 +564,114 @@ describe('画面を離れて戻ったとき', () => {
     expect(saved).toEqual(['notification-10', 'notification-12']);
     expect(newItemsButton()).toEqual([]);
     expect(document.querySelector('[data-kbd-item]')?.getAttribute('data-kbd-item')).toBe('notification-12');
+  });
+
+  const followAt = (index: number): Notification => ({
+    ...notification,
+    id: `notification-${index}`,
+    type: 'follow',
+    status: undefined,
+  } as unknown as Notification);
+  const unreadLabels = () =>
+    [...document.querySelectorAll('[data-kbd-item]')].filter((item) => item.textContent?.includes('未読')).map((item) =>
+      item.getAttribute('data-kbd-item')
+    );
+
+  it('通知の応答が画面を離れた後に届いても、既読にせず、戻ったときに未読として出す', async () => {
+    const saved: string[] = [];
+    let newest = 3;
+    let unread = 0;
+    overrides = [
+      [/^\/api\/v1\/markers/, (_url, init) => {
+        saved.push(JSON.parse(String(init?.body)).notifications.last_read_id);
+        return {};
+      }],
+      [/^\/api\/v1\/notifications\/unread_count/, () => ({ count: unread })],
+      [/^\/api\/v1\/notifications$/, () => Array.from({ length: newest }, (_, index) => followAt(newest - index))],
+      ...overrides,
+    ];
+    open(NotificationsScreen, '/notifications');
+    await settle();
+    open(LikedPostsScreen, '/likes');
+    await settle();
+    newest = 4;
+    unread = 1;
+    holdResponses();
+    open(NotificationsScreen, '/notifications');
+    await settle(2);
+    open(LikedPostsScreen, '/likes');
+    await releaseResponses();
+    expect(saved).toEqual(['notification-3']);
+
+    holdResponses();
+    open(NotificationsScreen, '/notifications');
+
+    expect(unreadLabels()).toEqual(['notification-4']);
+  });
+
+  it.each<readonly [string, FC<ScreenProps>, RegExp, string]>([
+    ['/likes', LikedPostsScreen, /^\/api\/v1\/favourites/, '本文0。'],
+    ['/federated', FederatedTimelineScreen, /^\/api\/v1\/timelines\/public/, '本文0。'],
+    ['/feeds', BlueskyFeedsScreen, /^\/api\/iori\/v1\/bluesky\/feeds\/posts/, 'b1の本文。'],
+  ])('%s の更新の応答が離れた後に届いたら、離れた時点の位置で新着の扱いを決める', async (url, Screen, api, first) => {
+    const pages = (isNew: boolean): Override => [
+      api,
+      (requested, init) => {
+        if (url === '/feeds') {
+          const ids = isNew ? ['b2', 'b1'] : ['b1'];
+          return {
+            items: ids.map((id) => ({ ...blueskyItem, feedItemId: id, uri: id, text: `${id}の本文。` })),
+            cursor: null,
+          };
+        }
+        const page = pageOfStatuses(requested, init) as Status[];
+        return isNew && !requested.searchParams.has('max_id')
+          ? [{ ...statusAt(900), id: 'post-900' }, ...page.slice(0, -1)]
+          : page;
+      },
+    ];
+    const base = overrides;
+    overrides = [pages(false), ...base];
+    open(Screen, url);
+    await settle();
+    open(NotificationsScreen, '/notifications');
+    await settle();
+    overrides = [pages(true), ...base];
+    holdResponses();
+    open(Screen, url);
+    scrollTo(800);
+    await settle(2);
+    open(NotificationsScreen, '/notifications');
+    scrollTo(0);
+    await releaseResponses();
+
+    holdResponses();
+    open(Screen, url);
+    scrollTo(800);
+
+    expect(document.querySelector('[data-kbd-item]')?.textContent).toContain(first);
+  });
+
+  it('連合タイムラインを保存した一覧から始めたら、リレーの一覧を待たずに続きを読み込む', async () => {
+    const base = overrides;
+    overrides = [
+      [
+        /^\/api\/v1\/timelines\/public/,
+        (url, init) => url.searchParams.has('max_id') ? never() : pageOfStatuses(url, init),
+      ],
+      ...base,
+    ];
+    open(FederatedTimelineScreen, '/federated');
+    await settle();
+    expect(shownPosts()).toHaveLength(PAGE_SIZE);
+    open(NotificationsScreen, '/notifications');
+    await settle();
+    overrides = [[/^\/api\/iori\/v1\/relays/, never], ...base];
+
+    open(FederatedTimelineScreen, '/federated');
+    await settle();
+
+    expect(shownPosts()).toHaveLength(TOTAL);
   });
 
   it.each<readonly [string, FC<ScreenProps>, RegExp]>([

@@ -18,7 +18,7 @@ import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { NotificationItem, ReactionsNotificationItem } from '../components/NotificationItem.tsx';
 import { cardClass, pageTitleClass, secondaryButtonClass, textButtonClass } from '../components/styles.ts';
 import { canStartPageLoadMore } from '../hooks/loadMoreGuard.ts';
-import { isAtTop, scrollToTop, useShowAtTop } from '../hooks/scrollTop.ts';
+import { scrollToTop, useIsAtTop, useShowAtTop } from '../hooks/scrollTop.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { ITEM_ATTRIBUTE } from '../keyboard/attributes.ts';
@@ -38,7 +38,7 @@ const readCachedNotifications = (): NotificationFeed | null => {
 
 const savedFeedKind = savedKind<NotificationFeed | null>({
   countOf: (feed) => feed?.notifications.length ?? 0,
-  toSaved: (feed) => feed === null ? undefined : NotificationFeed.seen(feed),
+  toSaved: (feed, moment) => feed === null ? undefined : moment === 'leaving' ? NotificationFeed.seen(feed) : feed,
   withPostChange: (feed, change) => feed === null ? null : NotificationFeed.changePosts(feed, change),
 });
 
@@ -52,6 +52,7 @@ export const NotificationsScreen = () => {
   const [isRefreshed, setIsRefreshed] = useState(false);
   const isMarkedRef = useRef(false);
   const loadingCursorRef = useRef<string | undefined>(undefined);
+  const isAtTop = useIsAtTop();
   const blueskyStatus = useBlueskyStatus('notifications:blueskyStatus');
   useListShortcuts('notifications');
 

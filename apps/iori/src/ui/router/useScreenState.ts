@@ -24,6 +24,7 @@ const createSlot = <T>(
   initial: () => T,
   firstKey: string | undefined,
 ) => {
+  let trim: (value: T) => T = (value) => value;
   const owner = Symbol(name);
   const epoch = screenStore.epoch();
   const restored = name === undefined || firstKey === undefined ? undefined : screenStore.read<T>(firstKey, name);
@@ -48,8 +49,9 @@ const createSlot = <T>(
   return {
     first: latest,
     isRestored: restored !== undefined,
-    renderWith: (next: (value: T) => void) => {
+    renderWith: (next: (value: T) => void, nextTrim: ((value: T) => T) | undefined) => {
       render = next;
+      if (nextTrim !== undefined) trim = nextTrim;
     },
     set: (action: Action<T>): void => {
       if (isShown) {
@@ -74,7 +76,8 @@ const createSlot = <T>(
     },
     leave: (): void => {
       isShown = false;
-      const saved = entry(fitting);
+      const trimmed = trim(latest);
+      const saved = entry(fits(trimmed) ? trimmed : fitting);
       if (saved !== undefined) screenStore.save(saved, epoch);
     },
   };
@@ -87,13 +90,15 @@ export const useScreenState = <T>(
   name: string | undefined,
   initial: () => T,
   kind: SavedKind<T> = plain as SavedKind<T>,
+  /** 画面を離れるときに、残す分だけに切り詰める */
+  trimOnLeave?: (value: T) => T,
 ): readonly [T, (action: Action<T>) => void, boolean] => {
   const url: PageUrl | undefined = globalThis.window?.location;
   const screenPath = useContext(ScreenPath) ?? url?.pathname;
   const key = screenPath === undefined || url === undefined ? undefined : screenKeyOf(screenPath, url, kind.scope);
   const [slot] = useState(() => createSlot(name, kind, initial, key));
   const [value, setValue] = useState<T>(() => slot.first);
-  slot.renderWith((next) => setValue(() => next));
+  slot.renderWith((next) => setValue(() => next), trimOnLeave);
 
   useLayoutEffect(() => {
     slot.enter(key);

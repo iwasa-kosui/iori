@@ -482,7 +482,7 @@ const Composer = () => {
 
 const ServerTimeline = () => {
   const [isLoading, setIsLoading] = useState(true);
-  const { items: posts, loadFirstPage } = usePublicTimeline('local', !isLoading);
+  const { items: posts, loadFirstPage } = usePublicTimeline('local', () => !isLoading);
   const actions = useStatusListActions();
   const reply = useReplyDialog();
   const [isLoggedIn, setIsLoggedIn] = useState(false);

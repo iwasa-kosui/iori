@@ -28,7 +28,10 @@ import { useScreenState } from '../router/useScreenState.ts';
 export const FederatedTimelineScreen = () => {
   useListShortcuts('posts');
   const [isLoading, setIsLoading] = useState(true);
-  const { items, newItems, isRestored, loadFirstPage } = usePublicTimeline('remote', !isLoading);
+  const { items, newItems, isRestored, loadFirstPage } = usePublicTimeline(
+    'remote',
+    (isListRestored) => !isLoading || isListRestored,
+  );
   const actions = useStatusListActions();
   const reply = useReplyDialog();
   const [relays, setRelays] = useScreenState<readonly Relay[]>('federated:relays', () => []);

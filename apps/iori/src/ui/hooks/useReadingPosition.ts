@@ -25,6 +25,7 @@ export type UseReadingPositionReturn = Readonly<{
   enteringKeys: ReadonlySet<string>;
   scrollToTop: () => void;
   keepPosition: () => void;
+  readAnchor: () => ReadingAnchor | undefined;
   saved: SavedReading;
 }>;
 
@@ -112,6 +113,11 @@ export const useReadingPosition = (
     const delta = scrollCorrection(anchor, element.getBoundingClientRect().top);
     if (delta !== 0) window.scrollBy(0, delta);
   }, []);
+
+  const readAnchor = useCallback(
+    () => isRestoringRef.current === true ? anchorRef.current ?? undefined : captureAnchor(),
+    [],
+  );
 
   useLayoutEffect(() => {
     const keys = items.map(homeItemKey);
@@ -236,6 +242,7 @@ export const useReadingPosition = (
     enteringKeys,
     scrollToTop,
     keepPosition: applyAnchor,
+    readAnchor,
     saved,
   } as const;
 };

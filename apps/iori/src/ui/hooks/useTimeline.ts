@@ -15,6 +15,7 @@ import { writeMeCache } from '../api/pageCache.ts';
 import { showToast } from '../components/toast.ts';
 import { postChangeLog } from '../router/postChanges.ts';
 import { MAX_ITEMS, savedKind } from '../router/screenStore.ts';
+import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 import { useScreenState } from '../router/useScreenState.ts';
 import { clearViewerData } from '../router/viewerData.ts';
 import { currentGeneration, isStaleGeneration, startGeneration } from './generation.ts';
@@ -76,8 +77,10 @@ export type UseTimelineReturn = Readonly<{
   blueskyLoadFailed: boolean;
   prependPost: (status: Status) => void;
   updateMe: (me: CredentialAccount) => void;
-  trimTo: (anchorKey: string | undefined) => void;
 }>;
+
+const cursorOf = ({ nextMaxId, bluesky }: TimelineData): string | undefined =>
+  homeFeedCursor(nextMaxId, bluesky.cursor);
 
 const errorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error);
 
@@ -101,11 +104,20 @@ const timelineKind = savedKind<TimelineState>({
   },
 });
 
-export const useTimeline = (readSnapshot: () => HomeSnapshot | undefined): UseTimelineReturn => {
+const trimmedState = (state: TimelineState, anchorKey: string | undefined): TimelineState =>
+  state.status === 'success'
+    ? { status: 'success', data: { ...state.data, ...trimPagingForReturn(state.data, anchorKey) } }
+    : state;
+
+export const useTimeline = (
+  readSnapshot: () => HomeSnapshot | undefined,
+  readAnchorKey: () => string | undefined,
+): UseTimelineReturn => {
   const [state, setState] = useScreenState<TimelineState>(
     'home:timeline',
     () => initialStateOf(readSnapshot()),
     timelineKind,
+    (current) => trimmedState(current, readAnchorKey()),
   );
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -120,6 +132,7 @@ export const useTimeline = (readSnapshot: () => HomeSnapshot | undefined): UseTi
     state.status === 'success' ? state.data.bluesky.cursor : undefined,
   );
   const generationRef = useRef(0);
+  const { isShown } = useScreenNavigation();
 
   const loadAccountLists = useCallback(async (accountId: string, generation: number) => {
     try {
@@ -156,7 +169,8 @@ export const useTimeline = (readSnapshot: () => HomeSnapshot | undefined): UseTi
         ]),
         fetchVerifyCredentials(),
       ]);
-      if (isStaleGeneration(generationRef, generation)) return undefined;
+      // 離れた後に足すと、戻ったときに新着を知らせられない。戻ると取得し直す
+      if (isStaleGeneration(generationRef, generation) || !isShown()) return undefined;
       if (statusesResult.status === 'rejected') throw statusesResult.reason;
       setBlueskyLoadFailed(blueskyResult.status === 'rejected');
       const replayOnBluesky = (items: readonly IoriBlueskyTimelineItemBody[]) =>
@@ -179,7 +193,6 @@ export const useTimeline = (readSnapshot: () => HomeSnapshot | undefined): UseTi
       nextMaxIdRef.current = paging.nextMaxId;
       blueskyCursorRef.current = paging.bluesky.cursor;
       writeMeCache(me);
-      // 画面を離れた後の stateRef は古いので、保存した一覧に足す
       setState((prev) => {
         const data = prev.status === 'success' ? prev.data : current;
         const base = { ...data, bluesky: withLatestBluesky(data.bluesky, latestBluesky) };
@@ -249,7 +262,7 @@ export const useTimeline = (readSnapshot: () => HomeSnapshot | undefined): UseTi
           blueskyCursorRef.current = undefined;
         }
         setState((prev) => stateAfterFirstPageFailure(prev, keepsTimeline, isUnauthorized, errorMessage(error)));
-        if (notice !== undefined) showToast(notice, 'error');
+        if (notice !== undefined && isShown()) showToast(notice, 'error');
         return 'failed';
       }
     },
@@ -291,7 +304,8 @@ export const useTimeline = (readSnapshot: () => HomeSnapshot | undefined): UseTi
       nextMaxIdRef.current = advance.nextMaxId;
       blueskyCursorRef.current = advance.blueskyCursor;
       setState((prev) => {
-        if (prev.status !== 'success') return prev;
+        // 画面を離れるときに切り詰めた一覧は、続きの位置が変わっている
+        if (prev.status !== 'success' || !isCurrentCursor(cursor, cursorOf(prev.data))) return prev;
         return { status: 'success', data: { ...prev.data, ...pagingAfterLoadMore(prev.data, advance) } };
       });
     } catch (error) {
@@ -319,14 +333,6 @@ export const useTimeline = (readSnapshot: () => HomeSnapshot | undefined): UseTi
     setState((prev) => prev.status === 'success' ? { status: 'success', data: { ...prev.data, me } } : prev);
   }, []);
 
-  const trimTo = useCallback((anchorKey: string | undefined) => {
-    setState((prev) =>
-      prev.status === 'success'
-        ? { status: 'success', data: { ...prev.data, ...trimPagingForReturn(prev.data, anchorKey) } }
-        : prev
-    );
-  }, []);
-
   useEffect(() => {
     reload();
   }, [reload]);
@@ -342,6 +348,5 @@ export const useTimeline = (readSnapshot: () => HomeSnapshot | undefined): UseTi
     blueskyLoadFailed,
     prependPost,
     updateMe,
-    trimTo,
   } as const;
 };
