@@ -97,7 +97,7 @@ describe('postedMessage', () => {
   it('skipped なら理由を添える', () => {
     expect(postedMessage('both', crosspost({ status: 'skipped', skip_reason: 'content_warning', retrying: false })))
       .toBe(
-        'Fediverse に投稿しました。Bluesky には送っていません（この投稿の当時は、CW 付きの投稿を Bluesky に送っていませんでした）',
+        'Fediverse に投稿しました。Bluesky には送っていません（この投稿の当時は、注意書き付きの投稿を Bluesky に送っていませんでした）',
       );
   });
 

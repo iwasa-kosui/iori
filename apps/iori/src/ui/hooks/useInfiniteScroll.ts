@@ -7,6 +7,7 @@ type UseInfiniteScrollProps = Readonly<{
   onLoadMore: (cursor: string) => void;
   debounceMs?: number;
   isFirstPageSettled?: boolean;
+  canAutoLoad?: boolean;
 }>;
 
 export const useInfiniteScroll = ({
@@ -14,6 +15,7 @@ export const useInfiniteScroll = ({
   onLoadMore,
   debounceMs = 100,
   isFirstPageSettled = true,
+  canAutoLoad = true,
 }: UseInfiniteScrollProps): void => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const timeoutRef = useRef<any>(undefined);
@@ -39,6 +41,7 @@ export const useInfiniteScroll = ({
         isNearEnd: isFirstPageSettled && isNearDocumentEnd(),
         isAutomatic,
         lastAutoLoadedCursor: lastAutoLoadedCursorRef.current ?? undefined,
+        canAutoLoad,
       });
       if (decision.kind === 'skip') return;
       if (decision.kind === 'debounced') {
@@ -62,5 +65,5 @@ export const useInfiniteScroll = ({
         clearTimeout(timeoutRef.current);
       }
     };
-  }, [nextCursor, onLoadMore, debouncedLoadMore, isFirstPageSettled]);
+  }, [nextCursor, onLoadMore, debouncedLoadMore, isFirstPageSettled, canAutoLoad]);
 };

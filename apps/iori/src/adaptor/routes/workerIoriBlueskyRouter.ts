@@ -770,7 +770,7 @@ export const createWorkerIoriBlueskyRouter = ({
         }
         const body = await readRequestBody(c);
         if ((bodyString(body, 'spoiler_text') ?? '').trim() !== '' || bodyBoolean(body, 'sensitive')) {
-          return c.json({ error: 'Bluesky だけの投稿では CW とセンシティブ指定を使えません' }, 422);
+          return c.json({ error: 'Bluesky だけの投稿では注意書きとセンシティブ指定を使えません' }, 422);
         }
         if (body['visibility'] !== undefined && body['visibility'] !== 'public') {
           return c.json({ error: 'Bluesky だけの投稿は公開でしか送れません' }, 422);

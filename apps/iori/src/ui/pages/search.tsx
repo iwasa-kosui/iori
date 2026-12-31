@@ -250,6 +250,8 @@ const SearchPage = () => {
         tabs={SEARCH_SOURCE_TABS.map((tab) => ({ id: tab.source, label: tab.label }))}
         selected={source}
         onSelect={handleSelectSource}
+        // 390px の幅で3つのタブがはみ出さないようにする
+        class='mb-4 [&>button]:px-3 [&>button]:text-sm sm:[&>button]:px-4 sm:[&>button]:text-base'
       />
 
       {source === 'bluesky-posts' && <BlueskyPostSearchResults submitted={submitted} />}
