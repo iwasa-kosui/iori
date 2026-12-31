@@ -5,6 +5,8 @@ import { Schema } from '../../helper/schema.ts';
 import { AggregateEvent, type DomainEvent } from '../aggregate/event.ts';
 import type { Agg } from '../aggregate/index.ts';
 import { Instant } from '../instant/instant.ts';
+import type { SessionExpiredError } from '../session/session.ts';
+import type { SessionId } from '../session/sessionId.ts';
 import { UserId } from '../user/userId.ts';
 import { OAuthApplicationId } from './ids.ts';
 import type { ParseResult } from './oauthError.ts';
@@ -52,7 +54,12 @@ export type AuthorizationCodeConsumed = AuthorizationCodeEvent<
   'authorizationCode.consumed',
   { codeHash: SecretHash; consumedAt: Instant }
 >;
-export type AuthorizationCodeIssuedStore = Agg.Store<AuthorizationCodeIssued>;
+/** 認可の途中で失効したセッションのコードは保存しない */
+export type AuthorizationCodeIssuedStore = Readonly<{
+  store: (
+    issuance: Readonly<{ issued: AuthorizationCodeIssued; issuedBy: SessionId }>,
+  ) => RA<void, SessionExpiredError>;
+}>;
 export type AuthorizationCodeConsumedStore = Readonly<{
   store: (event: AuthorizationCodeConsumed) => RA<boolean, never>;
 }>;

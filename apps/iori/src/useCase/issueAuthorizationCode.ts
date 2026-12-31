@@ -66,7 +66,7 @@ const create = ({
           ? RA.ok(issued.val)
           : RA.err(OAuthError.create('invalid_request', 'The authorization request is invalid.'));
       }),
-      RA.andThrough(({ issued }) => authorizationCodeIssuedStore.store(issued)),
+      RA.andThrough(({ issued, sessionId }) => authorizationCodeIssuedStore.store({ issued, issuedBy: sessionId })),
       RA.map(({ code, request }): Ok => ({ code, redirectUri: request.redirectUri })),
     );
   };

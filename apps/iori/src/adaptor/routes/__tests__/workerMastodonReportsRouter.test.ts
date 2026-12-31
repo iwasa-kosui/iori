@@ -178,6 +178,7 @@ describe('POST /api/v1/reports', () => {
             applicationId: null,
             userId: UserId.generate(),
             sessionId: null,
+            accessTokenId: null,
             scopes: [],
           });
           await next();

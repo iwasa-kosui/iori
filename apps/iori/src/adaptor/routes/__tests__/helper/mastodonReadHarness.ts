@@ -1113,7 +1113,6 @@ export const setupReadApi = (
             relaySubscriptionRequestedStore: createD1RelaySubscriptionRequestedStore(db),
           }),
           subscribePushUseCase: SubscribePushUseCase.create({
-            sessionResolver,
             userResolver,
             pushSubscriptionCreatedStore: createD1PushSubscriptionCreatedStore(db),
             pushSubscriptionResolverByEndpoint: createD1PushSubscriptionResolverByEndpoint(db),

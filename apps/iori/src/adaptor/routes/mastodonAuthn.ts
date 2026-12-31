@@ -2,7 +2,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie } from 'hono/cookie';
 
 import { Instant } from '../../domain/instant/instant.ts';
-import type { OAuthApplicationId } from '../../domain/oauth/ids.ts';
+import type { AccessTokenId, OAuthApplicationId } from '../../domain/oauth/ids.ts';
 import { Scope } from '../../domain/oauth/scope.ts';
 import type { SessionResolver } from '../../domain/session/session.ts';
 import { SessionId } from '../../domain/session/sessionId.ts';
@@ -15,6 +15,7 @@ export type MastodonPrincipal = Readonly<{
   applicationId: OAuthApplicationId | null;
   userId: UserId | null;
   sessionId: SessionId | null;
+  accessTokenId: AccessTokenId | null;
   scopes: ReadonlyArray<Scope>;
 }>;
 
@@ -92,6 +93,7 @@ export const createMastodonAuthn = (
           applicationId: verified.val.applicationId,
           userId: verified.val.userId,
           sessionId: null,
+          accessTokenId: verified.val.accessTokenId,
           scopes: verified.val.scopes,
         },
       };
@@ -114,6 +116,7 @@ export const createMastodonAuthn = (
         applicationId: null,
         userId: session.val.userId,
         sessionId: sessionId.val,
+        accessTokenId: null,
         scopes: Scope.fullAccess,
       },
     };

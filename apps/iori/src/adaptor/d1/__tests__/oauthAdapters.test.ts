@@ -8,8 +8,10 @@ import { OAuthApplication } from '../../../domain/oauth/oauthApplication.ts';
 import { RedirectUri } from '../../../domain/oauth/redirectUri.ts';
 import { Scope } from '../../../domain/oauth/scope.ts';
 import { Secret } from '../../../domain/oauth/secret.ts';
+import { SessionId } from '../../../domain/session/sessionId.ts';
 import { UserId } from '../../../domain/user/userId.ts';
 import { ExchangeTokenUseCase } from '../../../useCase/exchangeToken.ts';
+import { IssueAuthorizationCodeUseCase } from '../../../useCase/issueAuthorizationCode.ts';
 import { RegisterOAuthApplicationUseCase } from '../../../useCase/registerOAuthApplication.ts';
 import { createD1AccessTokenIssuedStore } from '../oauth/accessTokenIssuedStore.ts';
 import {
@@ -25,6 +27,7 @@ import {
   createD1OAuthApplicationResolver,
   createD1OAuthApplicationResolverByClientId,
 } from '../oauth/oauthApplicationResolvers.ts';
+import { createD1SessionResolver } from '../session/sessionResolver.ts';
 import { createSqliteD1Fixture } from './sqliteFixture.ts';
 
 const fixtures: ReturnType<typeof createSqliteD1Fixture>[] = [];
@@ -38,6 +41,13 @@ const setup = () => {
   const userId = UserId.generate();
   fixture.sqlite.prepare('INSERT INTO users(userId,username) VALUES (?,?)').run(userId, 'kosui');
   return { ...fixture, userId, now: Instant.now() };
+};
+
+const addSession = (ctx: ReturnType<typeof setup>) => {
+  const sessionId = SessionId.generate();
+  ctx.sqlite.prepare('INSERT INTO sessions(sessionId,userId,expires) VALUES (?,?,?)')
+    .run(sessionId, ctx.userId, ctx.now + 60_000);
+  return sessionId;
 };
 
 const registerApplication = async (ctx: ReturnType<typeof setup>) => {
@@ -111,7 +121,7 @@ const issueCode = async (
     codeChallengeMethod: null,
   });
   if (!issued.ok) throw new Error('issue failed');
-  await createD1AuthorizationCodeIssuedStore(ctx.db).store(issued.val);
+  await createD1AuthorizationCodeIssuedStore(ctx.db).store({ issued: issued.val, issuedBy: addSession(ctx) });
   return issued.val;
 };
 
@@ -135,6 +145,52 @@ describe('D1 authorization code adapters', () => {
       'authorizationCode.consumed',
     );
     expect(consumedEvents).toHaveLength(1);
+  });
+});
+
+describe('D1 での認可コードの発行とセッションの失効の競合', () => {
+  const authorize = async (interrupt: (ctx: ReturnType<typeof setup>) => void) => {
+    const ctx = setup();
+    const { aggregateState: application } = await registerApplication(ctx);
+    const sessionId = addSession(ctx);
+    const authorizationCodeIssuedStore = createD1AuthorizationCodeIssuedStore(ctx.db);
+    const result = await IssueAuthorizationCodeUseCase.create({
+      sessionResolver: createD1SessionResolver(ctx.db),
+      oauthApplicationResolverByClientId: createD1OAuthApplicationResolverByClientId(ctx.db),
+      authorizationCodeIssuedStore: {
+        store: (...issuance) => {
+          interrupt(ctx);
+          return authorizationCodeIssuedStore.store(...issuance);
+        },
+      },
+    }).run({
+      sessionId,
+      clientId: application.clientId,
+      redirectUri: 'https://app.example/cb',
+      scope: 'read',
+      codeChallenge: undefined,
+      codeChallengeMethod: undefined,
+    });
+    const codes = ctx.sqlite.prepare('SELECT userId FROM oauth_authorization_codes').all();
+    const events = ctx.sqlite.prepare('SELECT eventId FROM domain_events WHERE eventName = ?')
+      .all('authorizationCode.issued');
+    return { ctx, result, codes, events };
+  };
+
+  it('認可したセッションが残っていれば、コードとイベントを保存する', async () => {
+    const { ctx, result, codes, events } = await authorize(() => {});
+
+    expect(result.ok).toBe(true);
+    expect(codes).toEqual([{ userId: ctx.userId }]);
+    expect(events).toHaveLength(1);
+  });
+
+  it('保存の前にセッションが消えたら、コードもイベントも保存しない', async () => {
+    const { result, codes, events } = await authorize((ctx) => ctx.sqlite.prepare('DELETE FROM sessions').run());
+
+    expect(result).toMatchObject({ ok: false, err: { type: 'SessionExpiredError' } });
+    expect(codes).toEqual([]);
+    expect(events).toEqual([]);
   });
 });
 

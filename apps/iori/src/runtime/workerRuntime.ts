@@ -1219,7 +1219,6 @@ export const createWorkerRuntimePorts = async (
       postVersionsResolver: createD1PostVersionsResolverByPostId(db),
       deletePostUseCase,
       subscribePushUseCase: SubscribePushUseCase.create({
-        sessionResolver,
         userResolver,
         pushSubscriptionCreatedStore: createD1PushSubscriptionCreatedStore(db),
         pushSubscriptionResolverByEndpoint: createD1PushSubscriptionResolverByEndpoint(db),
