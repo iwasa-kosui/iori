@@ -173,7 +173,6 @@ import { createD1RegistrationModeChangedStore } from '../adaptor/d1/registration
 import { createD1RegistrationModeResolver } from '../adaptor/d1/registration/registrationModeResolver.ts';
 import { createD1AcceptedRelaysResolver } from '../adaptor/d1/relay/acceptedRelaysResolver.ts';
 import { createD1AllRelaysResolver } from '../adaptor/d1/relay/allRelaysResolver.ts';
-import { createD1RelayDeletedStore } from '../adaptor/d1/relay/relayDeletedStore.ts';
 import { createD1RelayResolver } from '../adaptor/d1/relay/relayResolver.ts';
 import { createD1RelayResolverByActorUri } from '../adaptor/d1/relay/relayResolverByActorUri.ts';
 import { createD1RelayResolverByInboxUrl } from '../adaptor/d1/relay/relayResolverByInboxUrl.ts';
@@ -246,7 +245,6 @@ import { DeleteBookmarkUseCase } from '../useCase/deleteBookmark.ts';
 import { DeleteMuteUseCase } from '../useCase/deleteMute.ts';
 import { DeletePasskeyUseCase } from '../useCase/deletePasskey.ts';
 import { DeletePostUseCase } from '../useCase/deletePost.ts';
-import { DeleteRelayUseCase } from '../useCase/deleteRelay.ts';
 import { DismissNotificationUseCase } from '../useCase/dismissNotification.ts';
 import { EditArticleUseCase } from '../useCase/editArticle.ts';
 import { EditDigestTopicUseCase } from '../useCase/editDigestTopic.ts';
@@ -1051,10 +1049,6 @@ export const createWorkerRuntimePorts = async (
       unsubscribeRelayUseCase: UnsubscribeRelayUseCase.create({
         relayResolver: createD1RelayResolver(db),
         relayUnsubscribedStore: createD1RelayUnsubscribedStore(db),
-      }),
-      deleteRelayUseCase: DeleteRelayUseCase.create({
-        relayResolver: createD1RelayResolver(db),
-        relayDeletedStore: createD1RelayDeletedStore(db),
       }),
       allRelaysResolver: createD1AllRelaysResolver(db),
       isInstanceAdmin,

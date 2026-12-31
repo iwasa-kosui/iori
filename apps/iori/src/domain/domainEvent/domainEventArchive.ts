@@ -129,7 +129,6 @@ export const ARCHIVE_PLAIN_EVENT_NAMES = [
   'registrationInvite.redeemed',
   'registrationInvite.revoked',
   'registrationPolicy.modeChanged',
-  'relay.deleted',
   'relay.subscriptionAccepted',
   'relay.subscriptionRequested',
   'relay.unsubscribed',

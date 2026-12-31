@@ -13,7 +13,6 @@ import type { Interactor } from '../../domain/postInteraction/postInteractions.t
 import type { AllRelaysResolver } from '../../domain/relay/relay.ts';
 import { RelayId } from '../../domain/relay/relayId.ts';
 import type { UserId } from '../../domain/user/userId.ts';
-import type { DeleteRelayUseCase } from '../../useCase/deleteRelay.ts';
 import type { FetchRemoteContextUseCase } from '../../useCase/fetchRemoteContext.ts';
 import type { FetchRemoteOutboxUseCase } from '../../useCase/fetchRemoteOutbox.ts';
 import type { GetPostInteractionsUseCase } from '../../useCase/getPostInteractions.ts';
@@ -45,7 +44,6 @@ export type WorkerIoriActionsRouterDeps = Readonly<{
   listRemoteActorFollowsUseCase: ListRemoteActorFollowsUseCase;
   subscribeRelayUseCase: SubscribeRelayUseCase;
   unsubscribeRelayUseCase: UnsubscribeRelayUseCase;
-  deleteRelayUseCase: DeleteRelayUseCase;
   subscribePushUseCase: SubscribePushUseCase;
   allRelaysResolver: AllRelaysResolver;
   isInstanceAdmin: IsInstanceAdmin;
@@ -139,7 +137,6 @@ export const createWorkerIoriActionsRouter = ({
   listRemoteActorFollowsUseCase,
   subscribeRelayUseCase,
   unsubscribeRelayUseCase,
-  deleteRelayUseCase,
   subscribePushUseCase,
   allRelaysResolver,
   isInstanceAdmin,
@@ -384,7 +381,7 @@ export const createWorkerIoriActionsRouter = ({
         ctx: createContext(c.req.raw),
       });
       return subscribed.ok
-        ? c.json({ success: true, relay: subscribed.val })
+        ? c.json({ success: true, relay: subscribed.val.relay, follow: subscribed.val.follow })
         : c.json({ error: `Failed to subscribe to relay: ${JSON.stringify(subscribed.err)}` }, 400);
     })
     .post('/iori/v1/relays/:relayId/unsubscribe', authn.requireUser(write), async (c) => {
@@ -397,17 +394,6 @@ export const createWorkerIoriActionsRouter = ({
         : unsubscribed.err.type === 'RelayNotFoundError'
         ? c.json(recordNotFound, 404)
         : c.json({ error: unsubscribed.err.message }, 409);
-    })
-    .delete('/iori/v1/relays/:relayId', authn.requireUser(write), async (c) => {
-      if (!await isAdmin(c)) return c.json(forbidden, 403);
-      const relayId = RelayId.parse(c.req.param('relayId'));
-      if (!relayId.ok) return c.json(recordNotFound, 404);
-      const deleted = await deleteRelayUseCase.run({ relayId: relayId.val });
-      return deleted.ok
-        ? c.json({ success: true })
-        : deleted.err.type === 'RelayNotFoundError'
-        ? c.json(recordNotFound, 404)
-        : c.json({ error: deleted.err.message }, 409);
     })
     .post('/iori/v1/push/subscribe', authn.requireUser(push), async (c) => {
       const userId = getMastodonPrincipal(c)?.userId;

@@ -25,10 +25,13 @@ describe('addRelay', () => {
     });
   });
 
-  it('ほかの操作で解除されて Follow を送らなかったときは、成功にしない', async () => {
-    stubFetch(Response.json({ success: true, relay: { status: 'unsubscribed' } }));
+  it.each([
+    ['failed', '購読の申請をリレーに送信できませんでした。再送してください'],
+    ['skipped', 'ほかの操作でリレーの状態が変わりました。もう一度お試しください'],
+  ])('Follow を送れなかった %s の応答は、成功にしない', async (follow, message) => {
+    stubFetch(Response.json({ success: true, relay: {}, follow }));
 
-    expect(await addRelay('https://relay.example/actor')).toMatchObject({ ok: false });
+    expect(await addRelay('https://relay.example/actor')).toEqual({ ok: false, message });
   });
 });
 

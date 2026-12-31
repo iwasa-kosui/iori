@@ -1,22 +1,21 @@
+import { Accept, Follow } from '@fedify/vocab';
 import { RA } from '@iwasa-kosui/result';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Relay } from '../../../domain/relay/relay.ts';
 import { RelayId } from '../../../domain/relay/relayId.ts';
-import type { RelayFollowUri } from '../../../domain/relay/relayUri.ts';
 import { AcceptRelaySubscriptionUseCase } from '../../../useCase/acceptRelaySubscription.ts';
-import { DeleteRelayUseCase } from '../../../useCase/deleteRelay.ts';
 import { SubscribeRelayUseCase } from '../../../useCase/subscribeRelay.ts';
 import { UnsubscribeRelayUseCase } from '../../../useCase/unsubscribeRelay.ts';
+import { createOnAccept } from '../../fedify/inboxListener/onAccept.ts';
 import { createD1AcceptedRelaysResolver } from '../relay/acceptedRelaysResolver.ts';
-import { createD1RelayDeletedStore } from '../relay/relayDeletedStore.ts';
+import { createD1AllRelaysResolver } from '../relay/allRelaysResolver.ts';
 import { createD1RelayResolver } from '../relay/relayResolver.ts';
 import { createD1RelayResolverByActorUri } from '../relay/relayResolverByActorUri.ts';
 import { createD1RelayResolverByInboxUrl } from '../relay/relayResolverByInboxUrl.ts';
 import { createD1RelaySubscriptionAcceptedStore } from '../relay/relaySubscriptionAcceptedStore.ts';
 import { createD1RelaySubscriptionRequestedStore } from '../relay/relaySubscriptionRequestedStore.ts';
 import { createD1RelayUnsubscribedStore } from '../relay/relayUnsubscribedStore.ts';
-import { createMastodonSeed } from './mastodonSeed.ts';
 import { createSqliteD1Fixture } from './sqliteFixture.ts';
 
 const ACTOR_URI = 'https://relay.example/actor';
@@ -35,43 +34,64 @@ const setup = () => {
   const ctx = {
     getActorKeyPairs: async () => [],
     getActorUri: () => new URL('https://iori.example/users/instance.actor'),
-    getDocumentLoader: async () => async () => ({ document: actorDocument }),
+    getDocumentLoader: async () => async () => {
+      if (actorDocument.inbox === '') throw new Error('not found');
+      return { document: actorDocument };
+    },
     sendActivity,
   } as never;
   const stale = (relay: Relay | undefined) => ({ resolve: () => RA.ok(relay) });
   const byActorUri = createD1RelayResolverByActorUri(db);
   const byId = createD1RelayResolver(db);
 
-  const subscribe = async (relayResolverByActorUri = byActorUri) => {
-    const result = await SubscribeRelayUseCase.create({
+  const byInboxUrl = createD1RelayResolverByInboxUrl(db);
+
+  const request = (
+    { relayActorUri = ACTOR_URI, relayResolverByActorUri = byActorUri, relayResolverByInboxUrl = byInboxUrl } = {},
+  ) =>
+    SubscribeRelayUseCase.create({
       relayResolverByActorUri,
-      relayResolverByInboxUrl: createD1RelayResolverByInboxUrl(db),
+      relayResolverByInboxUrl,
       relaySubscriptionRequestedStore: createD1RelaySubscriptionRequestedStore(db),
-    }).run({ relayActorUri: actorDocument.id, ctx });
+    }).run({ relayActorUri, ctx });
+  const subscribe = async () => {
+    const result = await request();
     if (!result.ok) throw new Error(JSON.stringify(result.err));
-    return result.val;
+    return result.val.relay;
   };
-  const accept = (followUri?: RelayFollowUri | null, relayResolverByActorUri = byActorUri) =>
-    AcceptRelaySubscriptionUseCase.create({
+  const receiveAccept = (followUri: string | null, relayResolverByActorUri = byActorUri) =>
+    createOnAccept({
+      origin: 'https://iori.example',
       relayResolverByActorUri,
-      relaySubscriptionAcceptedStore: createD1RelaySubscriptionAcceptedStore(db),
-    }).run({ relayActorUri: ACTOR_URI, followUri: followUri ?? undefined });
+      acceptRelaySubscriptionUseCase: AcceptRelaySubscriptionUseCase.create({
+        relayResolverByActorUri,
+        relaySubscriptionAcceptedStore: createD1RelaySubscriptionAcceptedStore(db),
+      }),
+    } as never)(
+      ctx,
+      new Accept({
+        actor: new URL(ACTOR_URI),
+        object: new Follow({
+          id: new URL(followUri!),
+          actor: new URL('https://iori.example/users/instance.actor'),
+          object: new URL('https://www.w3.org/ns/activitystreams#Public'),
+        }),
+      }),
+    );
   const unsubscribe = (relayId: RelayId, relayResolver = byId) =>
     UnsubscribeRelayUseCase.create({ relayResolver, relayUnsubscribedStore: createD1RelayUnsubscribedStore(db) })
       .run({ relayId, ctx });
-  const deleteRelay = (relayId: RelayId, relayResolver = byId) =>
-    DeleteRelayUseCase.create({ relayResolver, relayDeletedStore: createD1RelayDeletedStore(db) }).run({ relayId });
 
   return {
     ...fixture,
-    seed: createMastodonSeed(fixture),
     actorDocument,
     sendActivity,
     stale,
+    byActorUri,
+    request,
     subscribe,
-    accept,
+    receiveAccept,
     unsubscribe,
-    deleteRelay,
     rows: () => sqlite.prepare('SELECT * FROM relays').all(),
     events: () =>
       sqlite.prepare('SELECT eventName FROM domain_events ORDER BY rowid').all().map(({ eventName }) => eventName),
@@ -83,7 +103,7 @@ describe('リレーの解除', () => {
   it('解除すると、送った Follow の id で Undo を送り、投稿の配送先から外れる', async () => {
     const t = setup();
     const relay = await t.subscribe();
-    await t.accept(relay.followUri);
+    await t.receiveAccept(relay.followUri);
     expect((await createD1AcceptedRelaysResolver(t.db).resolve()).val).toHaveLength(1);
 
     const result = await t.unsubscribe(relay.relayId);
@@ -138,7 +158,7 @@ describe('リレーの再購読', () => {
   it('解除したリレーを追加すると、同じ行が新しい Follow の id で承認待ちになる', async () => {
     const t = setup();
     const first = await t.subscribe();
-    await t.accept(first.followUri);
+    await t.receiveAccept(first.followUri);
     await t.unsubscribe(first.relayId);
 
     const second = await t.subscribe();
@@ -149,7 +169,7 @@ describe('リレーの再購読', () => {
     expect(t.rows()).toMatchObject([{ status: 'pending', followUri: second.followUri, acceptedAt: null }]);
   });
 
-  it.each(['pending', 'rejected', 'accepted'])('%s のリレーも、保存した新しい id の Follow を送る', async (status) => {
+  it.each(['pending', 'rejected'])('%s のリレーも、保存した新しい id の Follow を送る', async (status) => {
     const t = setup();
     const first = await t.subscribe();
     t.sqlite.prepare('UPDATE relays SET status = ?').run(status);
@@ -158,10 +178,78 @@ describe('リレーの再購読', () => {
 
     expect(second.followUri).not.toBe(first.followUri);
     expect(t.sent().at(-1)?.id?.href).toBe(second.followUri);
-    expect(t.rows()).toMatchObject([{
-      status: status === 'accepted' ? 'accepted' : 'pending',
-      followUri: second.followUri,
-    }]);
+    expect(t.rows()).toMatchObject([{ status: 'pending', followUri: second.followUri }]);
+  });
+
+  it('承認済みのリレーには、保存してある id の Follow をもう一度送る', async () => {
+    const t = setup();
+    const first = await t.subscribe();
+    await t.receiveAccept(first.followUri);
+
+    await t.subscribe();
+
+    expect(t.sent().map((follow) => follow.id?.href)).toEqual([first.followUri, first.followUri]);
+    expect(t.rows()).toMatchObject([{ status: 'accepted', followUri: first.followUri }]);
+  });
+
+  it('Follow を投入できないと、承認待ちにして失敗を返し、追加し直すと送り直す', async () => {
+    const t = setup();
+    t.sendActivity.mockRejectedValueOnce(new Error('queue down'));
+
+    expect(await t.request()).toMatchObject({ ok: true, val: { relay: { status: 'pending' }, follow: 'failed' } });
+    expect(await t.request()).toMatchObject({ ok: true, val: { relay: { status: 'pending' }, follow: 'queued' } });
+
+    expect(t.rows()).toMatchObject([{ status: 'pending', followUri: t.sent().at(-1)?.id?.href }]);
+  });
+
+  it.each(['pending', 'accepted', 'unsubscribed'])(
+    '%s のリレーの inbox が変わったら、保存して新しい inbox に送る',
+    async (status) => {
+      const t = setup();
+      await t.subscribe();
+      t.sqlite.prepare('UPDATE relays SET status = ?').run(status);
+      t.actorDocument.inbox = 'https://relay.example/new-inbox';
+
+      await t.subscribe();
+
+      expect(t.rows()).toMatchObject([{ inboxUrl: 'https://relay.example/new-inbox' }]);
+      expect(t.sendActivity.mock.calls.at(-1)?.[1]).toMatchObject({
+        inboxId: new URL('https://relay.example/new-inbox'),
+      });
+    },
+  );
+
+  it('actor を取得できないと、状態を変えずにエラーを返す', async () => {
+    const t = setup();
+    const { relayId } = await t.subscribe();
+    await t.unsubscribe(relayId);
+    const before = t.rows();
+    t.sendActivity.mockClear();
+    t.actorDocument.inbox = '';
+
+    expect(await t.request()).toMatchObject({ ok: false, err: { type: 'RelayActorLookupError' } });
+
+    expect(t.rows()).toEqual(before);
+    expect(t.sendActivity).not.toHaveBeenCalled();
+  });
+
+  it('新しい inbox を別のリレーが使っていると、どちらの行も変えずにエラーを返す', async () => {
+    const t = setup();
+    await t.subscribe();
+    t.sqlite.exec(`INSERT INTO relays(relayId,inboxUrl,actorUri,status,createdAt)
+      VALUES ('${RelayId.generate()}','https://relay.example/new-inbox','https://other.example/actor','accepted',1)`);
+    const before = t.rows();
+    t.sendActivity.mockClear();
+    t.actorDocument.inbox = 'https://relay.example/new-inbox';
+
+    expect(await t.request()).toMatchObject({ ok: false, err: { type: 'RelayAlreadyExistsError' } });
+    expect(await t.request({ relayResolverByInboxUrl: t.stale(undefined) })).toMatchObject({
+      ok: true,
+      val: { follow: 'skipped' },
+    });
+
+    expect(t.rows()).toEqual(before);
+    expect(t.sendActivity).not.toHaveBeenCalled();
   });
 
   it('actor の URI が変わっても inbox が同じリレーは、既存の行を再購読する', async () => {
@@ -170,7 +258,10 @@ describe('リレーの再購読', () => {
     await t.unsubscribe(first.relayId);
     t.actorDocument.id = 'https://relay.example/new-actor';
 
-    expect(await t.subscribe()).toMatchObject({ relayId: first.relayId, status: 'pending' });
+    expect(await t.request({ relayActorUri: t.actorDocument.id })).toMatchObject({
+      ok: true,
+      val: { relay: { relayId: first.relayId, status: 'pending' }, follow: 'queued' },
+    });
 
     expect(t.rows()).toMatchObject([{ actorUri: 'https://relay.example/new-actor' }]);
   });
@@ -180,12 +271,14 @@ describe('リレーの再購読', () => {
     const before = await t.subscribe();
     await t.unsubscribe(before.relayId);
     t.sendActivity.mockClear();
-    const real = createD1RelayResolverByActorUri(t.db);
-    const resolve = vi.fn(real.resolve).mockImplementationOnce(t.stale(before).resolve);
+    const resolve = vi.fn(t.byActorUri.resolve).mockImplementationOnce(t.stale(before).resolve);
 
-    const result = await t.subscribe({ resolve });
+    const result = await t.request({ relayResolverByActorUri: { resolve } });
 
-    expect(result).toMatchObject({ relayId: before.relayId, status: 'unsubscribed' });
+    expect(result).toMatchObject({
+      ok: true,
+      val: { relay: { relayId: before.relayId, status: 'unsubscribed' }, follow: 'skipped' },
+    });
     expect(t.sendActivity).not.toHaveBeenCalled();
     expect(t.rows()).toMatchObject([{ status: 'unsubscribed', followUri: before.followUri }]);
     expect(t.events()).toEqual(['relay.subscriptionRequested', 'relay.unsubscribed']);
@@ -195,12 +288,14 @@ describe('リレーの再購読', () => {
     const t = setup();
     const added = await t.subscribe();
     t.sendActivity.mockClear();
-    const real = createD1RelayResolverByActorUri(t.db);
     const missing = t.stale(undefined).resolve;
-    const resolve = vi.fn(real.resolve).mockImplementationOnce(missing).mockImplementationOnce(missing);
+    const resolve = vi.fn(t.byActorUri.resolve).mockImplementationOnce(missing).mockImplementationOnce(missing);
     t.actorDocument.inbox = 'https://relay.example/other-inbox';
 
-    expect(await t.subscribe({ resolve })).toEqual(added);
+    expect(await t.request({ relayResolverByActorUri: { resolve } })).toMatchObject({
+      ok: true,
+      val: { relay: added, follow: 'skipped' },
+    });
 
     expect(t.sendActivity).not.toHaveBeenCalled();
     expect(t.rows()).toHaveLength(1);
@@ -209,17 +304,24 @@ describe('リレーの再購読', () => {
 });
 
 describe('リレーの Accept', () => {
-  it('解除した後に届いた Accept と、再購読の前の Follow への Accept では承認しない', async () => {
+  it('解除した後に届いた Accept では承認しない', async () => {
+    const t = setup();
+    const { relayId, followUri } = await t.subscribe();
+    await t.unsubscribe(relayId);
+
+    await t.receiveAccept(followUri);
+
+    expect(t.rows()).toMatchObject([{ status: 'unsubscribed' }]);
+    expect(t.events()).not.toContain('relay.subscriptionAccepted');
+  });
+
+  it('承認待ちのリレーを追加し直した後に、先の Follow への Accept が届いても承認する', async () => {
     const t = setup();
     const first = await t.subscribe();
-    await t.unsubscribe(first.relayId);
-    expect((await t.accept(first.followUri)).ok).toBe(false);
-    expect((await t.accept()).ok).toBe(false);
-    const second = await t.subscribe();
+    await t.subscribe();
 
-    expect((await t.accept(first.followUri)).ok).toBe(false);
-    expect(t.rows()).toMatchObject([{ status: 'pending' }]);
-    expect((await t.accept(second.followUri)).ok).toBe(true);
+    await t.receiveAccept(first.followUri);
+
     expect(t.rows()).toMatchObject([{ status: 'accepted' }]);
   });
 
@@ -228,48 +330,22 @@ describe('リレーの Accept', () => {
     const before = await t.subscribe();
     await t.unsubscribe(before.relayId);
 
-    const result = await t.accept(before.followUri, t.stale(before));
+    await t.receiveAccept(before.followUri, t.stale(before));
 
-    expect(result).toMatchObject({ ok: false, err: { type: 'RelayChangedError' } });
     expect(t.rows()).toMatchObject([{ status: 'unsubscribed' }]);
     expect(t.events()).not.toContain('relay.subscriptionAccepted');
   });
 });
 
-describe('リレーの削除', () => {
-  it('解除済みのリレーと連合タイムラインの項目を消し、投稿は残す', async () => {
+describe('リレーの一覧', () => {
+  it('URL が不正な行があっても、ほかのリレーを返す', async () => {
     const t = setup();
     const relay = await t.subscribe();
-    const otherRelayId = t.seed.addRelay();
-    const { postId } = t.seed.addRemotePost(t.seed.addRemoteActor('alice'), 1);
-    t.seed.addFederatedItem(postId, relay.relayId, 1);
-    t.seed.addFederatedItem(postId, otherRelayId, 1);
-    await t.unsubscribe(relay.relayId);
+    await t.receiveAccept(relay.followUri);
+    t.sqlite.exec(`INSERT INTO relays(relayId,inboxUrl,actorUri,status,createdAt)
+      VALUES ('${RelayId.generate()}','/inbox','https://broken.example/actor','accepted',1)`);
 
-    expect((await t.deleteRelay(relay.relayId)).ok).toBe(true);
-
-    expect(t.rows()).toMatchObject([{ relayId: otherRelayId }]);
-    expect(t.sqlite.prepare('SELECT relayId FROM federated_timeline_items').all()).toEqual([{ relayId: otherRelayId }]);
-    expect(t.sqlite.prepare('SELECT postId FROM posts').all()).toEqual([{ postId }]);
-    expect(t.events().at(-1)).toBe('relay.deleted');
-  });
-
-  it('解除していないリレーと、読み込んだ後に再購読されたリレーは消さない', async () => {
-    const t = setup();
-    const first = await t.subscribe();
-    const { postId } = t.seed.addRemotePost(t.seed.addRemoteActor('alice'), 1);
-    t.seed.addFederatedItem(postId, first.relayId, 1);
-    expect(await t.deleteRelay(first.relayId)).toMatchObject({ ok: false, err: { type: 'RelayStillSubscribedError' } });
-
-    await t.unsubscribe(first.relayId);
-    const unsubscribed = (await createD1RelayResolver(t.db).resolve({ relayId: first.relayId })).val;
-    await t.subscribe();
-
-    expect(await t.deleteRelay(first.relayId, t.stale(unsubscribed))).toMatchObject({
-      ok: false,
-      err: { type: 'RelayChangedError' },
-    });
-    expect(t.rows()).toMatchObject([{ status: 'pending' }]);
-    expect(t.sqlite.prepare('SELECT count(*) AS n FROM federated_timeline_items').get()).toEqual({ n: 1 });
+    expect((await createD1AllRelaysResolver(t.db).resolve()).val).toMatchObject([{ relayId: relay.relayId }]);
+    expect((await createD1AcceptedRelaysResolver(t.db).resolve()).val).toMatchObject([{ relayId: relay.relayId }]);
   });
 });

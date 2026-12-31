@@ -52,7 +52,6 @@ import { DeleteBookmarkUseCase } from '../../../../useCase/deleteBookmark.ts';
 import { DeleteMuteUseCase } from '../../../../useCase/deleteMute.ts';
 import { DeleteOwnBlueskyPostUseCase } from '../../../../useCase/deleteOwnBlueskyPost.ts';
 import { DeletePostUseCase } from '../../../../useCase/deletePost.ts';
-import { DeleteRelayUseCase } from '../../../../useCase/deleteRelay.ts';
 import { DismissNotificationUseCase } from '../../../../useCase/dismissNotification.ts';
 import { EditDigestTopicUseCase } from '../../../../useCase/editDigestTopic.ts';
 import { FetchRemoteContextUseCase } from '../../../../useCase/fetchRemoteContext.ts';
@@ -245,7 +244,6 @@ import { createD1RegistrationModeChangedStore } from '../../../d1/registration/r
 import { createD1RegistrationModeResolver } from '../../../d1/registration/registrationModeResolver.ts';
 import { createD1AcceptedRelaysResolver } from '../../../d1/relay/acceptedRelaysResolver.ts';
 import { createD1AllRelaysResolver } from '../../../d1/relay/allRelaysResolver.ts';
-import { createD1RelayDeletedStore } from '../../../d1/relay/relayDeletedStore.ts';
 import { createD1RelayResolver } from '../../../d1/relay/relayResolver.ts';
 import { createD1RelayResolverByActorUri } from '../../../d1/relay/relayResolverByActorUri.ts';
 import { createD1RelayResolverByInboxUrl } from '../../../d1/relay/relayResolverByInboxUrl.ts';
@@ -1122,10 +1120,6 @@ export const setupReadApi = (
           unsubscribeRelayUseCase: UnsubscribeRelayUseCase.create({
             relayResolver: createD1RelayResolver(db),
             relayUnsubscribedStore: createD1RelayUnsubscribedStore(db),
-          }),
-          deleteRelayUseCase: DeleteRelayUseCase.create({
-            relayResolver: createD1RelayResolver(db),
-            relayDeletedStore: createD1RelayDeletedStore(db),
           }),
           subscribePushUseCase: SubscribePushUseCase.create({
             sessionResolver,

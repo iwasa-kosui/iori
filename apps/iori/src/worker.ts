@@ -337,7 +337,6 @@ export default {
             ...runtime.socialActions,
             subscribeRelayUseCase: runtime.mutesRelays.subscribeRelayUseCase,
             unsubscribeRelayUseCase: runtime.mutesRelays.unsubscribeRelayUseCase,
-            deleteRelayUseCase: runtime.mutesRelays.deleteRelayUseCase,
             subscribePushUseCase: runtime.core.subscribePushUseCase,
             allRelaysResolver: runtime.mutesRelays.allRelaysResolver,
             isInstanceAdmin: runtime.mutesRelays.isInstanceAdmin,

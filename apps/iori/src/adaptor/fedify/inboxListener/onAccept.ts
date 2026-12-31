@@ -8,7 +8,6 @@ import type { FollowAcceptedStore, FollowResolver } from '../../../domain/follow
 import { Follow as AppFollow } from '../../../domain/follow/follow.ts';
 import { Instant } from '../../../domain/instant/instant.ts';
 import { Relay, type RelayResolverByActorUri } from '../../../domain/relay/relay.ts';
-import { RelayFollowUri } from '../../../domain/relay/relayUri.ts';
 import type { AcceptRelaySubscriptionUseCase } from '../../../useCase/acceptRelaySubscription.ts';
 import type { InboxActorResolver } from '../inboxActorResolver.ts';
 import { RELAY_FOLLOW_ID_HASH_PREFIX } from '../relayFollow.ts';
@@ -34,16 +33,9 @@ export const createOnAccept = (deps: OnAcceptDeps) => async (ctx: InboxContext<u
   const actorUri = actorId.href;
   getLogger().info(`Received Accept activity from: ${actorUri}`);
 
-  const objectId = activity.objectId;
-  // リレーが別の id で返す Accept は照合できないので、iori が発行した id だけを渡す
-  const followUri = objectId && objectId.origin === new URL(deps.origin).origin
-      && objectId.hash.startsWith(RELAY_FOLLOW_ID_HASH_PREFIX)
-    ? RelayFollowUri.orThrow(objectId.href)
-    : undefined;
-
   const acceptRelaySubscription = () =>
     RA.flow(
-      deps.acceptRelaySubscriptionUseCase.run({ relayActorUri: actorUri, followUri }),
+      deps.acceptRelaySubscriptionUseCase.run({ relayActorUri: actorUri }),
       RA.match({
         ok: (relay) => {
           getLogger().info(`Relay subscription accepted: ${relay.actorUri}`);
@@ -54,12 +46,13 @@ export const createOnAccept = (deps: OnAcceptDeps) => async (ctx: InboxContext<u
       }),
     );
 
-  if (followUri !== undefined) {
+  const objectId = activity.objectId;
+  if (
+    objectId && objectId.origin === new URL(deps.origin).origin
+    && objectId.hash.startsWith(RELAY_FOLLOW_ID_HASH_PREFIX)
+  ) {
     const relayResult = await deps.relayResolverByActorUri.resolve({ actorUri });
-    if (
-      relayResult.ok
-      && (relayResult.val?.status === Relay.Status.Pending || relayResult.val?.status === Relay.Status.Unsubscribed)
-    ) {
+    if (relayResult.ok && relayResult.val?.status === Relay.Status.Pending) {
       getLogger().info(`Processing relay subscription Accept from: ${actorUri}`);
       return acceptRelaySubscription();
     }

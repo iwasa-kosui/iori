@@ -11,6 +11,6 @@ export const createD1AcceptedRelaysResolver = (db: IoriD1Db): AcceptedRelaysReso
     const rows = await db.select()
       .from(relaysTable)
       .where(eq(relaysTable.status, 'accepted'));
-    return RA.ok(rows.map(reconstructD1Relay));
+    return RA.ok(rows.map(reconstructD1Relay).filter((relay) => relay !== undefined));
   },
 });

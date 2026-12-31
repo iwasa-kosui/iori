@@ -122,9 +122,12 @@ describe('relay への送信', { timeout: 30_000 }, () => {
 
   it('Follow の object と to が完全な IRI で、proof と署名が送った JSON を覆う', async () => {
     const { ctx, keyCache } = await setup();
+    vi.spyOn(ctx, 'getDocumentLoader').mockReturnValue(
+      (async () => ({ document: { id: RELAY_ACTOR_URI, inbox: RELAY_INBOX_URL } })) as never,
+    );
     const useCase = SubscribeRelayUseCase.create({
-      relayResolverByActorUri: { resolve: vi.fn(async () => RA.ok(createRelay())) } as never,
-      relayResolverByInboxUrl: { resolve: vi.fn() } as never,
+      relayResolverByActorUri: { resolve: vi.fn(async () => RA.ok(undefined)) } as never,
+      relayResolverByInboxUrl: { resolve: vi.fn(async () => RA.ok(undefined)) } as never,
       relaySubscriptionRequestedStore: { store: vi.fn(async () => RA.ok(undefined)) } as never,
     });
 

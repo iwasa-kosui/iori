@@ -9,12 +9,10 @@ import {
   type RelayResolverByActorUri,
   type RelaySubscriptionAcceptedStore,
 } from '../domain/relay/relay.ts';
-import type { RelayFollowUri } from '../domain/relay/relayUri.ts';
 import type { UseCase } from './useCase.ts';
 
 type Input = Readonly<{
   relayActorUri: string;
-  followUri?: RelayFollowUri;
 }>;
 
 type Ok = Relay;
@@ -42,7 +40,7 @@ const create = ({
         existingRelay
           ? RA.ok(existingRelay)
           : RA.err(RelayNotFoundError.create({ actorUri: relayActorUri }))),
-      RA.andBind('event', async ({ relay, followUri }) => Relay.acceptSubscription(relay, followUri, now)),
+      RA.andBind('event', async ({ relay }) => Relay.acceptSubscription(relay, now)),
       RA.andThrough(({ relay, event }) => relaySubscriptionAcceptedStore.store(event, relay)),
       RA.map(({ event }) => event.aggregateState),
     );

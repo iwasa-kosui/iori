@@ -30,8 +30,12 @@ export const addRelay = async (url: string): Promise<RelayOutcome> => {
       body: JSON.stringify({ url }),
     });
     if (response.ok) {
-      const { relay } = await response.json();
-      return relay.status === 'unsubscribed' ? { ok: false, message: CHANGED_MESSAGE } : { ok: true };
+      const { follow } = await response.json();
+      return follow === 'failed'
+        ? { ok: false, message: '購読の申請をリレーに送信できませんでした。再送してください' }
+        : follow === 'skipped'
+        ? { ok: false, message: CHANGED_MESSAGE }
+        : { ok: true };
     }
     return {
       ok: false,
@@ -42,36 +46,27 @@ export const addRelay = async (url: string): Promise<RelayOutcome> => {
   }
 };
 
-const operationFailureMessages: Readonly<Record<number, string>> = {
+const unsubscribeFailureMessages: Readonly<Record<number, string>> = {
   401: 'ログインし直してください',
-  403: 'リレーを変更する権限がありません',
+  403: 'リレーを解除する権限がありません',
   404: 'このリレーは登録されていません',
   409: CHANGED_MESSAGE,
 };
 
-const requestOperation = async (
-  path: string,
-  method: 'POST' | 'DELETE',
-  toOutcome: (data: Readonly<{ undoFollow?: string }>) => RelayOutcome,
-): Promise<RelayOutcome> => {
+export const unsubscribeRelay = async (relayId: string): Promise<RelayOutcome> => {
   try {
-    const response = await fetch(`/api/iori/v1/relays/${path}`, { method });
-    return response.ok
-      ? toOutcome(await response.json())
-      : { ok: false, message: operationFailureMessages[response.status] ?? 'リレーを変更できませんでした' };
+    const response = await fetch(`/api/iori/v1/relays/${encodeURIComponent(relayId)}/unsubscribe`, { method: 'POST' });
+    if (!response.ok) {
+      return { ok: false, message: unsubscribeFailureMessages[response.status] ?? 'リレーを解除できませんでした' };
+    }
+    const { undoFollow } = await response.json();
+    return undoFollow === 'failed'
+      ? { ok: false, message: '解除しましたが、リレーへの通知に失敗しました。再送してください' }
+      : { ok: true };
   } catch {
     return { ok: false, message: '通信に失敗しました。もう一度お試しください' };
   }
 };
-
-export const unsubscribeRelay = (relayId: string): Promise<RelayOutcome> =>
-  requestOperation(`${encodeURIComponent(relayId)}/unsubscribe`, 'POST', ({ undoFollow }) =>
-    undoFollow === 'failed'
-      ? { ok: false, message: '解除しましたが、リレーへの通知に失敗しました。再送してください' }
-      : { ok: true });
-
-export const deleteRelay = (relayId: string): Promise<RelayOutcome> =>
-  requestOperation(encodeURIComponent(relayId), 'DELETE', () => ({ ok: true }));
 
 export const relayHost = (relay: Relay): string => {
   try {

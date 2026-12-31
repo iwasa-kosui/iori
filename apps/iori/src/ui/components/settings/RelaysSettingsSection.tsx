@@ -4,7 +4,6 @@ import type { PlainMessageKey } from '../../../i18n/translator.ts';
 import { readTranslator } from '../../api/instanceSettings.ts';
 import {
   addRelay,
-  deleteRelay,
   fetchRelaysOrThrow,
   type Relay,
   relayHost,
@@ -24,7 +23,7 @@ const statusKeys: Readonly<Record<string, PlainMessageKey>> = {
   unsubscribed: 'relaysSettings.statusUnsubscribed',
 };
 
-type Confirmation = Readonly<{ operation: 'unsubscribe' | 'delete'; relay: Relay }>;
+const requestKey = (relay: Relay) => relay.status === 'unsubscribed' ? 'resubscribe' : 'resendRequest';
 
 export const RelaysSettingsSection = () => {
   const t = readTranslator(document);
@@ -33,7 +32,7 @@ export const RelaysSettingsSection = () => {
   const [relayUri, setRelayUri] = useState('');
   const [isAdding, setIsAdding] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
-  const [confirming, setConfirming] = useState<Confirmation | undefined>(undefined);
+  const [confirming, setConfirming] = useState<Relay | undefined>(undefined);
   const [errorText, setErrorText] = useState('');
 
   const load = useCallback(async () => {
@@ -73,13 +72,6 @@ export const RelaysSettingsSection = () => {
     if (outcome.ok) setRelayUri('');
   };
 
-  const handleConfirm = ({ operation, relay }: Confirmation) => {
-    setConfirming(undefined);
-    void (operation === 'unsubscribe'
-      ? operate(() => unsubscribeRelay(relay.relayId), 'relaysSettings.unsubscribed')
-      : operate(() => deleteRelay(relay.relayId), 'relaysSettings.deleted'));
-  };
-
   return (
     <div>
       {relays === undefined
@@ -96,50 +88,42 @@ export const RelaysSettingsSection = () => {
                   label={relayHost(relay)}
                   hint={t(statusKeys[relay.status] ?? 'relaysSettings.statusPending')}
                 >
-                  {relay.status === 'unsubscribed'
-                    ? (
-                      <div class='flex flex-wrap gap-2'>
-                        <button
-                          type='button'
-                          disabled={isBusy}
-                          onClick={() =>
-                            void operate(() => unsubscribeRelay(relay.relayId), 'relaysSettings.unsubscribeResent')}
-                          aria-label={t('relaysSettings.resendUnsubscribeLabel', { host: relayHost(relay) })}
-                          class={secondaryButtonClass}
-                        >
-                          {t('relaysSettings.resendUnsubscribe')}
-                        </button>
-                        <button
-                          type='button'
-                          disabled={isBusy}
-                          onClick={() => void operate(() => addRelay(relay.actorUri), 'relaysSettings.requested')}
-                          aria-label={t('relaysSettings.resubscribeLabel', { host: relayHost(relay) })}
-                          class={secondaryButtonClass}
-                        >
-                          {t('relaysSettings.resubscribe')}
-                        </button>
-                        <button
-                          type='button'
-                          disabled={isBusy}
-                          onClick={() => setConfirming({ operation: 'delete', relay })}
-                          aria-label={t('relaysSettings.deleteLabel', { host: relayHost(relay) })}
-                          class={dangerButtonClass}
-                        >
-                          {t('relaysSettings.delete')}
-                        </button>
-                      </div>
-                    )
-                    : (
+                  <div class='flex flex-wrap gap-2'>
+                    {relay.status === 'unsubscribed' && (
                       <button
                         type='button'
                         disabled={isBusy}
-                        onClick={() => setConfirming({ operation: 'unsubscribe', relay })}
+                        onClick={() =>
+                          void operate(() => unsubscribeRelay(relay.relayId), 'relaysSettings.unsubscribeResent')}
+                        aria-label={t('relaysSettings.resendUnsubscribeLabel', { host: relayHost(relay) })}
+                        class={secondaryButtonClass}
+                      >
+                        {t('relaysSettings.resendUnsubscribe')}
+                      </button>
+                    )}
+                    {relay.status !== 'accepted' && (
+                      <button
+                        type='button'
+                        disabled={isBusy}
+                        onClick={() => void operate(() => addRelay(relay.actorUri), 'relaysSettings.requested')}
+                        aria-label={t(`relaysSettings.${requestKey(relay)}Label`, { host: relayHost(relay) })}
+                        class={secondaryButtonClass}
+                      >
+                        {t(`relaysSettings.${requestKey(relay)}`)}
+                      </button>
+                    )}
+                    {relay.status !== 'unsubscribed' && (
+                      <button
+                        type='button'
+                        disabled={isBusy}
+                        onClick={() => setConfirming(relay)}
                         aria-label={t('relaysSettings.unsubscribeLabel', { host: relayHost(relay) })}
                         class={dangerButtonClass}
                       >
                         {t('relaysSettings.unsubscribe')}
                       </button>
                     )}
+                  </div>
                 </SettingRow>
               </li>
             ))}
@@ -162,13 +146,16 @@ export const RelaysSettingsSection = () => {
       {errorText && <Notice tone='error' class={`pb-2 ${rowPaddingClass}`}>{errorText}</Notice>}
       {confirming && (
         <ConfirmDialog
-          title={t(`relaysSettings.${confirming.operation}Title`, { host: relayHost(confirming.relay) })}
-          confirmLabel={t(`relaysSettings.${confirming.operation}`)}
+          title={t('relaysSettings.unsubscribeTitle', { host: relayHost(confirming) })}
+          confirmLabel={t('relaysSettings.unsubscribe')}
           tone='danger'
-          onConfirm={() => handleConfirm(confirming)}
+          onConfirm={() => {
+            setConfirming(undefined);
+            void operate(() => unsubscribeRelay(confirming.relayId), 'relaysSettings.unsubscribed');
+          }}
           onCancel={() => setConfirming(undefined)}
         >
-          {t(`relaysSettings.${confirming.operation}Description`)}
+          {t('relaysSettings.unsubscribeDescription')}
         </ConfirmDialog>
       )}
     </div>

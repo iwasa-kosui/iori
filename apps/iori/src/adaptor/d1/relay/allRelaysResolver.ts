@@ -7,6 +7,8 @@ import { relaysTable } from '../schema.ts';
 import { reconstructD1Relay } from './toRelay.ts';
 
 export const createD1AllRelaysResolver = (db: IoriD1Db): AllRelaysResolver => ({
-  resolve: async () =>
-    RA.ok((await db.select().from(relaysTable).orderBy(desc(relaysTable.createdAt))).map(reconstructD1Relay)),
+  resolve: async () => {
+    const rows = await db.select().from(relaysTable).orderBy(desc(relaysTable.createdAt));
+    return RA.ok(rows.map(reconstructD1Relay).filter((relay) => relay !== undefined));
+  },
 });

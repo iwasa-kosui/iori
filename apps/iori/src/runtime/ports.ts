@@ -87,7 +87,6 @@ import type { DeleteBookmarkUseCase } from '../useCase/deleteBookmark.ts';
 import type { DeleteMuteUseCase } from '../useCase/deleteMute.ts';
 import type { DeletePasskeyUseCase } from '../useCase/deletePasskey.ts';
 import type { DeletePostUseCase } from '../useCase/deletePost.ts';
-import type { DeleteRelayUseCase } from '../useCase/deleteRelay.ts';
 import type { DismissNotificationUseCase } from '../useCase/dismissNotification.ts';
 import type { EditArticleUseCase } from '../useCase/editArticle.ts';
 import type { EditDigestTopicUseCase } from '../useCase/editDigestTopic.ts';
@@ -320,7 +319,6 @@ export type IoriMutesRelaysRuntimePorts = Readonly<{
   deleteMuteUseCase: DeleteMuteUseCase;
   subscribeRelayUseCase: SubscribeRelayUseCase;
   unsubscribeRelayUseCase: UnsubscribeRelayUseCase;
-  deleteRelayUseCase: DeleteRelayUseCase;
   allRelaysResolver: AllRelaysResolver;
   isInstanceAdmin: IsInstanceAdmin;
 }>;

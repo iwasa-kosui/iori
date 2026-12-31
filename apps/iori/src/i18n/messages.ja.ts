@@ -186,13 +186,10 @@ export const jaMessages = {
   'relaysSettings.resendUnsubscribe': '解除を再送',
   'relaysSettings.resendUnsubscribeLabel': '{host}に解除を再送',
   'relaysSettings.unsubscribeResent': '解除を再送しました',
+  'relaysSettings.resendRequest': '申請を再送',
+  'relaysSettings.resendRequestLabel': '{host}に申請を再送',
   'relaysSettings.resubscribe': '再購読',
   'relaysSettings.resubscribeLabel': '{host}を再購読',
-  'relaysSettings.delete': '削除',
-  'relaysSettings.deleteLabel': '{host}を削除',
-  'relaysSettings.deleteTitle': '{host}を削除しますか',
-  'relaysSettings.deleteDescription': 'このリレーから受信した投稿は、連合タイムラインに表示されなくなります',
-  'relaysSettings.deleted': '削除しました',
 
   'securitySettings.signOut': 'ログアウト',
 } as const;

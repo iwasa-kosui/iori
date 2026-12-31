@@ -460,6 +460,17 @@ describe('GET と POST /api/iori/v1/relays', () => {
     expect(await listed.json()).toMatchObject({ relays: [{ actorUri: relayActor }] });
   });
 
+  it('POST は Follow を Queue に投入できないと、500 にせず失敗を返す', async () => {
+    const t = await seedReactions('read write');
+    serveRelayActor(t);
+    t.federation.sendActivity.mockRejectedValueOnce(new Error('queue down'));
+
+    const response = await subscribe(t, t.me.bearer, { url: relayActor });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ success: true, relay: { status: 'pending' }, follow: 'failed' });
+  });
+
   it('POST はリレーのアクターを取得できないと 400 にする', async () => {
     const t = await seedReactions('write');
 
@@ -511,25 +522,22 @@ describe('GET と POST /api/iori/v1/relays', () => {
   });
 });
 
-describe('リレーの解除と削除の API', () => {
-  const unsubscribePath = (relayId: string) => `/api/iori/v1/relays/${relayId}/unsubscribe`;
-  const deletePath = (relayId: string) => `/api/iori/v1/relays/${relayId}`;
+describe('POST /api/iori/v1/relays/:relayId/unsubscribe', () => {
+  const unsubscribe = (
+    t: Awaited<ReturnType<typeof seedReactions>>,
+    relayId: string,
+    headers: Record<string, string>,
+  ) => t.request(`/api/iori/v1/relays/${relayId}/unsubscribe`, { method: 'POST', headers });
 
-  it('解除したリレーは一覧に残り、削除すると一覧から消える', async () => {
+  it('解除したリレーは、解除済みとして一覧に残る', async () => {
     const t = await seedReactions('read write');
     const relayId = t.seed.addRelay();
-    const list = async () => (await t.request('/api/iori/v1/relays', { headers: t.me.bearer })).json();
 
-    const early = await t.request(deletePath(relayId), { method: 'DELETE', headers: t.me.bearer });
-    expect(early.status).toBe(409);
+    const response = await unsubscribe(t, relayId, t.me.bearer);
 
-    const unsubscribed = await t.request(unsubscribePath(relayId), { method: 'POST', headers: t.me.bearer });
-    expect(await unsubscribed.json()).toEqual({ success: true, undoFollow: 'queued' });
-    expect(await list()).toMatchObject({ relays: [{ relayId, status: 'unsubscribed' }] });
-
-    const deleted = await t.request(deletePath(relayId), { method: 'DELETE', headers: t.me.bearer });
-    expect(deleted.status).toBe(200);
-    expect(await list()).toEqual({ relays: [] });
+    expect(await response.json()).toEqual({ success: true, undoFollow: 'queued' });
+    const listed = await t.request('/api/iori/v1/relays', { headers: t.me.bearer });
+    expect(await listed.json()).toMatchObject({ relays: [{ relayId, status: 'unsubscribed' }] });
   });
 
   it('Undo を Queue に投入できないと、解除したうえで失敗を返す', async () => {
@@ -537,25 +545,20 @@ describe('リレーの解除と削除の API', () => {
     const relayId = t.seed.addRelay();
     t.federation.sendActivity.mockRejectedValueOnce(new Error('queue down'));
 
-    const response = await t.request(unsubscribePath(relayId), { method: 'POST', headers: t.me.bearer });
+    const response = await unsubscribe(t, relayId, t.me.bearer);
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ success: true, undoFollow: 'failed' });
   });
 
-  it.each(
-    [
-      ['解除', unsubscribePath, 'POST'],
-      ['削除', deletePath, 'DELETE'],
-    ] as const,
-  )('%sは、管理者でないユーザーには 403、登録のないリレーには 404 を返す', async (_name, path, method) => {
+  it('管理者でないユーザーには 403、登録のないリレーには 404 を返す', async () => {
     const t = await seedReactions('read write');
     const relayId = t.seed.addRelay();
     const other = await t.issueUserToken('write');
     t.seed.addLocalActor('other', other.userId);
 
-    const forbidden = await t.request(path(relayId), { method, headers: { Authorization: `Bearer ${other.token}` } });
-    const missing = await t.request(path(crypto.randomUUID()), { method, headers: t.me.bearer });
+    const forbidden = await unsubscribe(t, relayId, { Authorization: `Bearer ${other.token}` });
+    const missing = await unsubscribe(t, crypto.randomUUID(), t.me.bearer);
 
     expect([forbidden.status, missing.status]).toEqual([403, 404]);
     expect(t.federation.sendActivity).not.toHaveBeenCalled();

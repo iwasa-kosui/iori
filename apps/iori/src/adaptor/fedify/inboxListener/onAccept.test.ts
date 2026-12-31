@@ -51,19 +51,7 @@ describe('createOnAccept', () => {
 
     await createOnAccept(deps)(createCtx(), accept);
 
-    expect(acceptRelaySubscriptionUseCase.run).toHaveBeenCalledWith({
-      relayActorUri: RELAY_ACTOR_URI,
-      followUri: `${ORIGIN}/#RelayFollow/0b0a3d2e`,
-    });
-    expect(getObject).not.toHaveBeenCalled();
-  });
-
-  it('解除済みのリレーからの Accept は、object を取得せずに終える', async () => {
-    const { deps } = createDeps({ ...pendingRelay, status: Relay.Status.Unsubscribed });
-    const { accept, getObject } = createAcceptWithObjectId(`${ORIGIN}/#RelayFollow/0b0a3d2e`);
-
-    await expect(createOnAccept(deps)(createCtx(), accept)).resolves.toBeUndefined();
-
+    expect(acceptRelaySubscriptionUseCase.run).toHaveBeenCalledWith({ relayActorUri: RELAY_ACTOR_URI });
     expect(getObject).not.toHaveBeenCalled();
   });
 
