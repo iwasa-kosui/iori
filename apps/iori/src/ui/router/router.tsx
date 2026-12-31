@@ -47,7 +47,24 @@ const PREFETCH_DELAY_MS = 1500;
 /** 自動保存の応答を待つ上限。過ぎたら、離脱の警告に任せる */
 const SAVE_LIMIT_MS = 2000;
 /** 下部メニューの画面。押される前に読んでおく */
-const PREFETCHED_SCREENS: readonly InPageScreen[] = ['home', 'notifications', 'search', 'settings'];
+const SIGNED_IN_PREFETCHED: readonly InPageScreen[] = [
+  'home',
+  'localPost',
+  'notifications',
+  'search',
+  'settings',
+  'remoteUser',
+  'localUser',
+  'blueskyPost',
+  'blueskyProfile',
+];
+const SIGNED_OUT_PREFETCHED: readonly InPageScreen[] = [
+  'home',
+  'localPost',
+  'localUser',
+  'remoteUser',
+  'articleDetail',
+];
 
 type View =
   | Readonly<{ kind: 'screen'; Screen: Screen }>
@@ -505,7 +522,8 @@ export const startRouter = (
   const checkBuild = createBuildCheck({ loadedVersion: host.dataset.build, onNewBuild: requireFullLoad });
 
   const prefetch = () => {
-    const next = PREFETCHED_SCREENS.find((screen) => modules.loaded(screen) === undefined);
+    const screens = isLoggedIn ? SIGNED_IN_PREFETCHED : SIGNED_OUT_PREFETCHED;
+    const next = screens.find((screen) => modules.loaded(screen) === undefined);
     if (next === undefined || signal.aborted || readSaveData(navigator)) return;
     whenIdle(() => {
       if (signal.aborted) return;

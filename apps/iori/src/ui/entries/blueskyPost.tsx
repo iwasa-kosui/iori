@@ -1,4 +1,4 @@
 import { BlueskyPostScreen } from '../pages/blueskyPost.tsx';
-import { bootScreen } from '../router/boot.tsx';
+import { bootInPageScreen } from '../router/bootInPage.tsx';
 
-bootScreen(BlueskyPostScreen);
+bootInPageScreen('blueskyPost', BlueskyPostScreen);

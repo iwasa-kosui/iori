@@ -86,7 +86,7 @@ describe('画面内の移動', () => {
       `
       <div class="shell"><aside class="side"><nav>
         ${
-        ['/', '/likes', '/notifications', '/settings', '/settings/account', '/settings/profile', '/users/alice'].map((
+        ['/', '/likes', '/notifications', '/settings', '/settings/account', '/settings/profile', '/sign-in'].map((
           href,
         ) => `<a href="${href}">${href}</a>`).join('')
       }
@@ -131,7 +131,7 @@ describe('画面内の移動', () => {
     });
     document.addEventListener('click', seen, { once: true });
 
-    link('/users/alice').dispatchEvent(event);
+    link('/sign-in').dispatchEvent(event);
 
     expect(seen).toHaveReturnedWith(false);
     expect(text()).toBe('home /');

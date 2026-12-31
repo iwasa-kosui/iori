@@ -1,4 +1,4 @@
 import { RemoteUserScreen } from '../pages/remoteUser.tsx';
-import { bootScreen } from '../router/boot.tsx';
+import { bootInPageScreen } from '../router/bootInPage.tsx';
 
-bootScreen(RemoteUserScreen);
+bootInPageScreen('remoteUser', RemoteUserScreen);

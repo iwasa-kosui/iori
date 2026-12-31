@@ -1,4 +1,4 @@
 import { AboutScreen } from '../pages/about.tsx';
-import { bootScreen } from '../router/boot.tsx';
+import { bootInPageScreen } from '../router/bootInPage.tsx';
 
-bootScreen(AboutScreen);
+bootInPageScreen('about', AboutScreen);

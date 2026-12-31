@@ -25,7 +25,8 @@ describe('リンクを押したときの判定', () => {
     ['名前つきの枠', { linkTarget: 'other' }],
     ['保存', { isDownload: true }],
     ['別のサイト', { href: 'https://other.test/likes' }],
-    ['対象外の画面', { href: `${BASE}/users/alice` }],
+    ['対象外の画面', { href: `${BASE}/sign-in` }],
+    ['ActivityPub の一覧', { href: `${BASE}/users/alice/followers` }],
     ['対象外の設定', { href: `${BASE}/settings/passkeys` }],
     ['画像', { href: `${BASE}/uploads/a.png` }],
     ['同じ画面の中の位置', { href: `${BASE}/#post-modal` }],
@@ -41,6 +42,8 @@ describe('リンクを押したときの判定', () => {
     ['/articles?author=bob', '/articles'],
     ['/likes', '/likes?source=bluesky'],
     ['/settings/profile', '/settings'],
+    ['/users/alice/posts/post-1', '/users/alice'],
+    ['/bluesky/profile/did:plc:abc/post/3kxyz', '/'],
   ])('%s へ %s から移る', (href, current) => {
     expect(decideMove(href, `${BASE}${current}`, true)).toMatchObject({ kind: 'move', target: { url: href } });
   });

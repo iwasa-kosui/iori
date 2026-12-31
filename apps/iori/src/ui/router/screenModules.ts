@@ -16,6 +16,13 @@ export const screenLoaders: ScreenLoaders = {
   articles: async () => (await import('../pages/articles.tsx')).ArticlesScreen,
   blueskyFeeds: async () => (await import('../pages/blueskyFeeds.tsx')).BlueskyFeedsScreen,
   federatedTimeline: async () => (await import('../pages/federatedTimeline.tsx')).FederatedTimelineScreen,
+  localPost: async () => (await import('../pages/localPost.tsx')).LocalPostScreen,
+  localUser: async () => (await import('../pages/localUser.tsx')).LocalUserScreen,
+  remoteUser: async () => (await import('../pages/remoteUser.tsx')).RemoteUserScreen,
+  articleDetail: async () => (await import('../pages/articleDetail.tsx')).ArticleDetailScreen,
+  about: async () => (await import('../pages/about.tsx')).AboutScreen,
+  blueskyPost: async () => (await import('../pages/blueskyPost.tsx')).BlueskyPostScreen,
+  blueskyProfile: async () => (await import('../pages/blueskyProfile.tsx')).BlueskyProfileScreen,
 };
 
 export type ScreenModules = Readonly<{
