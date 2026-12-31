@@ -1,6 +1,9 @@
 import { defineConfig } from 'vite';
 
+import { stylesheetPlugin } from './scripts/stylesheetPlugin.ts';
+
 export default defineConfig({
+  plugins: [stylesheetPlugin()],
   esbuild: {
     jsxImportSource: 'hono/jsx/dom',
   },
