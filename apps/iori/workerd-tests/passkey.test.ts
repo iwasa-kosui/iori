@@ -8,6 +8,8 @@ import { isoBase64URL } from '@simplewebauthn/server/helpers';
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 
+import { createD1AccountAuthenticationResolver } from '../src/adaptor/d1/authentication/accountAuthenticationResolver.ts';
+import { createD1RecoveryRegistrationGrantResolver } from '../src/adaptor/d1/authentication/recoveryRegistrationGrantResolver.ts';
 import { createD1Db } from '../src/adaptor/d1/client.ts';
 import { createD1PasskeyCredentialResolverByCredentialId } from '../src/adaptor/d1/passkey/passkeyCredentialResolverByCredentialId.ts';
 import { createD1PasskeyCredentialsResolverByUserId } from '../src/adaptor/d1/passkey/passkeyCredentialsResolverByUserId.ts';
@@ -23,6 +25,7 @@ import { createD1UserPasswordResolver } from '../src/adaptor/d1/userPassword/use
 import { PasskeyCredentialId } from '../src/domain/passkey/passkeyCredentialId.ts';
 import type { Argon2idDerive } from '../src/domain/password/argon2idDerive.ts';
 import { Password } from '../src/domain/password/password.ts';
+import { SessionId } from '../src/domain/session/sessionId.ts';
 import { UserId } from '../src/domain/user/userId.ts';
 import { createSoftwareAuthenticator } from '../src/testing/softwareAuthenticator.ts';
 import { DeletePasskeyUseCase } from '../src/useCase/deletePasskey.ts';
@@ -31,6 +34,8 @@ import { FinishPasskeyRegistrationUseCase } from '../src/useCase/finishPasskeyRe
 import { ListPasskeysUseCase } from '../src/useCase/listPasskeys.ts';
 import { StartPasskeyAuthenticationUseCase } from '../src/useCase/startPasskeyAuthentication.ts';
 import { StartPasskeyRegistrationUseCase } from '../src/useCase/startPasskeyRegistration.ts';
+import { VerifyCurrentPasswordUseCase } from '../src/useCase/verifyCurrentPassword.ts';
+import { VerifyIdentityUseCase } from '../src/useCase/verifyIdentity.ts';
 
 const origin = 'http://localhost:8787';
 const rpID = 'localhost';
@@ -124,10 +129,16 @@ describe('passkey の D1 ストアとリゾルバー', () => {
       passkeyCredentialResolverByCredentialId,
       startRegistration: StartPasskeyRegistrationUseCase.create({
         userResolver: createD1UserResolver(db),
-        userPasswordResolver: createD1UserPasswordResolver(db),
+        verifyIdentity: VerifyIdentityUseCase.create({
+          verifyCurrentPassword: VerifyCurrentPasswordUseCase.create({
+            userPasswordResolver: createD1UserPasswordResolver(db),
+            argon2idDerive: fakeDerive,
+          }),
+          verifyPasskeyReauthentication: { run: () => Promise.reject(new Error('unexpected passkey proof')) },
+        }),
+        recoveryRegistrationGrantResolver: createD1RecoveryRegistrationGrantResolver(db),
         passkeyCredentialsResolverByUserId,
         webAuthnChallengeIssuedStore,
-        argon2idDerive: fakeDerive,
         rpId: rpID,
       }),
       finishRegistration: FinishPasskeyRegistrationUseCase.create({
@@ -150,6 +161,7 @@ describe('passkey の D1 ストアとリゾルバー', () => {
       remove: DeletePasskeyUseCase.create({
         passkeyCredentialResolverByCredentialId,
         passkeyDeletedStore: createD1PasskeyDeletedStore(db),
+        accountAuthenticationResolver: createD1AccountAuthenticationResolver(db),
       }),
     };
   };
@@ -162,7 +174,11 @@ describe('passkey の D1 ストアとリゾルバー', () => {
     const h = await setup();
     const authenticator = await createSoftwareAuthenticator();
 
-    const registrationStarted = await h.startRegistration.run({ userId: h.userId, password });
+    const registrationStarted = await h.startRegistration.run({
+      userId: h.userId,
+      sessionId: SessionId.generate(),
+      proof: { kind: 'password', password },
+    });
     if (!registrationStarted.ok) throw new Error(registrationStarted.err.type);
     const registration = registrationStarted.val;
     expect(await challengeCount(registration.challengeId)).toBe(1);

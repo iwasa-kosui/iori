@@ -128,6 +128,9 @@ export const ARCHIVE_PLAIN_EVENT_NAMES = [
   'registrationInvite.issued',
   'registrationInvite.redeemed',
   'registrationInvite.revoked',
+  'recoveryCode.confirmed',
+  'recoveryCode.issued',
+  'recoveryCode.used',
   'registrationPolicy.modeChanged',
   'relay.subscriptionAccepted',
   'relay.subscriptionRequested',
@@ -139,6 +142,8 @@ export const ARCHIVE_PLAIN_EVENT_NAMES = [
   'timelineItem.deleted',
   'user.created',
   'user.localAccountRetired',
+  'userPassword.removed',
+  'userPassword.restored',
   'userPreferences.saved',
 ] as const;
 

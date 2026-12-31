@@ -10,12 +10,15 @@ import { SessionId } from '../../domain/session/sessionId.ts';
 import { Username } from '../../domain/user/username.ts';
 import { resolveNextPath } from '../../helper/signInNext.ts';
 import type { createSignInUseCase } from '../../useCase/signIn.ts';
+import type { SignInWithRecoveryCodeUseCase } from '../../useCase/signInWithRecoveryCode.ts';
 import type { SignOutUseCase } from '../../useCase/signOut.ts';
 import type { createSignUpUseCase } from '../../useCase/signUp.ts';
+import { bodyString, readRequestBody } from './helper/requestBody.ts';
 import { deleteSessionCookie, setSessionCookie } from './helper/sessionCookie.ts';
 import { isSameOriginRequest } from './mastodonAuthn.ts';
 
 export type WorkerAuthFormRouterDeps = Readonly<{
+  signInWithRecoveryCodeUseCase: SignInWithRecoveryCodeUseCase;
   signInUseCase: ReturnType<typeof createSignInUseCase>;
   signUpUseCase: ReturnType<typeof createSignUpUseCase>;
   signOutUseCase: SignOutUseCase;
@@ -46,6 +49,7 @@ export const createWorkerAuthFormRouter = ({
   signInUseCase,
   signUpUseCase,
   signOutUseCase,
+  signInWithRecoveryCodeUseCase,
   createContext,
 }: WorkerAuthFormRouterDeps): Hono =>
   new Hono()
@@ -81,6 +85,23 @@ export const createWorkerAuthFormRouter = ({
             err: () => c.redirect(signInErrorUrl('invalid_credentials', nextPath), 303),
           }),
         );
+      },
+    )
+    .post(
+      '/recovery-sign-in',
+      async (c, next) => {
+        if (!isSameOriginRequest(c.req.raw)) return c.json({ error: 'Forbidden' }, 403);
+        await next();
+      },
+      async (c) => {
+        const body = await readRequestBody(c);
+        const signedIn = await signInWithRecoveryCodeUseCase.run({
+          username: bodyString(body, 'username') ?? '',
+          code: bodyString(body, 'code') ?? '',
+        });
+        if (!signedIn.ok) return c.redirect('/sign-in?error=invalid_recovery_code', 303);
+        setSessionCookie(c, signedIn.val.sessionId);
+        return c.redirect('/settings/account', 303);
       },
     )
     .post(

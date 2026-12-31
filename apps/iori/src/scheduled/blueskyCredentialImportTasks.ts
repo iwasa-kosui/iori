@@ -39,7 +39,7 @@ export const createImportBlueskyCredentialFromEnvTask = (
     }
     await createD1BlueskyLoginFailureSavedStore(db, userId, IMPORT_LOGIN_FAILURE_SCOPE).save(Instant.now());
     const imported = await createEnvBlueskyCredentialImporter({ userId, credentialKey: config.credentialKey }, db, deps)
-      .run({ userId, identifier, appPassword, currentPassword: '' });
+      .run({ userId, identifier, appPassword, proof: { kind: 'password', password: '' } });
     if (imported.ok) {
       await createD1BlueskyLoginFailureDeletedStore(db, userId, IMPORT_LOGIN_FAILURE_SCOPE).delete();
       await createD1BlueskyLoginFailureSavedStore(db, userId, IMPORT_COMPLETED_SCOPE).save(Instant.now());

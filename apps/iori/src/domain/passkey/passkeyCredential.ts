@@ -1,8 +1,10 @@
+import type { RA } from '@iwasa-kosui/result';
 import z from 'zod/v4';
 
 import { Schema } from '../../helper/schema.ts';
 import { AggregateEvent, type DomainEvent } from '../aggregate/event.ts';
 import type { Agg } from '../aggregate/index.ts';
+import type { LastPasskeyError } from '../authentication/accountAuthentication.ts';
 import { Instant } from '../instant/instant.ts';
 import { UserId } from '../user/userId.ts';
 import { PasskeyCredentialId } from './passkeyCredentialId.ts';
@@ -59,7 +61,9 @@ export type PasskeyDeleted = PasskeyCredentialEvent<
 
 export type PasskeyRegisteredStore = Agg.SingleEventStore<PasskeyRegistered>;
 export type PasskeyUsedStore = Agg.SingleEventStore<PasskeyUsed>;
-export type PasskeyDeletedStore = Agg.SingleEventStore<PasskeyDeleted>;
+export type PasskeyDeletedStore = Readonly<{
+  store: (event: PasskeyDeleted) => RA<void, LastPasskeyError>;
+}>;
 export type PasskeyCredentialResolverByCredentialId = Agg.Resolver<
   PasskeyCredentialId,
   PasskeyCredential | undefined

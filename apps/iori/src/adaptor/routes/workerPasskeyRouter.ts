@@ -16,7 +16,8 @@ import type { FinishPasskeyAuthenticationUseCase } from '../../useCase/finishPas
 import type { FinishPasskeyRegistrationUseCase } from '../../useCase/finishPasskeyRegistration.ts';
 import type { ListPasskeysUseCase } from '../../useCase/listPasskeys.ts';
 import type { StartPasskeyAuthenticationUseCase } from '../../useCase/startPasskeyAuthentication.ts';
-import type { StartPasskeyRegistrationUseCase } from '../../useCase/startPasskeyRegistration.ts';
+import type { RegistrationProof, StartPasskeyRegistrationUseCase } from '../../useCase/startPasskeyRegistration.ts';
+import { authenticationResponseSchema, passkeyAssertionSchema, toPasskeyAssertion } from './helper/passkeyAssertion.ts';
 import { setSessionCookie } from './helper/sessionCookie.ts';
 import {
   getMastodonPrincipal,
@@ -54,21 +55,11 @@ const registrationResponseSchema = z.object({
   }),
 });
 
-const authenticationResponseSchema = z.object({
-  id: base64Url,
-  rawId: base64Url,
-  type: z.literal('public-key'),
-  authenticatorAttachment: z.enum(['platform', 'cross-platform']).optional(),
-  clientExtensionResults: z.looseObject({}),
-  response: z.looseObject({
-    clientDataJSON: base64Url,
-    authenticatorData: base64Url,
-    signature: base64Url,
-    userHandle: base64Url.optional(),
-  }),
-});
-
-const optionsBodySchema = z.object({ password: z.string() });
+const registrationOptionsBodySchema = z.union([
+  z.object({ password: z.string() }),
+  z.object({ passkey: passkeyAssertionSchema }),
+  z.object({ recovery: z.literal(true) }),
+]);
 const registrationBodySchema = z.object({
   response: registrationResponseSchema,
   name: z.string().trim().min(1).max(100).optional(),
@@ -136,21 +127,31 @@ export const createWorkerPasskeyRouter = ({
     .post('/registration-options', requireSameOrigin, authn.optionalAuth, async (c) => {
       const userId = sessionUserId(c);
       if (userId === undefined) return unauthorized(c);
-      const body = await readJson(c, optionsBodySchema);
+      const sessionId = getMastodonPrincipal(c)?.sessionId;
+      if (!sessionId) return unauthorized(c);
+      const body = await readJson(c, registrationOptionsBodySchema);
       if (body === undefined) return c.json({ error: 'invalid_request' }, 400);
-      const password = Password.parse(body.password);
-      if (!password.ok) return c.json({ error: 'invalid_password' }, 400);
+      const proof: RegistrationProof = 'password' in body
+        ? { kind: 'password', password: body.password }
+        : 'passkey' in body
+        ? { kind: 'passkey', assertion: toPasskeyAssertion(body.passkey) }
+        : { kind: 'recovery' };
+      if (proof.kind === 'password' && !Password.parse(proof.password).ok) {
+        return c.json({ error: 'invalid_password' }, 400);
+      }
       return RA.flow(
-        startPasskeyRegistrationUseCase.run({ userId, password: password.val }),
+        startPasskeyRegistrationUseCase.run({ userId, sessionId, proof }),
         RA.match({
           ok: ({ options, challengeId }) => {
             setChallengeCookie(c, challengeId);
             return c.json(options);
           },
-          err: (error) =>
-            error.type === 'InvalidPassword'
-              ? c.json({ error: 'invalid_password' }, 400)
-              : unauthorized(c),
+          err: (error) => {
+            if (error.type === 'InvalidPassword') return c.json({ error: 'invalid_password' }, 400);
+            return error.type === 'InvalidPasskeyProofError'
+              ? c.json({ error: 'invalid_passkey' }, 403)
+              : unauthorized(c);
+          },
         }),
       );
     })
@@ -229,7 +230,10 @@ export const createWorkerPasskeyRouter = ({
         deletePasskeyUseCase.run({ userId, credentialId: credentialId.val }),
         RA.match({
           ok: () => c.body(null, 204),
-          err: () => c.json({ error: 'not_found' }, 404),
+          err: (error) =>
+            error.type === 'LastPasskeyError'
+              ? c.json({ error: 'last_passkey' }, 409)
+              : c.json({ error: 'not_found' }, 404),
         }),
       );
     });

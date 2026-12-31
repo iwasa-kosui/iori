@@ -4,12 +4,12 @@ import { RA } from '@iwasa-kosui/result';
 import { Instant } from '../domain/instant/instant.ts';
 import type { Argon2idDerive } from '../domain/password/argon2idDerive.ts';
 import { Password } from '../domain/password/password.ts';
-import type { UserPasswordResolver } from '../domain/password/userPassword.ts';
-import { Session, type SessionStartedStore } from '../domain/session/session.ts';
+import type { PasswordSessionStartedStore, UserPasswordResolver } from '../domain/password/userPassword.ts';
+import { RecoveryAttemptPolicy } from '../domain/recoveryCode/recoverySignIn.ts';
+import { Session } from '../domain/session/session.ts';
 import type { SessionId } from '../domain/session/sessionId.ts';
-import type { User, UserResolverByUsername } from '../domain/user/user.ts';
+import type { UserResolverByUsername } from '../domain/user/user.ts';
 import type { Username } from '../domain/user/username.ts';
-import { resolveUserByUsernameWith } from './helper/resolve.ts';
 import type { UseCase } from './useCase.ts';
 
 type Input = Readonly<{
@@ -47,7 +47,7 @@ type SignInUseCase = UseCase<
 export type SignInDeps = Readonly<{
   userResolverByUsername: UserResolverByUsername;
   userPasswordResolver: UserPasswordResolver;
-  sessionStartedStore: SessionStartedStore;
+  sessionStartedStore: PasswordSessionStartedStore;
   argon2idDerive: Argon2idDerive;
 }>;
 
@@ -58,36 +58,35 @@ const create = ({
   argon2idDerive,
 }: SignInDeps): SignInUseCase => {
   const now = Instant.now();
-  const resolveUser = (username: Username): RA<User, UsernameOrPasswordInvalid> =>
-    RA.flow(
-      resolveUserByUsernameWith(userResolverByUsername)(username),
-      RA.mapErr(() => UsernameOrPasswordInvalid.create(username)),
-    );
-
   const run = async (input: Input) =>
     RA.flow(
       RA.ok(input),
-      RA.andBind('user', ({ username }) => resolveUser(username)),
-      RA.andBind('userPassword', ({ user }) => userPasswordResolver.resolve(user.id)),
-      RA.andThen(async ({ user, userPassword }) => {
-        if (!userPassword) {
-          return RA.err(UsernameOrPasswordInvalid.create(user.username));
-        }
-        const isPasswordValid = await Password.verifyPassword(argon2idDerive)(
-          userPassword.hashedPassword,
+      RA.andBind('found', ({ username }) => userResolverByUsername.resolve(username)),
+      // 利用者やパスワードが無くても同じ問い合わせと導出をして、応答の時間をそろえる
+      RA.andBind(
+        'userPassword',
+        ({ found }) => userPasswordResolver.resolve(found?.id ?? RecoveryAttemptPolicy.unknownUserId),
+      ),
+      RA.andThen(async ({ found, userPassword }) => {
+        const isPasswordValid = await Password.verifyStoredPassword(argon2idDerive)(
+          userPassword?.hashedPassword,
           input.password,
         );
-        if (!isPasswordValid) {
-          return RA.err(UsernameOrPasswordInvalid.create(user.username));
-        }
-        return RA.ok({ user });
+        return found !== undefined && userPassword !== undefined && isPasswordValid
+          ? RA.ok({ user: found, verified: userPassword })
+          : RA.err(UsernameOrPasswordInvalid.create(input.username));
       }),
       RA.bind('sessionStarted', ({ user }) =>
         Session.startSession(now)({
           userId: user.id,
           expires: Instant.addDuration(now, 1000 * 60 * 60 * 24 * 7), // 7 days
         })),
-      RA.andThrough(({ sessionStarted }) => sessionStartedStore.store(sessionStarted)),
+      RA.andThrough(({ sessionStarted, verified }) =>
+        RA.flow(
+          sessionStartedStore.store(sessionStarted, verified),
+          RA.mapErr(() => UsernameOrPasswordInvalid.create(input.username)),
+        )
+      ),
       RA.bind('sessionId', ({ sessionStarted }) => sessionStarted.aggregateState.sessionId),
     );
 

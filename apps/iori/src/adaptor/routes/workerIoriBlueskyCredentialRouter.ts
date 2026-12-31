@@ -17,6 +17,7 @@ import type { SwitchBlueskyAccountUseCase } from '../../useCase/switchBlueskyAcc
 import { toIsoString } from '../mastodon/time.ts';
 import { type BlueskyPortsForUser, userIdOf } from './helper/blueskyUserPorts.ts';
 import { handleInternalError } from './helper/mastodonErrors.ts';
+import { passkeyAssertionSchema, toPasskeyAssertion } from './helper/passkeyAssertion.ts';
 import { readRequestBody } from './helper/requestBody.ts';
 import { requireSameOriginForCookie } from './helper/sameOrigin.ts';
 import { type MastodonAuthEnv, type MastodonAuthn } from './mastodonAuthn.ts';
@@ -59,15 +60,28 @@ export type IoriBlueskyAccountSwitchResponse =
 const readAccounts = Scope.orThrow('read:accounts');
 const writeAccounts = Scope.orThrow('write:accounts');
 
-const putBodySchema = z.object({
+const credentialShape = z.object({
   identifier: z.string().trim().min(1).max(512),
   appPassword: z.string().min(1).max(512),
-  currentPassword: z.string().min(1).max(1024),
+  currentPassword: z.string().min(1).max(1024).optional(),
+  passkey: passkeyAssertionSchema.optional(),
 });
 
-const switchBodySchema = putBodySchema.extend({
+const hasOneProof = (body: Readonly<{ currentPassword?: unknown; passkey?: unknown }>) =>
+  (body.currentPassword === undefined) !== (body.passkey === undefined);
+
+const putBodySchema = credentialShape.refine(hasOneProof);
+
+const switchBodySchema = credentialShape.extend({
   fromDid: z.string().min(1).max(512),
   toDid: z.string().min(1).max(512),
+}).refine(hasOneProof);
+
+const withProof = <T extends z.output<typeof credentialShape>>({ currentPassword, passkey, ...rest }: T) => ({
+  ...rest,
+  proof: passkey === undefined
+    ? { kind: 'password' as const, password: currentPassword ?? '' }
+    : { kind: 'passkey' as const, assertion: toPasskeyAssertion(passkey) },
 });
 
 const toSwitchResponse = (view: BlueskyAccountSwitchView): IoriBlueskyAccountSwitchResponse =>
@@ -104,13 +118,15 @@ export const createWorkerIoriBlueskyCredentialRouter = ({
         const { registerBlueskyCredentialUseCase } = await forUser(userId);
         const parsed = putBodySchema.safeParse(await readRequestBody(c));
         if (!parsed.success) return c.json({ error: 'invalid_input' }, 400);
-        const registered = await registerBlueskyCredentialUseCase.run({ userId, ...parsed.data });
+        const registered = await registerBlueskyCredentialUseCase.run({ userId, ...withProof(parsed.data) });
         if (registered.ok) return c.json(toResponse(registered.val));
         switch (registered.err.type) {
           case 'BlueskyCredentialKeyMissing':
             return c.json({ error: 'credential_key_missing' }, 503);
           case 'InvalidCurrentPassword':
             return c.json({ error: 'invalid_password' }, 403);
+          case 'InvalidPasskeyProofError':
+            return c.json({ error: 'invalid_passkey' }, 403);
           case 'BlueskyLoginFailed':
             return c.json({ error: 'bluesky_login_failed' }, 422);
           case 'BlueskyDidMismatch':
@@ -153,13 +169,15 @@ export const createWorkerIoriBlueskyCredentialRouter = ({
         const { switchBlueskyAccountUseCase } = await forUser(userId);
         const parsed = switchBodySchema.safeParse(await readRequestBody(c));
         if (!parsed.success) return c.json({ error: 'invalid_input' }, 400);
-        const switched = await switchBlueskyAccountUseCase.run({ userId, ...parsed.data });
+        const switched = await switchBlueskyAccountUseCase.run({ userId, ...withProof(parsed.data) });
         if (switched.ok) return c.json(toSwitchResponse(switched.val), 202);
         switch (switched.err.type) {
           case 'BlueskyCredentialKeyMissing':
             return c.json({ error: 'credential_key_missing' }, 503);
           case 'InvalidCurrentPassword':
             return c.json({ error: 'invalid_password' }, 403);
+          case 'InvalidPasskeyProofError':
+            return c.json({ error: 'invalid_passkey' }, 403);
           case 'BlueskyLoginFailed':
             return c.json({ error: 'bluesky_login_failed' }, 422);
           case 'BlueskyDidChanged':

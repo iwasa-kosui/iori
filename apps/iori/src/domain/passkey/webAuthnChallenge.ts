@@ -8,10 +8,25 @@ import { Instant } from '../instant/instant.ts';
 import { UserId } from '../user/userId.ts';
 import { WebAuthnChallengeId } from './webAuthnChallengeId.ts';
 
+const reauthenticationPurposeZodType = z.enum([
+  'removePassword',
+  'reissueRecoveryCodes',
+  'restorePassword',
+  'addPasskey',
+  'linkBlueskyAccount',
+  'switchBlueskyAccount',
+]);
+
+export type ReauthenticationPurpose = z.output<typeof reauthenticationPurposeZodType>;
+
+export const ReauthenticationPurpose = {
+  zodType: reauthenticationPurposeZodType,
+} as const;
+
 const zodType = z.object({
   challengeId: WebAuthnChallengeId.zodType,
   challenge: z.string().min(1),
-  purpose: z.enum(['registration', 'authentication']),
+  purpose: z.enum(['registration', 'authentication', ...reauthenticationPurposeZodType.options]),
   userId: z.nullable(UserId.zodType),
   expires: Instant.zodType,
 }).describe('WebAuthnChallenge');

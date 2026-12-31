@@ -52,8 +52,15 @@ const request = async (method: 'GET' | 'POST' | 'DELETE', path: string, body?: u
   return res;
 };
 
-export const fetchRegistrationOptions = async (password: string): Promise<PublicKeyCredentialCreationOptionsJSON> => {
-  const res = await request('POST', '/registration-options', { password });
+export type RegistrationProofBody =
+  | Readonly<{ password: string }>
+  | Readonly<{ passkey: Readonly<{ challengeId: string; response: AuthenticationResponseJSON }> }>
+  | Readonly<{ recovery: true }>;
+
+export const fetchRegistrationOptions = async (
+  proof: RegistrationProofBody,
+): Promise<PublicKeyCredentialCreationOptionsJSON> => {
+  const res = await request('POST', '/registration-options', proof);
   return await res.json() as PublicKeyCredentialCreationOptionsJSON;
 };
 

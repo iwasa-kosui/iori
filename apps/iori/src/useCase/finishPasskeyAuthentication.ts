@@ -1,5 +1,5 @@
 import { RA } from '@iwasa-kosui/result';
-import { type AuthenticationResponseJSON, verifyAuthenticationResponse } from '@simplewebauthn/server';
+import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import { isoBase64URL } from '@simplewebauthn/server/helpers';
 
 import { Instant } from '../domain/instant/instant.ts';
@@ -18,6 +18,7 @@ import type { SessionId } from '../domain/session/sessionId.ts';
 import type { UserId } from '../domain/user/userId.ts';
 import { consumeWebAuthnChallengeWith } from './helper/consumeWebAuthnChallenge.ts';
 import { rejectCrossOriginClientData } from './helper/rejectCrossOriginClientData.ts';
+import { verifyPasskeyAssertion } from './helper/verifyPasskeyAssertion.ts';
 import type { UseCase } from './useCase.ts';
 
 type Input = Readonly<{
@@ -99,30 +100,11 @@ const create = ({
           : RA.err(PasskeyUserHandleMismatchError.create(credential.userId));
       }),
       RA.andThrough(() => rejectCrossOriginClientData(input.response.response.clientDataJSON)),
-      RA.andBind('authenticationInfo', async ({ challenge, credential }) => {
-        try {
-          const verification = await verifyAuthenticationResponse({
-            response: input.response,
-            expectedChallenge: challenge.challenge,
-            expectedOrigin: origin,
-            expectedRPID: rpId,
-            credential: {
-              id: credential.credentialId,
-              publicKey: isoBase64URL.toBuffer(credential.publicKey),
-              counter: credential.counter,
-              transports: [...credential.transports],
-            },
-            requireUserVerification: true,
-          });
-          return verification.verified
-            ? RA.ok(verification.authenticationInfo)
-            : RA.err(PasskeyVerificationFailedError.create('The authentication response was not verified.'));
-        } catch (error) {
-          return RA.err(
-            PasskeyVerificationFailedError.create(error instanceof Error ? error.message : String(error)),
-          );
-        }
-      }),
+      RA.andBind(
+        'authenticationInfo',
+        ({ challenge, credential }) =>
+          verifyPasskeyAssertion({ response: input.response, challenge, credential, rpId, origin }),
+      ),
       RA.bind(
         'used',
         ({ credential, authenticationInfo }) =>

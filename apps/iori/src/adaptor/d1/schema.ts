@@ -98,6 +98,31 @@ export const userPasswordsTable = sqliteTable('user_passwords', {
   tagHex: text('tagHex').notNull(),
 });
 
+export const recoveryCodesTable = sqliteTable('recovery_codes', {
+  codeId: text('codeId').primaryKey(),
+  userId: text('userId').notNull().references(() => usersTable.userId),
+  codeHash: text('codeHash').notNull(),
+  createdAt: timestamp().notNull(),
+  usedAt: timestamp(),
+  confirmedAt: timestamp(),
+}, (table) => [
+  uniqueIndex('recovery_codes_user_id_code_hash_unique').on(table.userId, table.codeHash),
+]);
+
+// 存在しない利用者の試行も同じ形で数えるので、users を参照しない
+export const recoveryCodeStatesTable = sqliteTable('recovery_code_states', {
+  userId: text('userId').primaryKey(),
+  attemptWindowStartedAt: timestamp().notNull(),
+  attemptCount: integer('attemptCount').notNull(),
+  lastUsedAt: timestamp(),
+});
+
+export const recoveryRegistrationGrantsTable = sqliteTable('recovery_registration_grants', {
+  sessionId: text('sessionId').primaryKey(),
+  userId: text('userId').notNull(),
+  expiresAt: timestamp().notNull(),
+});
+
 export const sessionsTable = sqliteTable('sessions', {
   sessionId: text('sessionId').primaryKey(),
   userId: text('userId').notNull().references(() => usersTable.userId),
@@ -1053,6 +1078,9 @@ export const schema = {
   remoteActorsTable,
   followsTable,
   userPasswordsTable,
+  recoveryCodesTable,
+  recoveryCodeStatesTable,
+  recoveryRegistrationGrantsTable,
   sessionsTable,
   postsTable,
   remotePostsTable,

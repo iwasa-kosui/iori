@@ -46,6 +46,7 @@ import { createWorkerMastodonViewerListsRouter } from './adaptor/routes/workerMa
 import { createWorkerOAuthRouter } from './adaptor/routes/workerOAuthRouter.ts';
 import { createWorkerRemoteFollowRedirectRouter } from './adaptor/routes/workerPageActionsRouter.ts';
 import { createWorkerPasskeyRouter } from './adaptor/routes/workerPasskeyRouter.ts';
+import { createWorkerPasswordRouter } from './adaptor/routes/workerPasswordRouter.ts';
 import { createWorkerPluginRoutesRouter } from './adaptor/routes/workerPluginRoutesRouter.ts';
 import { createWorkerTimelinePostingApiRouter } from './adaptor/routes/workerTimelinePostingApiRouter.ts';
 import { createIoriApp } from './appFactory.tsx';
@@ -212,6 +213,7 @@ export default {
             signInUseCase: runtime.auth.signInUseCase,
             signUpUseCase: runtime.core.signUpUseCase,
             signOutUseCase: runtime.auth.signOutUseCase,
+            signInWithRecoveryCodeUseCase: runtime.auth.signInWithRecoveryCodeUseCase,
             createContext: (authRequest) => runtime.federation.createContext(authRequest, undefined),
           }),
         );
@@ -232,6 +234,7 @@ export default {
           sessionResolver: runtime.oauth.sessionResolver,
         });
         app.route('/auth/passkey', createWorkerPasskeyRouter({ ...runtime.passkey, authn }));
+        app.route('/auth/password', createWorkerPasswordRouter({ ...runtime.password, authn }));
         app.route(
           '/',
           createWorkerOAuthRouter({

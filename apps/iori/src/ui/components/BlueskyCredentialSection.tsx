@@ -13,6 +13,7 @@ import {
   blueskyCredentialVerifiedAtLabel,
   type BlueskyDidMismatch,
   blueskyDidMismatchOf,
+  type BlueskyIdentityProof,
   deleteBlueskyCredential,
   fetchBlueskyAccountSwitch,
   fetchBlueskyAccountSwitchPreview,
@@ -23,8 +24,11 @@ import {
   startBlueskyAccountSwitch,
 } from '../api/blueskyCredentialClient.ts';
 import { isUnauthorizedError } from '../api/mastodonClient.ts';
+import { PasskeyInterruptedError } from '../api/passkeyCeremony.ts';
+import { proveWithPasskey } from '../api/passwordClient.ts';
 import { clearAllCache } from '../api/responseCache.ts';
 import { clearHomeSnapshot } from '../hooks/homeSnapshot.ts';
+import { passkeyRegistrationFailureMessage } from '../pages/passkeyUi.ts';
 import { Loading, Notice } from './Notice.tsx';
 import { focusTitleIfLost } from './settings/focus.ts';
 import { rowPaddingClass, sectionActionClass, SettingRow } from './settings/SettingRow.tsx';
@@ -92,7 +96,11 @@ const BlueskyCredentialDetails = ({ status }: Readonly<{ status: BlueskyCredenti
   </>
 );
 
+/** unknown はログイン方法の取得前。本人確認の方法が決まるまで送信できない */
+type IdentityProofKind = 'password' | 'passkey' | 'unknown';
+
 type CredentialFormViewProps = Readonly<{
+  identityProof?: IdentityProofKind;
   identifier: string;
   appPassword: string;
   currentPassword: string;
@@ -108,6 +116,7 @@ const valueOf = (event: Event): string => (event.target as HTMLInputElement).val
 
 export const CredentialFormView = (
   {
+    identityProof = 'password',
     identifier,
     appPassword,
     currentPassword,
@@ -140,25 +149,30 @@ export const CredentialFormView = (
           onInput={(event: Event) => onAppPasswordInput(valueOf(event))}
         />
       </SettingRow>
-      <SettingRow label='iori のパスワード' htmlFor='bluesky-current-password' wide>
-        <input
-          id='bluesky-current-password'
-          type='password'
-          autocomplete='current-password'
-          class={inputClass}
-          value={currentPassword}
-          onInput={(event: Event) => onCurrentPasswordInput(valueOf(event))}
-        />
-      </SettingRow>
+      {identityProof === 'password' && (
+        <SettingRow label='iori のパスワード' htmlFor='bluesky-current-password' wide>
+          <input
+            id='bluesky-current-password'
+            type='password'
+            autocomplete='current-password'
+            class={inputClass}
+            value={currentPassword}
+            onInput={(event: Event) => onCurrentPasswordInput(valueOf(event))}
+          />
+        </SettingRow>
+      )}
     </div>
     {error !== undefined && <Notice tone='error' class={rowPaddingClass}>{error}</Notice>}
     <div class={sectionActionClass}>
-      <button type='submit' class={primaryButtonClass} disabled={submitting}>連携</button>
+      <button type='submit' class={primaryButtonClass} disabled={submitting || identityProof === 'unknown'}>
+        {identityProof === 'passkey' ? 'パスキーで確認して連携' : '連携'}
+      </button>
     </div>
   </form>
 );
 
 type AccountSwitchConfirmViewProps = Readonly<{
+  identityProof?: IdentityProofKind;
   mismatch: BlueskyDidMismatch;
   preview: PreviewState;
   confirmHandle: string;
@@ -174,6 +188,7 @@ type AccountSwitchConfirmViewProps = Readonly<{
 
 export const AccountSwitchConfirmView = (
   {
+    identityProof = 'password',
     mismatch,
     preview,
     confirmHandle,
@@ -234,24 +249,26 @@ export const AccountSwitchConfirmView = (
         onInput={(event: Event) => onConfirmHandleInput(valueOf(event))}
       />
     </label>
-    <label class='block'>
-      <span class={labelClass}>iori のパスワード</span>
-      <input
-        type='password'
-        autocomplete='current-password'
-        class={inputClass}
-        value={currentPassword}
-        onInput={(event: Event) => onCurrentPasswordInput(valueOf(event))}
-      />
-    </label>
+    {identityProof === 'password' && (
+      <label class='block'>
+        <span class={labelClass}>iori のパスワード</span>
+        <input
+          type='password'
+          autocomplete='current-password'
+          class={inputClass}
+          value={currentPassword}
+          onInput={(event: Event) => onCurrentPasswordInput(valueOf(event))}
+        />
+      </label>
+    )}
     <div class='flex gap-2'>
       <button
         type='submit'
         class={primaryButtonClass}
-        disabled={submitting || preview.kind !== 'ready'
+        disabled={submitting || identityProof === 'unknown' || preview.kind !== 'ready'
           || !isBlueskyAccountSwitchConfirmed(confirmHandle, mismatch.next.handle)}
       >
-        切り替えてデータを削除
+        {identityProof === 'passkey' ? 'パスキーで確認して切り替え' : '切り替えてデータを削除'}
       </button>
       <button type='button' class={secondaryButtonClass} disabled={submitting} onClick={onCancel}>キャンセル</button>
     </div>
@@ -279,7 +296,15 @@ export const AccountSwitchStatusView = (
   </>
 );
 
-export const BlueskyCredentialSection = () => {
+export const BlueskyCredentialSection = (
+  { identityProof = 'password' }: Readonly<{ identityProof?: IdentityProofKind }>,
+) => {
+  const proveIdentity = async (
+    purpose: 'linkBlueskyAccount' | 'switchBlueskyAccount',
+    password: string,
+  ): Promise<BlueskyIdentityProof> =>
+    identityProof === 'password' ? { currentPassword: password } : { passkey: await proveWithPasskey(purpose) };
+
   const [state, setState] = useState<CredentialState>({ kind: 'loading' });
   const [identifier, setIdentifier] = useState('');
   const [appPassword, setAppPassword] = useState('');
@@ -388,7 +413,7 @@ export const BlueskyCredentialSection = () => {
 
   const handleSubmit = async (event: Event) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || identityProof === 'unknown') return;
     setSubmitting(true);
     setError(undefined);
     setDeleteError(undefined);
@@ -396,7 +421,7 @@ export const BlueskyCredentialSection = () => {
       const status = await saveBlueskyCredential({
         identifier: identifier.trim(),
         appPassword,
-        currentPassword,
+        ...await proveIdentity('linkBlueskyAccount', currentPassword),
       });
       setIdentifier('');
       setAppPassword('');
@@ -420,6 +445,10 @@ export const BlueskyCredentialSection = () => {
         void loadPreview();
         return;
       }
+      if (cause instanceof PasskeyInterruptedError) {
+        setError(passkeyRegistrationFailureMessage(cause));
+        return;
+      }
       console.error('Failed to save the Bluesky credential:', cause);
       setError(blueskyCredentialSaveFailureMessage(cause));
     } finally {
@@ -429,7 +458,7 @@ export const BlueskyCredentialSection = () => {
 
   const handleSwitch = async (event: Event) => {
     event.preventDefault();
-    if (submitting || pending === undefined || preview.kind !== 'ready') return;
+    if (submitting || identityProof === 'unknown' || pending === undefined || preview.kind !== 'ready') return;
     if (!isBlueskyAccountSwitchConfirmed(confirmHandle, pending.mismatch.next.handle)) return;
     setSubmitting(true);
     setSwitchError(undefined);
@@ -438,7 +467,7 @@ export const BlueskyCredentialSection = () => {
       const next = await startBlueskyAccountSwitch({
         identifier: pending.identifier,
         appPassword: pending.appPassword,
-        currentPassword: switchPassword,
+        ...await proveIdentity('switchBlueskyAccount', switchPassword),
         fromDid: pending.mismatch.current.did,
         toDid: pending.mismatch.next.did,
       });
@@ -453,6 +482,10 @@ export const BlueskyCredentialSection = () => {
     } catch (cause) {
       if (isUnauthorizedError(cause)) {
         window.location.href = '/sign-in';
+        return;
+      }
+      if (cause instanceof PasskeyInterruptedError) {
+        setSwitchError(passkeyRegistrationFailureMessage(cause));
         return;
       }
       console.error('Failed to switch the Bluesky account:', cause);
@@ -521,6 +554,7 @@ export const BlueskyCredentialSection = () => {
           <AccountSwitchStatusView state={switchState} finished={switchFinished} />
           {!purging && pending !== undefined && (
             <AccountSwitchConfirmView
+              identityProof={identityProof}
               mismatch={pending.mismatch}
               preview={preview}
               confirmHandle={confirmHandle}
@@ -552,6 +586,7 @@ export const BlueskyCredentialSection = () => {
           {showsForm && (state.status.registrable
             ? (
               <CredentialFormView
+                identityProof={identityProof}
                 identifier={identifier}
                 appPassword={appPassword}
                 currentPassword={currentPassword}

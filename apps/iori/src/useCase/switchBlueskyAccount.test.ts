@@ -27,6 +27,7 @@ import type { BlueskyClientError } from '../ports/blueskyClient.ts';
 import type { BlueskyCredentialVerifier } from '../ports/blueskyCredentialVerifier.ts';
 import { SwitchBlueskyAccountUseCase } from './switchBlueskyAccount.ts';
 import { VerifyCurrentPasswordUseCase } from './verifyCurrentPassword.ts';
+import { VerifyIdentityUseCase } from './verifyIdentity.ts';
 
 const USER_ID = UserId.orThrow('00000000-0000-4000-8000-000000000001');
 const OTHER_USER_ID = UserId.orThrow('00000000-0000-4000-8000-000000000002');
@@ -90,9 +91,12 @@ const setup = async (options: {
   };
   const useCase = SwitchBlueskyAccountUseCase.create({
     cipherFor: createAesGcmCipherFactory({ key: 'key' in options ? options.key : KEY, aadOf: blueskyCredentialAad }),
-    verifyCurrentPassword: VerifyCurrentPasswordUseCase.create({
-      userPasswordResolver: createD1UserPasswordResolver(db),
-      argon2idDerive: fakeDerive,
+    verifyIdentity: VerifyIdentityUseCase.create({
+      verifyCurrentPassword: VerifyCurrentPasswordUseCase.create({
+        userPasswordResolver: createD1UserPasswordResolver(db),
+        argon2idDerive: fakeDerive,
+      }),
+      verifyPasskeyReauthentication: { run: () => Promise.reject(new Error('unexpected passkey proof')) },
     }),
     verifier,
     storedResolver: createD1BlueskyStoredCredentialResolver(db, USER_ID),
@@ -106,7 +110,7 @@ const setup = async (options: {
     userId: USER_ID,
     identifier: 'next.bsky.social',
     appPassword: APP_PASSWORD,
-    currentPassword: PASSWORD,
+    proof: { kind: 'password' as const, password: PASSWORD },
     fromDid: 'did:plc:prev',
     toDid: 'did:plc:next',
   };
@@ -159,7 +163,7 @@ describe('SwitchBlueskyAccountUseCase の失敗では何も変わらない', () 
     await t.seedPrevious();
     const before = t.snapshot();
 
-    const result = await t.useCase.run({ ...t.input, currentPassword: 'wrong-password-value' });
+    const result = await t.useCase.run({ ...t.input, proof: { kind: 'password', password: 'wrong-password-value' } });
 
     expect(result).toMatchObject({ ok: false, err: { type: 'InvalidCurrentPassword' } });
     expect(t.verifier.login).not.toHaveBeenCalled();
