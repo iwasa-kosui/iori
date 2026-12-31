@@ -200,6 +200,15 @@ describe('withRepostUndone', () => {
     expect(withRepostUndone([ownRepost], localAccount.id, original)).toEqual([original]);
   });
 
+  it('取り消しの応答が古くても、いいねの表示は変えない', () => {
+    const liked = { ...original, favourited: true, reblogged: true };
+    const own = status('r1', { reblog: liked });
+    const other = status('r2', { account: blueskyAccount, reblog: liked });
+
+    expect(withRepostUndone([own], localAccount.id, original)).toMatchObject([{ id: 'p1', favourited: true }]);
+    expect(withRepostUndone([other], localAccount.id, original)).toMatchObject([{ reblog: { favourited: true } }]);
+  });
+
   it('ほかの人のリポストの行は残し、中の投稿だけを取り消し後の内容にする', () => {
     const otherRepost = status('r2', { account: blueskyAccount, reblog: { ...original, reblogged: true } });
 

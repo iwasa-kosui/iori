@@ -68,7 +68,7 @@ const BlueskySearchList = <T,>({ view: { state, retryLoadMore }, submitted, rend
 
 export const BlueskySearchPostItem = (
   { item, actions }: Readonly<{ item: IoriBlueskyTimelineItemBody; actions?: BlueskyPostActions }>,
-) => <BlueskyTimelineItemView item={item} {...blueskyItemActionProps(actions, item)} />;
+) => <BlueskyTimelineItemView item={item} {...blueskyItemActionProps(actions)} />;
 
 export const BlueskyPostSearchResults = ({ submitted }: Readonly<{ submitted: Submitted }>) => {
   const view = useBlueskySearch({ query: submitted.q, seq: submitted.seq, fetchPage: fetchPostsPage, keyOf: postKey });

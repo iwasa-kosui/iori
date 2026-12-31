@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'hono/jsx';
+import { useCallback } from 'hono/jsx';
 
 import type {
   IoriBlueskyRepostResponse,
@@ -11,12 +11,16 @@ import {
   undoRepostBlueskyPost,
   undoRepostBlueskyPostByUri,
 } from '../api/mastodonClient.ts';
+import { showToast } from '../components/toast.ts';
+import { createLatestToggle, onPageLeave } from './latestToggle.ts';
 import type { BlueskyItemsUpdater } from './optimisticBlueskyLike.ts';
 import { runOptimisticBlueskyRepost } from './optimisticBlueskyRepost.ts';
-import { runExclusive } from './optimisticFavourite.ts';
+import { repostActionLabel, toggleFailureMessage } from './toggleFailure.ts';
+
+// 画面を移っても送信の順番を保つため、フックの外に置く
+const repostToggle = createLatestToggle<Readonly<{ reposted: boolean }>>(onPageLeave);
 
 export type UseBlueskyRepostReturn = Readonly<{
-  pendingUris: ReadonlySet<string>;
   repost: (item: IoriBlueskyTimelineItemBody) => Promise<void>;
   undoRepost: (item: IoriBlueskyTimelineItemBody) => Promise<void>;
 }>;
@@ -40,39 +44,28 @@ export const useBlueskyRepost = (
   updateItems: BlueskyItemsUpdater,
   requests: BlueskyRepostRequests = FEED_ITEM_REQUESTS,
 ): UseBlueskyRepostReturn => {
-  const [pendingUris, setPendingUris] = useState<ReadonlySet<string>>(new Set());
-  const inFlightRef = useRef<Set<string>>(null);
-  const inFlight = () => (inFlightRef.current ??= new Set<string>());
-
   const run = useCallback(
-    (item: IoriBlueskyTimelineItemBody, reposted: boolean) =>
-      runExclusive(inFlight(), item.uri, async () => {
-        setPendingUris((prev) => new Set(prev).add(item.uri));
-        try {
-          await runOptimisticBlueskyRepost({
-            feedItemId: item.feedItemId,
-            uri: item.uri,
-            reposted,
-            request: () => (reposted ? requests.repost(item) : requests.undoRepost(item)),
-            updateItems,
-          });
-        } catch (error) {
-          const action = reposted ? 'リポスト' : 'リポストの取り消し';
-          console.error(`Failed: ${action}`, error);
-          alert(blueskyFailureMessage(action, error));
-        } finally {
-          setPendingUris((prev) => {
-            const next = new Set(prev);
-            next.delete(item.uri);
-            return next;
-          });
-        }
-      }),
+    async (item: IoriBlueskyTimelineItemBody, reposted: boolean) => {
+      const send = (value: boolean) => () => (value ? requests.repost(item) : requests.undoRepost(item));
+      const outcome = await runOptimisticBlueskyRepost({
+        feedItemId: item.feedItemId,
+        uri: item.uri,
+        reposted,
+        request: send(reposted),
+        reverseRequest: send(!reposted),
+        updateItems,
+        toggle: repostToggle,
+      });
+      const message = toggleFailureMessage(outcome, repostActionLabel, blueskyFailureMessage);
+      if (message === undefined) return;
+      console.error('Failed to toggle the Bluesky repost:', outcome);
+      showToast(message, 'error');
+    },
     [updateItems, requests],
   );
 
   const repost = useCallback((item: IoriBlueskyTimelineItemBody) => run(item, true), [run]);
   const undoRepost = useCallback((item: IoriBlueskyTimelineItemBody) => run(item, false), [run]);
 
-  return { pendingUris, repost, undoRepost } as const;
+  return { repost, undoRepost } as const;
 };

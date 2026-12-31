@@ -33,6 +33,7 @@ export default defineConfig({
         navPrefetch: './src/ui/pages/navPrefetch.ts',
         notificationBadge: './src/ui/pages/notificationBadge.ts',
         glassBend: './src/ui/pages/glassBend.ts',
+        shortcuts: './src/ui/pages/shortcuts.tsx',
       },
       output: {
         entryFileNames: 'static/[name].js',

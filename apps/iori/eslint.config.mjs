@@ -27,6 +27,20 @@ export default tseslint.config(
         },
       ],
       'simple-import-sort/exports': 'error',
+      'no-restricted-globals': ['error', 'alert', 'confirm', 'prompt'],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'MemberExpression[object.property.name="window"][property.name=/^(alert|confirm|prompt)$/]',
+          message: 'ブラウザー標準のダイアログは使わない',
+        },
+      ],
+      'no-restricted-properties': [
+        'error',
+        ...['window', 'globalThis', 'self'].flatMap((object) =>
+          ['alert', 'confirm', 'prompt'].map((property) => ({ object, property }))
+        ),
+      ],
       '@typescript-eslint/no-unused-vars': 'off',
       'unused-imports/no-unused-imports': 'error',
       'unused-imports/no-unused-vars': [

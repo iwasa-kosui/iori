@@ -25,7 +25,7 @@ describe('blueskyBookmarkFailureMessage', () => {
 
   it('それ以外は既存の失敗の文言にする', () => {
     expect(blueskyBookmarkFailureMessage('ブックマーク', apiError('Bluesky request failed', 502))).toBe(
-      'ブックマークに失敗しました: Bluesky request failed',
+      'ブックマークに失敗しました。もう一度お試しください。',
     );
     expect(blueskyBookmarkFailureMessage('ブックマーク', new TypeError('fetch failed'))).toBe(
       'ブックマークに失敗しました。もう一度お試しください。',

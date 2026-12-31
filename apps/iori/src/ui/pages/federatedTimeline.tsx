@@ -21,8 +21,10 @@ import {
 import { usePublicTimeline } from '../hooks/usePublicTimeline.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
+import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 
 const FederatedTimelinePage = () => {
+  useListShortcuts('posts');
   const { items, setFirstPage, updateItem } = usePublicTimeline('remote');
   const actions = useStatusListActions(updateItem);
   const reply = useReplyDialog();
@@ -127,7 +129,7 @@ const FederatedTimelinePage = () => {
               key={status.id}
               status={status}
               isLoggedIn
-              {...statusActionProps(actions, status)}
+              {...statusActionProps(actions)}
               onReply={reply.openReplyDialog}
             />
           ))

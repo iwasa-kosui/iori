@@ -9,6 +9,7 @@ import {
   unbookmarkBlueskyPost,
   unbookmarkBlueskyPostByUri,
 } from '../api/blueskyBookmarkClient.ts';
+import { showToast } from '../components/toast.ts';
 import { runOptimisticBlueskyBookmark } from './optimisticBlueskyBookmark.ts';
 import type { BlueskyItemsUpdater } from './optimisticBlueskyLike.ts';
 import { runExclusive } from './optimisticFavourite.ts';
@@ -54,7 +55,7 @@ export const useBlueskyBookmark = (
         } catch (error) {
           const action = bookmarked ? 'ブックマーク' : 'ブックマークの削除';
           console.error(`Failed: ${action}`, error);
-          alert(blueskyBookmarkFailureMessage(action, error));
+          showToast(blueskyBookmarkFailureMessage(action, error), 'error');
         }
       }),
     [updateItems, requests],

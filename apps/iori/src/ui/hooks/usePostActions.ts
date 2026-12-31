@@ -16,9 +16,18 @@ import {
   unreblog,
   votePoll,
 } from '../api/mastodonClient.ts';
-import { withPoll, withReblogged, withUpdatedStatus } from '../api/status.ts';
+import { withPoll, withUpdatedStatus } from '../api/status.ts';
+import { confirmDialog } from '../components/askConfirmation.tsx';
+import { showToast } from '../components/toast.ts';
+import { createLatestToggle, onPageLeave } from './latestToggle.ts';
 import { runOptimisticBookmark } from './optimisticBookmark.ts';
 import { runExclusive, runOptimisticFavourite } from './optimisticFavourite.ts';
+import { runOptimisticRepost } from './optimisticRepost.ts';
+import { likeActionLabel, repostActionLabel, toggleFailureMessage } from './toggleFailure.ts';
+
+// 画面を移っても送信の順番を保つため、フックの外に置く
+const favouriteToggle = createLatestToggle<Status>(onPageLeave);
+const repostToggle = createLatestToggle<Status>(onPageLeave);
 
 export type StatusUpdater = (
   postId: string,
@@ -26,10 +35,6 @@ export type StatusUpdater = (
 ) => void;
 
 export type ActionState = Readonly<{
-  likingPostId: string | null;
-  undoingLikePostId: string | null;
-  repostingPostId: string | null;
-  undoingRepostPostId: string | null;
   deletingPostId: string | null;
   emojiReactingPostId: string | null;
   myReactions: ReadonlyMap<string, readonly string[]>;
@@ -72,61 +77,32 @@ export const usePostActions = ({
   refreshTimeline,
   onPostDeleted,
 }: UsePostActionsProps): UsePostActionsReturn => {
-  const [likingPostId, setLikingPostId] = useState<string | null>(null);
-  const [undoingLikePostId, setUndoingLikePostId] = useState<string | null>(null);
-  const [repostingPostId, setRepostingPostId] = useState<string | null>(null);
-  const [undoingRepostPostId, setUndoingRepostPostId] = useState<string | null>(null);
   const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
   const [emojiReactingPostId, setEmojiReactingPostId] = useState<string | null>(null);
   const [myReactions, setMyReactions] = useState<Map<string, string[]>>(new Map());
-  const favouriteInFlightRef = useRef<Set<string>>(null);
-  const favouriteInFlight = () => (favouriteInFlightRef.current ??= new Set<string>());
   const bookmarkInFlightRef = useRef<Set<string>>(null);
   const bookmarkInFlight = () => (bookmarkInFlightRef.current ??= new Set<string>());
 
-  const like = useCallback(
-    (postId: string) =>
-      runExclusive(favouriteInFlight(), postId, async () => {
-        setLikingPostId(postId);
-        try {
-          await runOptimisticFavourite({
-            postId,
-            favourited: true,
-            request: favourite,
-            updateTimelineItem,
-            updateThreadPost,
-          });
-        } catch (error) {
-          console.error('Failed to like:', error);
-          alert(failureMessage('いいね', error));
-        } finally {
-          setLikingPostId(null);
-        }
-      }),
+  const setLiked = useCallback(
+    async (postId: string, favourited: boolean) => {
+      const outcome = await runOptimisticFavourite({
+        postId,
+        favourited,
+        request: favourited ? favourite : unfavourite,
+        reverseRequest: favourited ? unfavourite : favourite,
+        updateTimelineItem,
+        updateThreadPost,
+        toggle: favouriteToggle,
+      });
+      const message = toggleFailureMessage(outcome, likeActionLabel, failureMessage);
+      if (message === undefined) return;
+      console.error('Failed to toggle the favourite:', outcome);
+      showToast(message, 'error');
+    },
     [updateTimelineItem, updateThreadPost],
   );
-
-  const undoLike = useCallback(
-    (postId: string) =>
-      runExclusive(favouriteInFlight(), postId, async () => {
-        setUndoingLikePostId(postId);
-        try {
-          await runOptimisticFavourite({
-            postId,
-            favourited: false,
-            request: unfavourite,
-            updateTimelineItem,
-            updateThreadPost,
-          });
-        } catch (error) {
-          console.error('Failed to undo like:', error);
-          alert(failureMessage('いいねの取り消し', error));
-        } finally {
-          setUndoingLikePostId(null);
-        }
-      }),
-    [updateTimelineItem, updateThreadPost],
-  );
+  const like = useCallback((postId: string) => setLiked(postId, true), [setLiked]);
+  const undoLike = useCallback((postId: string) => setLiked(postId, false), [setLiked]);
 
   const bookmarkPost = useCallback(
     (postId: string) =>
@@ -141,7 +117,7 @@ export const usePostActions = ({
           });
         } catch (error) {
           console.error('Failed to bookmark:', error);
-          alert(failureMessage('ブックマーク', error));
+          showToast(failureMessage('ブックマーク', error), 'error');
         }
       }),
     [updateTimelineItem, updateThreadPost],
@@ -160,52 +136,34 @@ export const usePostActions = ({
           });
         } catch (error) {
           console.error('Failed to remove bookmark:', error);
-          alert(failureMessage('ブックマークの削除', error));
+          showToast(failureMessage('ブックマークの削除', error), 'error');
         }
       }),
     [updateTimelineItem, updateThreadPost],
   );
 
-  const repost = useCallback(
-    async (postId: string) => {
-      setRepostingPostId(postId);
-      try {
-        const boost = await reblog(postId);
-        await refreshTimeline();
-        const original = boost.reblog;
-        const applyRepost = (status: Status) =>
-          original === null ? withReblogged(status, true) : withUpdatedStatus(status, original);
-        updateRepostedItem?.(postId, applyRepost);
-        updateThreadPost?.(postId, applyRepost);
-      } catch (error) {
-        console.error('Failed to repost:', error);
-        alert(failureMessage('リポスト', error));
-      } finally {
-        setRepostingPostId(null);
-      }
-    },
-    [refreshTimeline, updateThreadPost, updateRepostedItem],
-  );
-
-  const undoRepost = useCallback(
-    async (postId: string) => {
-      setUndoingRepostPostId(postId);
-      try {
-        const original = await unreblog(postId);
-        await refreshTimeline();
-        const applyUndo = (status: Status) => withUpdatedStatus(status, original);
-        updateRepostedItem?.(postId, applyUndo);
-        updateThreadPost?.(postId, applyUndo);
-        onRepostUndone?.(original);
-      } catch (error) {
-        console.error('Failed to undo repost:', error);
-        alert(failureMessage('リポストの取り消し', error));
-      } finally {
-        setUndoingRepostPostId(null);
-      }
+  const setReposted = useCallback(
+    async (postId: string, reposted: boolean) => {
+      const outcome = await runOptimisticRepost({
+        postId,
+        reposted,
+        reblog,
+        unreblog,
+        updateTimelineItem: updateRepostedItem,
+        updateThreadPost,
+        refreshTimeline,
+        onRepostUndone,
+        toggle: repostToggle,
+      });
+      const message = toggleFailureMessage(outcome, repostActionLabel, failureMessage);
+      if (message === undefined) return;
+      console.error('Failed to toggle the repost:', outcome);
+      showToast(message, 'error');
     },
     [refreshTimeline, updateThreadPost, updateRepostedItem, onRepostUndone],
   );
+  const repost = useCallback((postId: string) => setReposted(postId, true), [setReposted]);
+  const undoRepost = useCallback((postId: string) => setReposted(postId, false), [setReposted]);
 
   const deletePost = useCallback(
     async (postId: string) => {
@@ -216,7 +174,7 @@ export const usePostActions = ({
         onPostDeleted?.(postId);
       } catch (error) {
         console.error('Failed to delete:', error);
-        alert(failureMessage('削除', error));
+        showToast(failureMessage('削除', error), 'error');
       } finally {
         setDeletingPostId(null);
       }
@@ -226,13 +184,19 @@ export const usePostActions = ({
 
   const muteAccount = useCallback(
     async (accountId: string, acct: string) => {
-      if (!confirm(`@${acct} をミュートしますか？\nミュートは相手のプロフィール画面で解除できます`)) return;
+      const confirmed = await confirmDialog({
+        title: `@${acct} をミュートしますか？`,
+        description: 'ミュートは相手のプロフィール画面で解除できます',
+        confirmLabel: 'ミュート',
+        tone: 'danger',
+      });
+      if (!confirmed) return;
       try {
         await mute(accountId);
         removeAccountPosts(accountId);
       } catch (error) {
         console.error('Failed to mute:', error);
-        alert(failureMessage('ミュート', error));
+        showToast(failureMessage('ミュート', error), 'error');
       }
     },
     [removeAccountPosts],
@@ -240,17 +204,19 @@ export const usePostActions = ({
 
   const blockAccount = useCallback(
     async (accountId: string, acct: string) => {
-      if (
-        !confirm(
-          `@${acct} をブロックしますか？フォローとフォロワーの関係も解除されます\nブロックは相手のプロフィール画面で解除できます`,
-        )
-      ) return;
+      const confirmed = await confirmDialog({
+        title: `@${acct} をブロックしますか？`,
+        description: 'フォローとフォロワーの関係も解除されます。ブロックは相手のプロフィール画面で解除できます',
+        confirmLabel: 'ブロック',
+        tone: 'danger',
+      });
+      if (!confirmed) return;
       try {
         await block(accountId);
         removeAccountPosts(accountId);
       } catch (error) {
         console.error('Failed to block:', error);
-        alert(failureMessage('ブロック', error));
+        showToast(failureMessage('ブロック', error), 'error');
       }
     },
     [removeAccountPosts],
@@ -272,7 +238,7 @@ export const usePostActions = ({
       });
     } catch (error) {
       console.error('Failed to react:', error);
-      alert(failureMessage('リアクション', error));
+      showToast(failureMessage('リアクション', error), 'error');
     } finally {
       setEmojiReactingPostId(null);
     }
@@ -295,7 +261,7 @@ export const usePostActions = ({
       });
     } catch (error) {
       console.error('Failed to undo react:', error);
-      alert(failureMessage('リアクションの取り消し', error));
+      showToast(failureMessage('リアクションの取り消し', error), 'error');
     } finally {
       setEmojiReactingPostId(null);
     }
@@ -309,10 +275,6 @@ export const usePostActions = ({
 
   return {
     actionState: {
-      likingPostId,
-      undoingLikePostId,
-      repostingPostId,
-      undoingRepostPostId,
       deletingPostId,
       emojiReactingPostId,
       myReactions,

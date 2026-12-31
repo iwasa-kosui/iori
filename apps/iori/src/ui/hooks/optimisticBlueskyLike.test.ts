@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
-import { runOptimisticBlueskyLike, withBlueskyLiked, withRestoredBlueskyLiked } from './optimisticBlueskyLike.ts';
+import { runOptimisticBlueskyLike, withBlueskyLiked } from './optimisticBlueskyLike.ts';
 
 const item = (feedItemId: string, uri: string, liked: boolean): IoriBlueskyTimelineItemBody =>
   ({ feedItemId, uri, liked }) as IoriBlueskyTimelineItemBody;
@@ -54,16 +54,6 @@ describe('withBlueskyLiked', () => {
   });
 });
 
-describe('withRestoredBlueskyLiked', () => {
-  it('記録した値に戻し、記録にない行は変えない', () => {
-    const items = [item('a', POST, true), item('b', POST, true), item('c', OTHER, true)];
-
-    const result = withRestoredBlueskyLiked(items, POST, new Map([['a', false]]));
-
-    expect(result.map((entry) => entry.liked)).toEqual([false, true, true]);
-  });
-});
-
 describe('runOptimisticBlueskyLike', () => {
   const items =
     () => [item('plain', POST, false), item(`${POST}#repost:did:plc:b`, POST, false), item('o', OTHER, false)];
@@ -104,7 +94,7 @@ describe('runOptimisticBlueskyLike', () => {
     expect(list.get().map((entry) => entry.liked)).toEqual([false, false, false]);
   });
 
-  it('失敗したら押す前の表示に戻し、エラーを投げ直す', async () => {
+  it('失敗したら押す前の表示に戻し、失敗した値を返す', async () => {
     const list = createItems([item('plain', POST, true), item('repost', POST, true), item('o', OTHER, false)]);
     const failure = new Error('502');
 
@@ -116,12 +106,12 @@ describe('runOptimisticBlueskyLike', () => {
         throw failure;
       },
       updateItems: list.update,
-    })).rejects.toBe(failure);
+    })).resolves.toEqual({ kind: 'failed', value: false, error: failure });
 
     expect(list.get().map((entry) => entry.liked)).toEqual([true, true, false]);
   });
 
-  it('押している間に別の行が追加されても、失敗の巻き戻しでその行は変えない', async () => {
+  it('押している間に同じ投稿の行が追加されたら、失敗の後はどちらの行も確定した値にする', async () => {
     const list = createItems([item('plain', POST, false)]);
     const pending = deferred<{ liked: boolean }>();
 
@@ -134,8 +124,8 @@ describe('runOptimisticBlueskyLike', () => {
     });
     list.update((current) => [...current, item('late', POST, true)]);
     pending.reject(new Error('502'));
-    await done.catch(() => undefined);
+    await done;
 
-    expect(list.get().map((entry) => [entry.feedItemId, entry.liked])).toEqual([['plain', false], ['late', true]]);
+    expect(list.get().map((entry) => [entry.feedItemId, entry.liked])).toEqual([['plain', false], ['late', false]]);
   });
 });

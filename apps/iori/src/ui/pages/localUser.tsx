@@ -42,6 +42,7 @@ import { fediverseChatPath, fediverseErrorMessageOf } from '../hooks/fediverseCo
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useReplyDialog, type UseReplyDialogReturn } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
+import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import { ProfileViewer } from './profileViewer.ts';
 
 const ACCOUNT_LIST_LIMIT = 80;
@@ -196,7 +197,7 @@ export const LocalUserPage = ({
                 key={status.id}
                 status={status}
                 isLoggedIn={isLoggedIn}
-                {...statusActionProps(isLoggedIn ? actions : undefined, status)}
+                {...statusActionProps(isLoggedIn ? actions : undefined)}
                 onReply={isLoggedIn ? reply?.openReplyDialog : undefined}
               />
             ))
@@ -241,6 +242,7 @@ const fetchViewer = async (accountId: string): Promise<ProfileViewer> => {
 };
 
 const App = () => {
+  useListShortcuts('posts');
   const [data, setData] = useState<{ error: string } | LocalUserData | null>(null);
   const [isLoggedIn] = useState(() => getIsLoggedIn());
   const isFetchingMoreRef = useRef(false);
@@ -335,7 +337,7 @@ const App = () => {
       );
     } catch (error) {
       console.error(`Failed to ${action}:`, error);
-      alert(failureMessage(action, error));
+      showToast(failureMessage(action, error), 'error');
     } finally {
       setIsTogglingFollow(false);
     }
