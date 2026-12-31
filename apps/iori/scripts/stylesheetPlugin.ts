@@ -8,7 +8,7 @@ import type { Plugin } from 'vite';
 import { layoutStyle } from '../src/layoutAssets.ts';
 import { STABLE_STYLESHEET_PATH, STYLESHEET_MANIFEST_PATH } from '../src/stylesheet.ts';
 
-const tailwindConfig = fileURLToPath(new URL('../tailwind.config.ts', import.meta.url));
+const tailwindConfig = fileURLToPath(new URL('../src/tailwind.config.ts', import.meta.url));
 
 export const buildStylesheet = async (): Promise<string> => {
   // layoutStyle は Tailwind の出力より前に置く。詳細度が同じ指定は utility が勝つ

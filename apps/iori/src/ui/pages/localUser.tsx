@@ -358,7 +358,7 @@ const App = () => {
   };
 
   if (data === null) {
-    return <ProfilePlaceholder />;
+    return <ProfilePlaceholder withSiteRow />;
   }
 
   if ('error' in data) {

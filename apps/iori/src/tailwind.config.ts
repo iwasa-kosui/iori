@@ -4,10 +4,10 @@ export default {
   content: {
     relative: true,
     files: [
-      './src/ui/**/*.{ts,tsx}',
-      './src/{errorPage,workerPageFallback}.ts',
-      './src/workerPageNav.tsx',
-      '!./src/**/*.test.{ts,tsx}',
+      './ui/**/*.{ts,tsx}',
+      './{errorPage,workerPageFallback}.ts',
+      './workerPageNav.tsx',
+      '!./**/*.test.{ts,tsx}',
     ],
   },
   // 連合先の HTML が持つ class。画面のコードには単独で現れない

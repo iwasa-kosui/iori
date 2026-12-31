@@ -27,19 +27,25 @@ export const TimelinePlaceholder = ({ withComposer }: Readonly<{ withComposer: b
   <div role='status' data-placeholder>
     <span class='sr-only'>読み込み中...</span>
     <div aria-hidden='true'>
-      {/* 狭い画面のサイト名の行と投稿欄 */}
-      <div class='mb-3 h-10 md:hidden' />
-      {withComposer && <div class={`mb-5 h-[120px] ${cardClass}`} />}
+      {withComposer
+        ? (
+          <>
+            {/* 狭い画面のサイト名の行と投稿欄 */}
+            <div class='mb-3 h-10 md:hidden' />
+            <div class={`mb-5 h-[120px] ${cardClass}`} />
+          </>
+        )
+        : <div class='mb-4 h-10 touch:h-11' />}
       <PostPlaceholders />
     </div>
   </div>
 );
 
-export const ProfilePlaceholder = () => (
+export const ProfilePlaceholder = ({ withSiteRow = false }: Readonly<{ withSiteRow?: boolean }>) => (
   <div role='status' data-placeholder>
     <span class='sr-only'>読み込み中...</span>
     <div aria-hidden='true'>
-      <div class='mb-2 h-10' />
+      {withSiteRow && <div class='mb-2 h-10 touch:h-11' />}
       <div class={`${cardClass} mb-3 overflow-hidden pb-4`}>
         <div class='aspect-[3/1] w-full bg-line/60' />
         <div class='px-4 md:px-5'>
