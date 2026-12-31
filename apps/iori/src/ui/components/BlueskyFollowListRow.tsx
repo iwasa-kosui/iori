@@ -4,6 +4,7 @@ import type { IoriBlueskyActorBody } from '../../adaptor/routes/workerIoriBluesk
 import { blueskyFollowFailureMessage, followBlueskyActor, unfollowBlueskyActor } from '../api/blueskyProfileClient.ts';
 import { BlueskyActorRow } from './BlueskyActorRow.tsx';
 import { FollowToggleButton } from './FollowToggleButton.tsx';
+import { showToast } from './toast.ts';
 
 type Props = Readonly<{ actor: IoriBlueskyActorBody; href: string; viewerDid: string }>;
 
@@ -29,7 +30,7 @@ export const BlueskyFollowListRow = ({ actor, href, viewerDid }: Props) => {
       }
     } catch (error) {
       console.error(following ? 'Failed to unfollow:' : 'Failed to follow:', error);
-      alert(blueskyFollowFailureMessage(error));
+      showToast(blueskyFollowFailureMessage(error), 'error');
     } finally {
       isTogglingRef.current = false;
       setIsToggling(false);

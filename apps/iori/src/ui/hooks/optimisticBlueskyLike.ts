@@ -1,4 +1,5 @@
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
+import { createLatestToggle, type LatestToggle } from './latestToggle.ts';
 
 type BlueskyItems = readonly IoriBlueskyTimelineItemBody[];
 
@@ -22,27 +23,33 @@ export const runOptimisticBlueskyLike = async ({
   uri,
   liked,
   request,
+  reverseRequest = request,
   updateItems,
+  toggle = createLatestToggle(),
 }: Readonly<{
   feedItemId: string;
   uri: string;
   liked: boolean;
   request: (feedItemId: string) => Promise<Readonly<{ liked: boolean }>>;
+  reverseRequest?: (feedItemId: string) => Promise<Readonly<{ liked: boolean }>>;
   updateItems: BlueskyItemsUpdater;
+  toggle?: LatestToggle;
 }>): Promise<void> => {
   const before = new Map<string, boolean>();
-  updateItems((items) => {
-    for (const item of items) {
-      if (item.uri === uri && !before.has(item.feedItemId)) before.set(item.feedItemId, item.liked === true);
-    }
-    return withBlueskyLiked(items, uri, liked);
+  const apply = (value: boolean) =>
+    updateItems((items) => {
+      for (const item of items) {
+        if (item.uri === uri && !before.has(item.feedItemId)) before.set(item.feedItemId, item.liked === true);
+      }
+      return withBlueskyLiked(items, uri, value);
+    });
+  await toggle(uri, liked, {
+    apply,
+    revert: (confirmed) =>
+      confirmed === liked
+        ? apply(confirmed)
+        : updateItems((items) => withRestoredBlueskyLiked(items, uri, before)),
+    send: (value) => (value === liked ? request : reverseRequest)(feedItemId),
+    commit: (result) => updateItems((items) => withBlueskyLiked(items, uri, result.liked)),
   });
-  let result: Readonly<{ liked: boolean }>;
-  try {
-    result = await request(feedItemId);
-  } catch (error) {
-    updateItems((items) => withRestoredBlueskyLiked(items, uri, before));
-    throw error;
-  }
-  updateItems((items) => withBlueskyLiked(items, uri, result.liked));
 };

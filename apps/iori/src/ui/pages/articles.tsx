@@ -2,9 +2,10 @@ import { useEffect, useState } from 'hono/jsx';
 import { render } from 'hono/jsx/dom';
 
 import type { Article } from '../../domain/article/article.ts';
-import { ARTICLES_URL } from '../api/mastodonClient.ts';
+import { ARTICLES_URL, failureMessage, japaneseMessageOr } from '../api/mastodonClient.ts';
 import { keepsCachedView } from '../api/pageCache.ts';
 import { clearAllCache, readCache, writeCache } from '../api/responseCache.ts';
+import { confirmDialog } from '../components/askConfirmation.tsx';
 import { Dialog } from '../components/Dialog.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
@@ -20,6 +21,7 @@ import {
   primaryButtonClass,
   textButtonClass,
 } from '../components/styles.ts';
+import { showToast } from '../components/toast.ts';
 import { articleHref } from './articleHref.ts';
 
 type ArticleWithStatus = Article & {
@@ -104,7 +106,8 @@ const ArticlesPage = () => {
       const data = await res.json();
 
       if ('error' in data) {
-        alert(data.error);
+        console.error('Failed to publish the article:', data.error);
+        showToast(japaneseMessageOr(data.error, '公開に失敗しました。もう一度お試しください。'), 'error');
       } else {
         setArticles((prev) =>
           prev.map((a) =>
@@ -115,7 +118,8 @@ const ArticlesPage = () => {
         );
       }
     } catch (err) {
-      alert((err as Error).message);
+      console.error('Failed to publish the article:', err);
+      showToast(failureMessage('公開', err), 'error');
     } finally {
       setArticles((prev) => prev.map((a) => a.articleId === articleId ? { ...a, isPublishing: false } : a));
     }
@@ -131,7 +135,8 @@ const ArticlesPage = () => {
       const data = await res.json();
 
       if ('error' in data) {
-        alert(data.error);
+        console.error('Failed to unpublish the article:', data.error);
+        showToast(japaneseMessageOr(data.error, '非公開への変更に失敗しました。もう一度お試しください。'), 'error');
       } else {
         setArticles((prev) =>
           prev.map((a) =>
@@ -142,16 +147,15 @@ const ArticlesPage = () => {
         );
       }
     } catch (err) {
-      alert((err as Error).message);
+      console.error('Failed to unpublish the article:', err);
+      showToast(failureMessage('非公開への変更', err), 'error');
     } finally {
       setArticles((prev) => prev.map((a) => a.articleId === articleId ? { ...a, isUnpublishing: false } : a));
     }
   };
 
   const handleDelete = async (articleId: string) => {
-    if (!confirm('この記事を削除しますか？')) {
-      return;
-    }
+    if (!await confirmDialog({ title: '記事を削除しますか？', confirmLabel: '削除', tone: 'danger' })) return;
 
     setArticles((prev) => prev.map((a) => (a.articleId === articleId ? { ...a, isDeleting: true } : a)));
 
@@ -162,12 +166,14 @@ const ArticlesPage = () => {
       const data = await res.json();
 
       if ('error' in data) {
-        alert(data.error);
+        console.error('Failed to delete the article:', data.error);
+        showToast(japaneseMessageOr(data.error, '削除に失敗しました。もう一度お試しください。'), 'error');
       } else {
         setArticles((prev) => prev.filter((a) => a.articleId !== articleId));
       }
     } catch (err) {
-      alert((err as Error).message);
+      console.error('Failed to delete the article:', err);
+      showToast(failureMessage('削除', err), 'error');
     } finally {
       setArticles((prev) => prev.map((a) => a.articleId === articleId ? { ...a, isDeleting: false } : a));
     }
@@ -196,7 +202,8 @@ const ArticlesPage = () => {
       const data = await res.json();
 
       if ('error' in data) {
-        setCreateError(data.error);
+        console.error('Failed to create the article:', data.error);
+        setCreateError(japaneseMessageOr(data.error, '作成に失敗しました。もう一度お試しください。'));
       } else {
         setArticles((
           prev,
@@ -206,7 +213,8 @@ const ArticlesPage = () => {
         setNewArticleTitle('');
       }
     } catch (err) {
-      setCreateError((err as Error).message);
+      console.error('Failed to create the article:', err);
+      setCreateError(failureMessage('作成', err));
     } finally {
       setIsCreating(false);
     }

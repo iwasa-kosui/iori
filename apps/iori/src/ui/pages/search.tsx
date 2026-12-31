@@ -40,6 +40,8 @@ import { SummaryText } from '../components/SummaryText.tsx';
 import { TabList } from '../components/Tabs.tsx';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
+import { registerShortcuts } from '../keyboard/keyboard.ts';
+import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import { isRemoteImportFailure, type RemoteImportResult, remoteSearchUrl } from './searchRemoteUrl.ts';
 import {
   parseSearchSource,
@@ -57,6 +59,7 @@ const redirectToSignIn = () => {
 };
 
 const SearchPage = () => {
+  useListShortcuts('posts');
   const timeZone = readTimeZone(document);
   const [source, setSource] = useState<SearchSource>(() => parseSearchSource(window.location.search));
   const [submitted, setSubmitted] = useState({ q: '', seq: 0 });
@@ -77,6 +80,19 @@ const SearchPage = () => {
   const [summary, setSummary] = useState<{ result: TimelineSummary; target: string } | null>(null);
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState('');
+
+  const queryRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const focusQuery = () => {
+      queryRef.current?.focus();
+      return true;
+    };
+    if (window.location.hash === '#focus') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      focusQuery();
+    }
+    return registerShortcuts({ search: focusQuery });
+  }, []);
 
   const updateStatus = useCallback((postId: string, updater: (status: Status) => Status) => {
     setSearched((prev) => updateSearchedStatuses(prev, postId, updater));
@@ -233,6 +249,7 @@ const SearchPage = () => {
 
       <form class='mb-3 flex gap-2' onSubmit={handleSubmit}>
         <input
+          ref={queryRef}
           type='search'
           class={`${inputClass} !bg-paper shadow-card`}
           placeholder='検索語'
@@ -316,7 +333,7 @@ const SearchPage = () => {
                         <PostView
                           status={citation.status}
                           isLoggedIn
-                          {...statusActionProps(actions, citation.status)}
+                          {...statusActionProps(actions)}
                           onReply={reply.openReplyDialog}
                         />
                       </li>
@@ -347,7 +364,7 @@ const SearchPage = () => {
                   key={status.id}
                   status={status}
                   isLoggedIn
-                  {...statusActionProps(actions, status)}
+                  {...statusActionProps(actions)}
                   onReply={reply.openReplyDialog}
                 />
               ))}
@@ -365,7 +382,7 @@ const SearchPage = () => {
                     key={status.id}
                     status={status}
                     isLoggedIn
-                    {...statusActionProps(actions, status)}
+                    {...statusActionProps(actions)}
                     onReply={reply.openReplyDialog}
                   />
                 ))

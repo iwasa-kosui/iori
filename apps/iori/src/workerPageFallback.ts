@@ -122,6 +122,7 @@ export const createWorkerPageFallback = async (
     <script type="module" src="/static/navPrefetch.js"></script>
     <script type="module" src="/static/notificationBadge.js"></script>
     <script type="module" src="/static/glassBend.js"></script>
+    <script type="module" src="/static/shortcuts.js"></script>
   </head>
   <body${isSettings ? ' class="no-fab"' : ''}>
     <div class="${shellClass}">

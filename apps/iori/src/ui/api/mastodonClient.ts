@@ -86,8 +86,12 @@ export const isNotFoundError = (error: unknown): boolean => isMastodonApiError(e
 
 export const isUnprocessableError = (error: unknown): boolean => isMastodonApiError(error) && error.status === 422;
 
+// サーバーのエラー文は英語のものがあるので、日本語の文だけを画面に出す
+export const japaneseMessageOr = (message: unknown, fallback: string): string =>
+  typeof message === 'string' && /[\u3040-\u30ff\u4e00-\u9fff]/.test(message) ? message : fallback;
+
 export const failureMessage = (action: string, error: unknown): string =>
-  isMastodonApiError(error)
+  isMastodonApiError(error) && japaneseMessageOr(error.message, '') !== ''
     ? `${action}に失敗しました: ${error.message}`
     : `${action}に失敗しました。もう一度お試しください。`;
 

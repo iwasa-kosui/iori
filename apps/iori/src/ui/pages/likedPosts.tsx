@@ -20,6 +20,7 @@ import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
+import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import {
   LIKED_POSTS_SOURCE_TABS,
   type LikedPostsSource,
@@ -117,7 +118,7 @@ const FediverseLikedPosts = () => {
                 key={status.id}
                 status={status}
                 isLoggedIn
-                {...statusActionProps(actions, status)}
+                {...statusActionProps(actions)}
                 onReply={reply.openReplyDialog}
               />
             ))
@@ -129,6 +130,7 @@ const FediverseLikedPosts = () => {
 };
 
 const LikedPostsPage = () => {
+  useListShortcuts('posts');
   const [source, setSource] = useState<LikedPostsSource>(() => parseLikedPostsSource(window.location.search));
   const { status, loadFailed } = useBlueskyStatus();
   const blueskyEnabled = status?.enabled === true;

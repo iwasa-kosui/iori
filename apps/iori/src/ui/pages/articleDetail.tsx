@@ -4,6 +4,7 @@ import { render } from 'hono/jsx/dom';
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { Article } from '../../domain/article/article.ts';
 import type { PostWithAuthor } from '../../domain/post/post.ts';
+import { failureMessage, japaneseMessageOr } from '../api/mastodonClient.ts';
 import { updateStatusesByPostId } from '../api/status.ts';
 import { MarkdownEditor } from '../components/MarkdownEditor.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
@@ -19,6 +20,7 @@ import {
   secondaryButtonClass,
   textButtonClass,
 } from '../components/styles.ts';
+import { showToast } from '../components/toast.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { postToStatus } from '../legacyConversion.ts';
 
@@ -47,6 +49,7 @@ const ArticleDetailPage = () => {
   const [isEditing, setIsEditing] = useState(false);
   const [isLoadingEdit, setIsLoadingEdit] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [editTitle, setEditTitle] = useState('');
   const [editMarkdown, setEditMarkdown] = useState('');
   const [editBaseUpdatedAt, setEditBaseUpdatedAt] = useState(0);
@@ -97,12 +100,14 @@ const ArticleDetailPage = () => {
       const result = await res.json();
 
       if ('error' in result) {
-        alert(result.error);
+        console.error('Failed to publish the article:', result.error);
+        showToast(japaneseMessageOr(result.error, '公開に失敗しました。もう一度お試しください。'), 'error');
       } else {
         setData((prev) => (prev ? { ...prev, article: result.article } : null));
       }
     } catch (err) {
-      alert((err as Error).message);
+      console.error('Failed to publish the article:', err);
+      showToast(failureMessage('公開', err), 'error');
     } finally {
       setIsPublishing(false);
     }
@@ -119,12 +124,14 @@ const ArticleDetailPage = () => {
       const result = await res.json();
 
       if ('error' in result) {
-        alert(result.error);
+        console.error('Failed to unpublish the article:', result.error);
+        showToast(japaneseMessageOr(result.error, '非公開への変更に失敗しました。もう一度お試しください。'), 'error');
       } else {
         setData((prev) => (prev ? { ...prev, article: result.article } : null));
       }
     } catch (err) {
-      alert((err as Error).message);
+      console.error('Failed to unpublish the article:', err);
+      showToast(failureMessage('非公開への変更', err), 'error');
     } finally {
       setIsUnpublishing(false);
     }
@@ -139,15 +146,18 @@ const ArticleDetailPage = () => {
       const result = await res.json();
 
       if ('error' in result) {
-        alert(result.error);
+        console.error('Failed to load the article:', result.error);
+        showToast(japaneseMessageOr(result.error, '本文の読み込みに失敗しました。もう一度お試しください。'), 'error');
       } else {
         setEditTitle(result.title);
         setEditMarkdown(result.markdown);
         setEditBaseUpdatedAt(result.updatedAt);
+        setSaveError('');
         setIsEditing(true);
       }
     } catch (err) {
-      alert((err as Error).message);
+      console.error('Failed to load the article:', err);
+      showToast(failureMessage('本文の読み込み', err), 'error');
     } finally {
       setIsLoadingEdit(false);
     }
@@ -157,6 +167,7 @@ const ArticleDetailPage = () => {
     if (!data) return;
 
     setIsSaving(true);
+    setSaveError('');
     try {
       const res = await fetch(`/api/iori/v1/articles/${data.article.articleId}`, {
         method: 'PUT',
@@ -166,13 +177,15 @@ const ArticleDetailPage = () => {
       const result = await res.json();
 
       if ('error' in result) {
-        alert(result.error);
+        console.error('Failed to save the article:', result.error);
+        setSaveError(japaneseMessageOr(result.error, '保存に失敗しました。もう一度お試しください。'));
       } else {
         await fetchArticle();
         setIsEditing(false);
       }
     } catch (err) {
-      alert((err as Error).message);
+      console.error('Failed to save the article:', err);
+      setSaveError(failureMessage('保存', err));
     } finally {
       setIsSaving(false);
     }
@@ -233,6 +246,7 @@ const ArticleDetailPage = () => {
           </button>
         </PageHeader>
         <div class={`${cardClass} space-y-3 p-3 md:p-4`}>
+          {saveError !== '' && <Notice tone='error'>{saveError}</Notice>}
           <input
             type='text'
             value={editTitle}
@@ -298,7 +312,7 @@ const ArticleDetailPage = () => {
                 <PostView
                   key={status.id}
                   status={status}
-                  {...likeRepostActionProps(isLoggedIn ? threadActions : undefined, status)}
+                  {...likeRepostActionProps(isLoggedIn ? threadActions : undefined)}
                 />
               ))}
             </div>

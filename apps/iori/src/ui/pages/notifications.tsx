@@ -22,6 +22,8 @@ import { appendUniqueById } from '../hooks/appendUnique.ts';
 import { canStartPageLoadMore } from '../hooks/loadMoreGuard.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
+import { ITEM_ATTRIBUTE } from '../keyboard/attributes.ts';
+import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import { latestBlueskyNotificationAt, unreadNotificationIds } from './notificationSeen.ts';
 
 type NotificationsData = Readonly<{
@@ -47,6 +49,7 @@ const NotificationsPage = () => {
   const [unreadIds, setUnreadIds] = useState<ReadonlySet<string>>(() => new Set());
   const isLoadingMoreRef = useRef(false);
   const blueskyStatus = useBlueskyStatus();
+  useListShortcuts('notifications');
 
   useEffect(() => {
     const fetchFirstPage = async () => {
@@ -150,12 +153,13 @@ const NotificationsPage = () => {
         ? (
           <div class={`${cardClass} space-y-0.5 p-1.5`}>
             {data.notifications.map((notification) => (
-              <NotificationItem
-                key={notification.id}
-                notification={notification}
-                recipientUsername={data.username}
-                isUnread={unreadIds.has(notification.id)}
-              />
+              <div key={notification.id} class='rounded-xl' {...{ [ITEM_ATTRIBUTE]: notification.id }}>
+                <NotificationItem
+                  notification={notification}
+                  recipientUsername={data.username}
+                  isUnread={unreadIds.has(notification.id)}
+                />
+              </div>
             ))}
           </div>
         )

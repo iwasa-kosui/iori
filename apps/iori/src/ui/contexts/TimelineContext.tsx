@@ -18,7 +18,6 @@ import { useBlueskyRepost, type UseBlueskyRepostReturn } from '../hooks/useBlues
 import { useBlueskyStatus, type UseBlueskyStatusReturn } from '../hooks/useBlueskyStatus.ts';
 import { useEditDialog, type UseEditDialogReturn } from '../hooks/useEditDialog.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
-import { useKeyboardNavigation } from '../hooks/useKeyboardNavigation.ts';
 import { usePostActions, type UsePostActionsReturn } from '../hooks/usePostActions.ts';
 import { PULL_TO_REFRESH_THRESHOLD, usePullToRefresh, type UsePullToRefreshReturn } from '../hooks/usePullToRefresh.ts';
 import { useQuoteDialog, type UseQuoteDialogReturn } from '../hooks/useQuoteDialog.ts';
@@ -119,7 +118,6 @@ export const TimelineProvider: FC<PropsWithChildren> = ({ children }) => {
   const pullToRefresh = usePullToRefresh({
     onRefresh: async () => {
       const [count] = await Promise.all([timeline.refresh(), blueskyStatus.reload()]);
-      ui.setSelectedIndex(-1);
       return count;
     },
   });
@@ -143,19 +141,6 @@ export const TimelineProvider: FC<PropsWithChildren> = ({ children }) => {
     nextCursor: data === null ? undefined : homeFeedCursor(data.nextMaxId, data.bluesky.cursor),
     onLoadMore: timeline.loadMore,
     isFirstPageSettled: timeline.isFirstPageSettled,
-  });
-
-  useKeyboardNavigation({
-    items,
-    selectedIndex: ui.selectedIndex,
-    setSelectedIndex: ui.setSelectedIndex,
-    scrollToSelected: ui.scrollToSelected,
-    emojiPickerOpenForIndex: ui.emojiPickerOpenForIndex,
-    setEmojiPickerOpenForIndex: ui.setEmojiPickerOpenForIndex,
-    onLike: actions.like,
-    onUndoLike: actions.undoLike,
-    onReply: reply.openReplyDialog,
-    onBlueskyReply: blueskyReply.open,
   });
 
   const value = useMemo(

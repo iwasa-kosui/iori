@@ -66,6 +66,7 @@ export const submitPost = async (
   try {
     await saveMediaDescriptions(value.uploaded, deps);
   } catch (err) {
+    console.error('Failed to save the media descriptions:', err);
     return { kind: 'failed', message: failureMessage('画像の説明の保存', err) };
   }
   if (value.destination === 'bluesky') {
@@ -79,6 +80,7 @@ export const submitPost = async (
       });
       return { kind: 'postedToBluesky', url };
     } catch (err) {
+      console.error('Failed to post to Bluesky:', err);
       return { kind: 'failed', message: blueskyFailureMessage('投稿', err) };
     }
   }
@@ -95,6 +97,7 @@ export const submitPost = async (
       ...(value.sensitive ? { sensitive: true } : {}),
     });
   } catch (err) {
+    console.error('Failed to post:', err);
     return { kind: 'failed', message: failureMessage('投稿', err) };
   }
   deps.onPosted(status);

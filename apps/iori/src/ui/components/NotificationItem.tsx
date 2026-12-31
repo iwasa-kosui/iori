@@ -5,6 +5,7 @@ import { Instant } from '../../domain/instant/instant.ts';
 import { BLUESKY_STATUS_ID_PREFIX } from '../../helper/blueskyUrl.ts';
 import { safeUrl } from '../../helper/safeUrl.ts';
 import { accountHandle, accountHref, detailHref } from '../api/status.ts';
+import { ACTION_ATTRIBUTE } from '../keyboard/attributes.ts';
 import { HeartIcon, ReplyIcon, RepostIcon } from './ActionIcons.tsx';
 import { DirectMark, isDirectStatus } from './DirectMark.tsx';
 import { NavIcon } from './NavIcon.tsx';
@@ -107,6 +108,7 @@ const NotificationRow = ({
                 href={postUrl}
                 class={`${postTimeClass} -my-2 py-2 hover:underline`}
                 title={new Date(createdAt).toLocaleString()}
+                {...{ [ACTION_ATTRIBUTE]: 'open' }}
               >
                 {time}
               </a>

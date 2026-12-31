@@ -19,6 +19,7 @@ import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
+import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import {
   BOOKMARKS_SOURCE_TABS,
   type BookmarksSource,
@@ -125,7 +126,7 @@ const FediverseBookmarks = () => {
                 key={status.id}
                 status={status}
                 isLoggedIn
-                {...statusActionProps(actions, status)}
+                {...statusActionProps(actions)}
                 onReply={reply.openReplyDialog}
               />
             ))
@@ -137,6 +138,7 @@ const FediverseBookmarks = () => {
 };
 
 const BookmarksPage = () => {
+  useListShortcuts('posts');
   const blueskyStatus = useBlueskyStatus();
   const [source, setSource] = useState<BookmarksSource>(() => parseBookmarksSource(window.location.search));
   const blueskyEnabled = blueskyStatus.status === undefined

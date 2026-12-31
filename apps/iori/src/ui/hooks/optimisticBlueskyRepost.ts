@@ -1,4 +1,5 @@
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
+import { createLatestToggle, type LatestToggle } from './latestToggle.ts';
 import type { BlueskyItemsUpdater } from './optimisticBlueskyLike.ts';
 
 type BlueskyItems = readonly IoriBlueskyTimelineItemBody[];
@@ -21,27 +22,33 @@ export const runOptimisticBlueskyRepost = async ({
   uri,
   reposted,
   request,
+  reverseRequest = request,
   updateItems,
+  toggle = createLatestToggle(),
 }: Readonly<{
   feedItemId: string;
   uri: string;
   reposted: boolean;
   request: (feedItemId: string) => Promise<Readonly<{ reposted: boolean }>>;
+  reverseRequest?: (feedItemId: string) => Promise<Readonly<{ reposted: boolean }>>;
   updateItems: BlueskyItemsUpdater;
+  toggle?: LatestToggle;
 }>): Promise<void> => {
   const before = new Map<string, boolean>();
-  updateItems((items) => {
-    for (const item of items) {
-      if (item.uri === uri && !before.has(item.feedItemId)) before.set(item.feedItemId, item.reposted === true);
-    }
-    return withBlueskyReposted(items, uri, reposted);
+  const apply = (value: boolean) =>
+    updateItems((items) => {
+      for (const item of items) {
+        if (item.uri === uri && !before.has(item.feedItemId)) before.set(item.feedItemId, item.reposted === true);
+      }
+      return withBlueskyReposted(items, uri, value);
+    });
+  await toggle(uri, reposted, {
+    apply,
+    revert: (confirmed) =>
+      confirmed === reposted
+        ? apply(confirmed)
+        : updateItems((items) => withRestoredBlueskyReposted(items, uri, before)),
+    send: (value) => (value === reposted ? request : reverseRequest)(feedItemId),
+    commit: (result) => updateItems((items) => withBlueskyReposted(items, uri, result.reposted)),
   });
-  let result: Readonly<{ reposted: boolean }>;
-  try {
-    result = await request(feedItemId);
-  } catch (error) {
-    updateItems((items) => withRestoredBlueskyReposted(items, uri, before));
-    throw error;
-  }
-  updateItems((items) => withBlueskyReposted(items, uri, result.reposted));
 };

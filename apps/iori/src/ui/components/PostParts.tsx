@@ -1,5 +1,7 @@
 import type { Child } from 'hono/jsx';
 
+import { ACTION_ATTRIBUTE } from '../keyboard/attributes.ts';
+import type { CommandId } from '../keyboard/shortcuts.ts';
 import { actionButtonClass, actionSlotClass, postAvatarClass, postHeaderClass, postTimeClass } from './styles.ts';
 
 /** 名前のリンクと行き先が同じなので、読み上げと Tab の移動からは外す */
@@ -32,7 +34,16 @@ export const PostHeader = (
     {children}
     {timeHref === undefined
       ? <span class={postTimeClass} title={timeTitle}>{time}</span>
-      : <a href={timeHref} class={`${postTimeClass} hover:underline`} title={timeTitle}>{time}</a>}
+      : (
+        <a
+          href={timeHref}
+          class={`${postTimeClass} hover:underline`}
+          title={timeTitle}
+          {...{ [ACTION_ATTRIBUTE]: 'open' }}
+        >
+          {time}
+        </a>
+      )}
   </div>
 );
 
@@ -42,13 +53,14 @@ type ActionButtonProps = Readonly<{
   count?: number;
   tone?: 'idle' | 'active' | 'pending';
   disabled?: boolean;
+  shortcut?: CommandId;
   onClick: (event: Event) => void;
   children: Child;
 }>;
 
 /** 件数は 0 なら出さない。aria-label で隠れるので、件数も名前に含める */
 export const ActionButton = (
-  { label, title = label, count = 0, tone = 'idle', disabled, onClick, children }: ActionButtonProps,
+  { label, title = label, count = 0, tone = 'idle', disabled, shortcut, onClick, children }: ActionButtonProps,
 ) => (
   <span class={actionSlotClass}>
     <button
@@ -58,6 +70,7 @@ export const ActionButton = (
       title={title}
       aria-label={count > 0 ? `${label}（${count}件）` : label}
       disabled={disabled}
+      {...{ [ACTION_ATTRIBUTE]: shortcut }}
     >
       {children}
       {count > 0 && <span>{count}</span>}

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'hono/jsx';
+import { useCallback, useRef } from 'hono/jsx';
 
 import type {
   IoriBlueskyLikeResponse,
@@ -11,12 +11,12 @@ import {
   unlikeBlueskyPost,
   unlikeBlueskyPostByUri,
 } from '../api/mastodonClient.ts';
+import { showToast } from '../components/toast.ts';
+import { createLatestToggle, type LatestToggle } from './latestToggle.ts';
 import type { BlueskyItemsUpdater } from './optimisticBlueskyLike.ts';
 import { runOptimisticBlueskyLike } from './optimisticBlueskyLike.ts';
-import { runExclusive } from './optimisticFavourite.ts';
 
 export type UseBlueskyLikeReturn = Readonly<{
-  pendingUris: ReadonlySet<string>;
   like: (item: IoriBlueskyTimelineItemBody) => Promise<void>;
   undoLike: (item: IoriBlueskyTimelineItemBody) => Promise<void>;
 }>;
@@ -40,39 +40,33 @@ export const useBlueskyLike = (
   updateItems: BlueskyItemsUpdater,
   requests: BlueskyLikeRequests = FEED_ITEM_REQUESTS,
 ): UseBlueskyLikeReturn => {
-  const [pendingUris, setPendingUris] = useState<ReadonlySet<string>>(new Set());
-  const inFlightRef = useRef<Set<string>>(null);
-  const inFlight = () => (inFlightRef.current ??= new Set<string>());
+  const toggleRef = useRef<LatestToggle>(null);
+  const toggle = () => (toggleRef.current ??= createLatestToggle());
 
   const run = useCallback(
-    (item: IoriBlueskyTimelineItemBody, liked: boolean) =>
-      runExclusive(inFlight(), item.uri, async () => {
-        setPendingUris((prev) => new Set(prev).add(item.uri));
-        try {
-          await runOptimisticBlueskyLike({
-            feedItemId: item.feedItemId,
-            uri: item.uri,
-            liked,
-            request: () => (liked ? requests.like(item) : requests.unlike(item)),
-            updateItems,
-          });
-        } catch (error) {
-          const action = liked ? 'いいね' : 'いいねの取り消し';
-          console.error(`Failed: ${action}`, error);
-          alert(blueskyFailureMessage(action, error));
-        } finally {
-          setPendingUris((prev) => {
-            const next = new Set(prev);
-            next.delete(item.uri);
-            return next;
-          });
-        }
-      }),
+    async (item: IoriBlueskyTimelineItemBody, liked: boolean) => {
+      const send = (value: boolean) => () => (value ? requests.like(item) : requests.unlike(item));
+      try {
+        await runOptimisticBlueskyLike({
+          feedItemId: item.feedItemId,
+          uri: item.uri,
+          liked,
+          request: send(liked),
+          reverseRequest: send(!liked),
+          updateItems,
+          toggle: toggle(),
+        });
+      } catch (error) {
+        const action = liked ? 'いいね' : 'いいねの取り消し';
+        console.error(`Failed: ${action}`, error);
+        showToast(blueskyFailureMessage(action, error), 'error');
+      }
+    },
     [updateItems, requests],
   );
 
   const like = useCallback((item: IoriBlueskyTimelineItemBody) => run(item, true), [run]);
   const undoLike = useCallback((item: IoriBlueskyTimelineItemBody) => run(item, false), [run]);
 
-  return { pendingUris, like, undoLike } as const;
+  return { like, undoLike } as const;
 };

@@ -8,7 +8,9 @@ import { isMastodonApiError, translate } from '../api/mastodonClient.ts';
 import { hideQuoteInline, quoteOf, quoteTargetUrls } from '../api/quote.ts';
 import { accountHandle, accountHref, detailHref, displayStatus, isLocalAccount } from '../api/status.ts';
 import { translationErrorMessage } from '../api/translation.ts';
+import { ACTION_ATTRIBUTE, ITEM_ATTRIBUTE } from '../keyboard/attributes.ts';
 import { HeartIcon, ReplyIcon, RepostIcon, SmileIcon } from './ActionIcons.tsx';
+import { confirmDialog } from './askConfirmation.tsx';
 import { BlueskyCrosspostIcon } from './BlueskyCrosspostIcon.tsx';
 import { toBlueskyCrosspostMark } from './blueskyCrosspostMark.ts';
 import { BookmarkButton } from './BookmarkButton.tsx';
@@ -34,15 +36,11 @@ import {
 type Props = Readonly<{
   status: Status;
   onLike?: (postId: string) => void;
-  isLiking?: boolean;
   onUndoLike?: (postId: string) => void;
-  isUndoingLike?: boolean;
   onBookmark?: (postId: string) => void;
   onUndoBookmark?: (postId: string) => void;
   onRepost?: (postId: string) => void;
-  isReposting?: boolean;
   onUndoRepost?: (postId: string) => void;
-  isUndoingRepost?: boolean;
   onDelete?: (postId: string) => void;
   isDeleting?: boolean;
   onEmojiReact?: (postId: string, emoji: string) => void;
@@ -52,8 +50,6 @@ type Props = Readonly<{
   myReactions?: readonly string[];
   currentAccountId?: string;
   isLoggedIn?: boolean;
-  isSelected?: boolean;
-  dataIndex?: number;
   isEmojiPickerOpen?: boolean;
   onToggleEmojiPicker?: () => void;
   onReply?: (postId: string, username: string, visibility?: Visibility, status?: Status) => void;
@@ -71,15 +67,11 @@ export const PostView = (
   {
     status,
     onLike,
-    isLiking,
     onUndoLike,
-    isUndoingLike,
     onBookmark,
     onUndoBookmark,
     onRepost,
-    isReposting,
     onUndoRepost,
-    isUndoingRepost,
     onDelete,
     isDeleting,
     onEmojiReact,
@@ -89,8 +81,6 @@ export const PostView = (
     myReactions,
     currentAccountId,
     isLoggedIn,
-    isSelected,
-    dataIndex,
     isEmojiPickerOpen,
     onToggleEmojiPicker,
     onReply,
@@ -127,8 +117,9 @@ export const PostView = (
   const canQuote = onQuote !== undefined && (post.visibility === 'public' || post.visibility === 'unlisted');
   const canEdit = onEdit !== undefined && isOwner;
   const canDelete = onDelete !== undefined && isOwner && !isDeleting;
-  const handleDeleteClick = () => {
-    if (canDelete && confirm('この投稿を削除しますか？')) onDelete(post.id);
+  const handleDeleteClick = async () => {
+    if (!canDelete) return;
+    if (await confirmDialog({ title: '投稿を削除しますか？', confirmLabel: '削除', tone: 'danger' })) onDelete(post.id);
   };
   const menuItems: readonly PostMenuItem[] = [
     ...(canEdit
@@ -216,7 +207,7 @@ export const PostView = (
   const postDetailLink = detailHref(post);
 
   const triggerLike = () => {
-    if (onLike && !post.favourited && !isLiking) {
+    if (onLike && !post.favourited) {
       setShowHeartAnimation(true);
       onLike(post.id);
       setTimeout(() => {
@@ -226,41 +217,13 @@ export const PostView = (
   };
 
   const handleLikeClick = () => {
-    if (isLiking || isUndoingLike) return;
-
-    if (post.favourited) {
-      // Undo like
-      if (onUndoLike) {
-        if (confirm('いいねを取り消しますか？')) {
-          onUndoLike(post.id);
-        }
-      }
-    } else {
-      // Like
-      if (onLike) {
-        onLike(post.id);
-      }
-    }
+    if (post.favourited) onUndoLike?.(post.id);
+    else onLike?.(post.id);
   };
 
   const handleRepostClick = () => {
-    if (isReposting || isUndoingRepost) return;
-
-    if (post.reblogged) {
-      // Undo repost
-      if (onUndoRepost) {
-        if (confirm('リポストを取り消しますか？')) {
-          onUndoRepost(post.id);
-        }
-      }
-    } else {
-      // Repost
-      if (onRepost) {
-        if (confirm('リポストしますか？')) {
-          onRepost(post.id);
-        }
-      }
-    }
+    if (post.reblogged) onUndoRepost?.(post.id);
+    else onRepost?.(post.id);
   };
 
   const handleTranslateClick = async () => {
@@ -290,7 +253,7 @@ export const PostView = (
   };
 
   const handleTouchEnd = (e: TouchEvent) => {
-    if (post.favourited || isLiking) return;
+    if (post.favourited) return;
     if (touchStartX.current === null || touchStartY.current === null) return;
 
     const touchEndX = e.changedTouches[0].clientX;
@@ -306,7 +269,9 @@ export const PostView = (
 
   // Double tap detection for like
   const handleClick = (e: MouseEvent) => {
-    if (post.favourited || isLiking) return;
+    if (post.favourited) return;
+    // ボタンやリンクを続けて押しても、ダブルタップのいいねにしない
+    if ((e.target as Element | null)?.closest?.('a, button, input, label, video, audio')) return;
     if (lastTapTime.current === null) return;
 
     const now = Date.now();
@@ -320,7 +285,7 @@ export const PostView = (
     lastTapTime.current = now;
   };
 
-  const canLike = onLike && !post.favourited && !isLiking;
+  const canLike = onLike && !post.favourited;
 
   const logoUrl = safeUrl(post.account.avatar);
   const images = post.media_attachments.flatMap((attachment) => {
@@ -333,8 +298,8 @@ export const PostView = (
 
   return (
     <article
-      data-post-index={dataIndex}
-      class={`${timelinePostClass(isSelected === true)} ${canLike ? 'cursor-pointer' : ''}`}
+      {...{ [ITEM_ATTRIBUTE]: status.id }}
+      class={`${timelinePostClass(false)} ${canLike ? 'cursor-pointer' : ''}`}
       onTouchStart={canLike ? handleTouchStart : undefined}
       onTouchEnd={canLike ? handleTouchEnd : undefined}
       onClick={canLike ? handleClick : undefined}
@@ -584,6 +549,7 @@ export const PostView = (
             <ActionButton
               label='返信'
               title='返信 (p)'
+              shortcut='reply'
               count={post.replies_count}
               onClick={() => onReply(post.id, post.account.acct, post.visibility, post)}
             >
@@ -598,16 +564,9 @@ export const PostView = (
           {(onRepost || onUndoRepost) && (
             <ActionButton
               label={post.reblogged ? 'リポストを取り消す' : 'リポスト'}
-              title={isReposting
-                ? 'リポスト中...'
-                : isUndoingRepost
-                ? 'リポスト取り消し中...'
-                : post.reblogged
-                ? 'リポストを取り消す'
-                : 'リポスト'}
               count={post.reblogs_count}
-              tone={post.reblogged ? 'active' : isReposting || isUndoingRepost ? 'pending' : 'idle'}
-              disabled={isReposting || isUndoingRepost}
+              tone={post.reblogged ? 'active' : 'idle'}
+              shortcut='repost'
               onClick={handleRepostClick}
             >
               <RepostIcon filled={post.reblogged === true} />
@@ -616,6 +575,7 @@ export const PostView = (
           {canQuote && (
             <ActionButton
               label='引用'
+              shortcut='quote'
               onClick={(e) => {
                 e.stopPropagation();
                 onQuote?.(post);
@@ -632,16 +592,9 @@ export const PostView = (
           {(onLike || onUndoLike) && (
             <ActionButton
               label={post.favourited ? 'いいねを取り消す' : 'いいね'}
-              title={isLiking
-                ? 'いいね中...'
-                : isUndoingLike
-                ? 'いいね取り消し中...'
-                : post.favourited
-                ? 'いいねを取り消す'
-                : 'いいね'}
               count={post.favourites_count}
-              tone={post.favourited ? 'active' : isLiking || isUndoingLike ? 'pending' : 'idle'}
-              disabled={isLiking || isUndoingLike}
+              tone={post.favourited ? 'active' : 'idle'}
+              shortcut='like'
               onClick={handleLikeClick}
             >
               <HeartIcon filled={post.favourited === true} />
@@ -661,6 +614,7 @@ export const PostView = (
                 aria-label='リアクション'
                 aria-expanded={isEmojiPickerOpen ? 'true' : 'false'}
                 disabled={isEmojiReacting}
+                {...{ [ACTION_ATTRIBUTE]: 'react' }}
               >
                 <SmileIcon />
               </button>

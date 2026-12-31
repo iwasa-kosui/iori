@@ -1,3 +1,4 @@
+import { ACTION_ATTRIBUTE } from '../keyboard/attributes.ts';
 import { BookmarkIcon } from './ActionIcons.tsx';
 import { actionButtonClass } from './styles.ts';
 
@@ -26,6 +27,7 @@ export const BookmarkButton = ({ bookmarked, onBookmark, onUndoBookmark }: Props
       title={label}
       aria-label={label}
       aria-pressed={bookmarked ? 'true' : 'false'}
+      {...{ [ACTION_ATTRIBUTE]: 'bookmark' }}
     >
       <BookmarkIcon filled={bookmarked} />
     </button>
