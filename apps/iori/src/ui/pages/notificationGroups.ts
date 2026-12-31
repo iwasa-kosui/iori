@@ -15,6 +15,8 @@ export type NotificationEntry =
   | Readonly<{
     type: 'reactions';
     key: string;
+    /** 種類と投稿ごとの ID。未読と既読が変わっても同じ値になる */
+    groupId: string;
     isUnread: boolean;
     kind: ReactionKind;
     latest: Notification;
@@ -58,7 +60,11 @@ const reactorsOf = (notifications: readonly Notification[]): readonly Reactor[] 
   return [...byAccountId.values()];
 };
 
+export const toggleGroup = (openGroups: ReadonlySet<string>, groupId: string): ReadonlySet<string> =>
+  new Set(openGroups.has(groupId) ? [...openGroups].filter((id) => id !== groupId) : [...openGroups, groupId]);
+
 type Bucket = Readonly<{
+  groupId: string;
   kind: ReactionKind | undefined;
   isUnread: boolean;
   notifications: [Notification, ...Notification[]];
@@ -75,22 +81,28 @@ export const groupNotifications = (
     const kind = reactionKindOf(notification);
     // 同時投稿への Bluesky の反応も status.id が iori の投稿 ID なので、Fediverse の反応と同じ鍵になる
     const target = notification.status?.id;
+    const groupId = `${kind}:${target}`;
     const key = kind === undefined || target === undefined
       ? `single:${notification.id}`
-      : `${isUnread ? 'unread' : 'read'}:${kind}:${target}`;
+      : `${isUnread ? 'unread' : 'read'}:${groupId}`;
     const bucket = buckets.get(key);
-    if (bucket === undefined) buckets.set(key, { kind, isUnread, notifications: [notification] });
+    if (bucket === undefined) buckets.set(key, { groupId, kind, isUnread, notifications: [notification] });
     else bucket.notifications.push(notification);
   }
-  return [...buckets].map(([key, { kind, isUnread, notifications: members }]): NotificationEntry => {
+  const usedKeys = new Set<string>();
+  return [...buckets.values()].map(({ groupId, kind, isUnread, notifications: members }): NotificationEntry => {
     const latest = members[0];
     if (kind === undefined || members.length === 1) {
       return { type: 'single', key: latest.id, isUnread, notification: latest };
     }
     const reactors = reactorsOf(members);
+    // 未読と既読が入れ替わっても行を作り直さないように、鍵には状態を含めない
+    const key = usedKeys.has(groupId) ? `${groupId}:read` : groupId;
+    usedKeys.add(groupId);
     return {
       type: 'reactions',
       key,
+      groupId,
       isUnread,
       kind,
       latest,

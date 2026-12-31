@@ -94,6 +94,13 @@ describe('groupNotifications', () => {
     expect(entries.map((entry) => entry.isUnread)).toEqual([true, false]);
   });
 
+  it('既読の表示が未読に変わっても、まとまりの鍵は変わらない', () => {
+    const notifications = [notification('n2', 'a'), notification('n1', 'b')];
+
+    expect(group(notifications, ['n2', 'n1']).map((entry) => entry.key))
+      .toEqual(group(notifications).map((entry) => entry.key));
+  });
+
   it('同じ人の複数のリアクションは1人と数え、絵文字は重複なく集める', () => {
     const react = (id: string, from: string, emoji: string) =>
       notification(id, from, { type: 'iori:emoji_reaction', iori: { emoji, url: null } });

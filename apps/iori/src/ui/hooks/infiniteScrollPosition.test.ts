@@ -84,6 +84,11 @@ describe('decideLoadMore', () => {
     });
   });
 
+  it('stops only the automatic check when automatic loading is stopped', () => {
+    expect(decideLoadMore({ ...base, canAutoLoad: false })).toEqual({ kind: 'skip' });
+    expect(decideLoadMore({ ...base, canAutoLoad: false, isAutomatic: false }).kind).toBe('debounced');
+  });
+
   it('skips without a cursor', () => {
     expect(decideLoadMore({ ...base, cursor: undefined })).toEqual({ kind: 'skip' });
   });

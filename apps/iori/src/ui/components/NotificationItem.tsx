@@ -1,4 +1,4 @@
-import { type Child, useState } from 'hono/jsx';
+import type { Child } from 'hono/jsx';
 
 import { IORI_EMOJI_REACTION_TYPE, type Notification, type Status } from '../../adaptor/mastodon/entities.ts';
 import { Instant } from '../../domain/instant/instant.ts';
@@ -302,13 +302,13 @@ type ReactionsEntry = Extract<NotificationEntry, { type: 'reactions' }>;
 
 const MAX_AVATARS = 8;
 
-// min-[360px] は screens に raw の指定があると生成されないので、メディアクエリを直接書く
+// min-[390px] は screens に raw の指定があると生成されないので、メディアクエリを直接書く
 const avatarVisibility = (index: number): string =>
-  index < 3 ? 'flex' : index < 5 ? 'hidden [@media(min-width:360px)]:flex' : 'hidden sm:flex';
+  index < 3 ? 'flex' : index < 5 ? 'hidden [@media(min-width:390px)]:flex' : 'hidden sm:flex';
 
 const avatarOverflows = [
-  { shown: 3, class: '[@media(min-width:360px)]:hidden' },
-  { shown: 5, class: 'hidden [@media(min-width:360px)_and_(max-width:639px)]:inline' },
+  { shown: 3, class: '[@media(min-width:390px)]:hidden' },
+  { shown: 5, class: 'hidden [@media(min-width:390px)_and_(max-width:639px)]:inline' },
   { shown: MAX_AVATARS, class: 'hidden sm:inline' },
 ] as const;
 
@@ -351,14 +351,18 @@ const ReactorRow = ({ reactor }: { reactor: ReactionsEntry['reactors'][number] }
   );
 };
 
+type ReactionsProps = Readonly<{
+  entry: ReactionsEntry;
+  recipientUsername: string;
+  isOpen: boolean;
+  onToggle: () => void;
+}>;
+
 const ManyReactorsItem = (
-  { entry, recipientUsername, representative }: {
-    entry: ReactionsEntry;
-    recipientUsername: string;
-    representative: Notification;
-  },
+  { entry, recipientUsername, representative, isOpen, onToggle }:
+    & ReactionsProps
+    & Readonly<{ representative: Notification }>,
 ) => {
-  const [isOpen, setIsOpen] = useState(false);
   const { reactors, isUnread } = entry;
   const [first, second] = reactors;
   const label = reactionLabels[entry.kind];
@@ -408,7 +412,7 @@ const ManyReactorsItem = (
               aria-label={`${reactors.length}人を表示`}
               aria-expanded={isOpen ? 'true' : 'false'}
               aria-controls={listId}
-              onClick={() => setIsOpen((current) => !current)}
+              onClick={onToggle}
               class={`${iconButtonClass(false)} relative z-10 -mr-2`}
             >
               <NavIcon paths={[isOpen ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6']} class='h-5 w-5' />
@@ -446,14 +450,20 @@ const ManyReactorsItem = (
   );
 };
 
-export const ReactionsNotificationItem = (
-  { entry, recipientUsername }: Readonly<{ entry: ReactionsEntry; recipientUsername: string }>,
-) => {
+export const ReactionsNotificationItem = ({ entry, recipientUsername, isOpen, onToggle }: ReactionsProps) => {
   // 同時投稿に Fediverse の反応があれば、iori の投稿を開く
   const representative = entry.notifications.find((n) => n.iori?.bluesky === undefined) ?? entry.latest;
   const [first] = entry.reactors;
   if (entry.reactors.length > 1) {
-    return <ManyReactorsItem entry={entry} recipientUsername={recipientUsername} representative={representative} />;
+    return (
+      <ManyReactorsItem
+        entry={entry}
+        recipientUsername={recipientUsername}
+        representative={representative}
+        isOpen={isOpen}
+        onToggle={onToggle}
+      />
+    );
   }
   return (
     <NotificationRow

@@ -17,35 +17,27 @@ import { clearAllCache } from '../api/responseCache.ts';
 import { BlueskyStatusNotice } from '../components/BlueskyStatusNotice.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { NotificationItem, ReactionsNotificationItem } from '../components/NotificationItem.tsx';
-import { cardClass, pageTitleClass, textButtonClass } from '../components/styles.ts';
-import { appendUniqueById } from '../hooks/appendUnique.ts';
+import { cardClass, pageTitleClass, secondaryButtonClass, textButtonClass } from '../components/styles.ts';
 import { canStartPageLoadMore } from '../hooks/loadMoreGuard.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
-import { groupNotifications } from './notificationGroups.ts';
-import { latestBlueskyNotificationAt, unreadNotificationIds } from './notificationSeen.ts';
+import { NotificationFeed } from './notificationFeed.ts';
+import { toggleGroup } from './notificationGroups.ts';
+import { latestBlueskyNotificationAt } from './notificationSeen.ts';
 
-type NotificationsData = Readonly<{
-  username: string;
-  notifications: readonly Notification[];
-  nextMaxId: string | undefined;
-}>;
-
-const readCachedNotifications = (): NotificationsData | null => {
+const readCachedNotifications = (): NotificationFeed | null => {
   const page = readPageCache<Notification>(notificationsUrl(NOTIFICATION_TYPES));
   const me = readMeCache();
-  return page === undefined || me === undefined
-    ? null
-    : { username: me.username, notifications: page.items, nextMaxId: page.nextMaxId };
+  return page === undefined || me === undefined ? null : NotificationFeed.of(me.username, page, 0);
 };
 
 const NotificationsPage = () => {
   const [cached] = useState(readCachedNotifications);
-  const [data, setData] = useState<NotificationsData | null>(cached);
+  const [data, setData] = useState<NotificationFeed | null>(cached);
   const [isLoading, setIsLoading] = useState(cached === null);
   const [error, setError] = useState('');
   const [isFirstPageSettled, setIsFirstPageSettled] = useState(false);
-  const [unreadIds, setUnreadIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
   const isLoadingMoreRef = useRef(false);
   const blueskyStatus = useBlueskyStatus();
 
@@ -58,10 +50,9 @@ const NotificationsPage = () => {
           fetchVerifyCredentials(),
           fetchUnreadNotificationCount(window.fetch.bind(window)),
         ]);
-        setUnreadIds(unreadNotificationIds(page.items, unreadCount));
         writePageCache(notificationsUrl(NOTIFICATION_TYPES), page);
         writeMeCache(me);
-        setData({ username: me.username, notifications: page.items, nextMaxId: page.nextMaxId });
+        setData(NotificationFeed.of(me.username, page, unreadCount ?? 0));
         const newest = page.items[0];
         if (newest !== undefined) {
           saveNotificationsMarker(newest.id).catch((markerError) => {
@@ -97,12 +88,7 @@ const NotificationsPage = () => {
     isLoadingMoreRef.current = true;
     try {
       const page = await fetchNotifications(NOTIFICATION_TYPES, { maxId });
-      const nextMaxId = page.items.length === 0 || page.nextMaxId === maxId ? undefined : page.nextMaxId;
-      setData((prev) =>
-        prev === null
-          ? prev
-          : { ...prev, notifications: appendUniqueById(prev.notifications, page.items), nextMaxId }
-      );
+      setData((prev) => prev === null ? prev : NotificationFeed.append(prev, page, maxId));
     } catch (loadError) {
       console.error('Failed to load more notifications:', loadError);
     } finally {
@@ -110,7 +96,8 @@ const NotificationsPage = () => {
     }
   }, [isFirstPageSettled]);
 
-  useInfiniteScroll({ nextCursor: data?.nextMaxId, onLoadMore: loadMore, isFirstPageSettled });
+  const canAutoLoad = data === null || NotificationFeed.canAutoLoad(data);
+  useInfiniteScroll({ nextCursor: data?.nextMaxId, onLoadMore: loadMore, isFirstPageSettled, canAutoLoad });
 
   if (isLoading) {
     return (
@@ -150,7 +137,7 @@ const NotificationsPage = () => {
       {data.notifications.length > 0
         ? (
           <div class={`${cardClass} space-y-0.5 p-1.5`}>
-            {groupNotifications(data.notifications, unreadIds).map((entry) =>
+            {NotificationFeed.entries(data).map((entry) =>
               entry.type === 'single'
                 ? (
                   <NotificationItem
@@ -160,11 +147,27 @@ const NotificationsPage = () => {
                     isUnread={entry.isUnread}
                   />
                 )
-                : <ReactionsNotificationItem key={entry.key} entry={entry} recipientUsername={data.username} />
+                : (
+                  <ReactionsNotificationItem
+                    key={entry.key}
+                    entry={entry}
+                    recipientUsername={data.username}
+                    isOpen={openGroups.has(entry.groupId)}
+                    onToggle={() => setOpenGroups((current) => toggleGroup(current, entry.groupId))}
+                  />
+                )
             )}
           </div>
         )
         : <EmptyText>通知はまだありません</EmptyText>}
+
+      {!canAutoLoad && data.nextMaxId !== undefined && (
+        <div class='mt-3 flex justify-center'>
+          <button type='button' class={secondaryButtonClass} onClick={() => loadMore(data.nextMaxId!)}>
+            さらに読み込む
+          </button>
+        </div>
+      )}
     </section>
   );
 };
