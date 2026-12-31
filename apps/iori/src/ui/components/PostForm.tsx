@@ -8,6 +8,7 @@ import { useDefaultPostVisibility } from '../hooks/useDefaultPostVisibility.ts';
 import { blueskyCrosspostNotice, sendsTextToBluesky } from './blueskyCrosspostMark.ts';
 import { type BlueskyInteractionDraft, DEFAULT_BLUESKY_INTERACTION_DRAFT } from './blueskyInteractionDraft.ts';
 import { BlueskyInteractionSettings } from './BlueskyInteractionSettings.tsx';
+import { EyeOffIcon } from './CompactSelect.tsx';
 import { MarkdownEditor } from './MarkdownEditor.tsx';
 import { Notice } from './Notice.tsx';
 import { DEFAULT_POST_DESTINATION } from './postDestination.ts';
@@ -176,8 +177,8 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
                 name='spoiler_text'
                 value={cw}
                 onInput={(e) => setCw((e.target as HTMLInputElement).value)}
-                placeholder='注意書き（CW）'
-                aria-label='注意書き（CW）'
+                placeholder='注意書きを入力'
+                aria-label='注意書き'
                 class={`${inputClass} mb-1`}
               />
             )}
@@ -221,13 +222,16 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
             type='button'
             aria-pressed={cwEnabled ? 'true' : 'false'}
             disabled={isBlueskyOnly}
-            aria-label='注意書き（CW）を付ける'
+            aria-label='注意書き'
+            title='注意書き'
             onClick={handleCwToggle}
-            class={`h-10 min-w-10 rounded-xl px-1 text-[13px] font-bold touch:h-11 disabled:opacity-40 ${
-              cwEnabled ? 'bg-field text-ink' : 'text-muted enabled:hover:bg-field enabled:hover:text-ink'
+            class={`inline-flex h-10 min-w-10 items-center justify-center gap-1 rounded-xl px-1.5 text-[14px] touch:h-11 md:gap-1.5 md:px-2.5 disabled:opacity-50 ${
+              cwEnabled ? 'bg-field font-bold text-ink' : 'text-muted enabled:hover:bg-field enabled:hover:text-ink'
             }`}
           >
-            CW
+            <EyeOffIcon />
+            {/* 狭い画面で操作の行が折り返さないように、文字は隠す */}
+            <span class='hidden whitespace-nowrap sm:inline'>注意書き</span>
           </button>
           <PostVisibilitySelect
             value={visibility}

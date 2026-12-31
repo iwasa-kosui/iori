@@ -55,7 +55,7 @@ const prepareBlueskyAvatar = prepareBlueskyImage('アバター');
 const prepareBlueskyBanner = prepareBlueskyImage('バナー');
 
 type Props = Readonly<{
-  /** iori のタブから Bluesky へ反映するたびに増える */
+  /** Fediverse のタブから Bluesky へ反映するたびに増える */
   revision: number;
 }>;
 

@@ -36,12 +36,15 @@ export const decideLoadMore = (
     isNearEnd: boolean;
     isAutomatic: boolean;
     lastAutoLoadedCursor: string | undefined;
+    canAutoLoad?: boolean;
   }>,
 ): LoadMoreDecision => {
-  const { isFirstPageSettled, cursor, isNearEnd, isAutomatic, lastAutoLoadedCursor } = input;
+  const { isFirstPageSettled, cursor, isNearEnd, isAutomatic, lastAutoLoadedCursor, canAutoLoad = true } = input;
   if (!isFirstPageSettled || !shouldLoadNow(cursor, isNearEnd)) return { kind: 'skip' };
   if (!isAutomatic) return { kind: 'debounced', cursor };
-  return shouldAutoLoadCursor(cursor, lastAutoLoadedCursor) ? { kind: 'immediate', cursor } : { kind: 'skip' };
+  return canAutoLoad && shouldAutoLoadCursor(cursor, lastAutoLoadedCursor)
+    ? { kind: 'immediate', cursor }
+    : { kind: 'skip' };
 };
 
 export const isNearDocumentEnd = (): boolean =>
