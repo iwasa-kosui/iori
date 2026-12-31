@@ -6,7 +6,6 @@ import { isUnauthorizedError } from '../api/mastodonClient.ts';
 import { postChangeLog } from '../router/postChanges.ts';
 import { leaveForSignIn } from '../router/shownData.ts';
 import { useScreenState } from '../router/useScreenState.ts';
-import { appendUniqueBy } from './appendUnique.ts';
 import { nextSearchCursor } from './blueskySearchPages.ts';
 import { currentGeneration, type GenerationRef, isStaleGeneration, startGeneration } from './generation.ts';
 import { canStartPageLoadMore } from './loadMoreGuard.ts';
@@ -50,13 +49,13 @@ export const useBlueskyBookmarksList = (): UseBlueskyBookmarksListReturn => {
   );
   const [seq, setSeq] = useState(0);
   const generationRef: GenerationRef = useRef<number | null>(null);
-  const isLoadingMoreRef = useRef(false);
+  const loadingCursorRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     const generation = startGeneration(generationRef);
     const startedAt = Date.now();
     const keepsShown = isRestored && seq === 0;
-    isLoadingMoreRef.current = false;
+    loadingCursorRef.current = undefined;
     if (!keepsShown) setState({ kind: 'loading' });
     fetchBlueskyBookmarks().then(
       (page) => {
@@ -89,20 +88,19 @@ export const useBlueskyBookmarksList = (): UseBlueskyBookmarksListReturn => {
   const isFirstPageSettled = state.kind === 'ready';
 
   const loadMore = useCallback(async (cursor: string) => {
-    if (!canStartPageLoadMore(isLoadingMoreRef.current === true, isFirstPageSettled)) return;
+    if (!canStartPageLoadMore(loadingCursorRef.current === cursor, isFirstPageSettled)) return;
     const generation = currentGeneration(generationRef);
-    isLoadingMoreRef.current = true;
+    loadingCursorRef.current = cursor;
     setState((prev) => prev.kind === 'ready' ? { ...prev, isLoadingMore: true } : prev);
     try {
       const page = await fetchBlueskyBookmarks(cursor);
       if (isStaleGeneration(generationRef, generation)) return;
+      const next = { items: page.items, cursor: page.cursor ?? undefined };
       setState((prev) =>
         prev.kind === 'ready'
           ? {
-            kind: 'ready',
-            items: appendUniqueBy(prev.items, page.items, blueskyItemKey),
-            cursor: nextSearchCursor(cursor, page.cursor, page.items.length),
-            held: prev.held,
+            ...prev,
+            ...RefreshedList.append(prev, next, cursor, blueskyItemKey),
             isLoadingMore: false,
             loadMoreFailure: undefined,
           }
@@ -113,7 +111,7 @@ export const useBlueskyBookmarksList = (): UseBlueskyBookmarksListReturn => {
       console.error('Failed to load more Bluesky bookmarks:', error);
       setState((prev) => prev.kind === 'ready' ? { ...prev, isLoadingMore: false, loadMoreFailure: { error } } : prev);
     } finally {
-      if (!isStaleGeneration(generationRef, generation)) isLoadingMoreRef.current = false;
+      if (loadingCursorRef.current === cursor) loadingCursorRef.current = undefined;
     }
   }, [isFirstPageSettled]);
 

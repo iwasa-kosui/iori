@@ -31,6 +31,9 @@ const KEEP_AT_TOP = 40;
 /** 保存するアイテム数の上限（localStorage の容量対策）。 */
 export const SNAPSHOT_MAX_ITEMS = 300;
 
+/** 画面を離れて戻るときのために、メモリに残すアイテム数。 */
+const KEEP_FOR_RETURN = 300;
+
 const lastOf = <T>(items: readonly T[]): T | undefined => items[items.length - 1];
 
 const trimSource = <T>(
@@ -42,14 +45,11 @@ const trimSource = <T>(
   return trimmed.length === 0 && all.length > 0 ? all.slice(0, 1) : trimmed;
 };
 
-/**
- * 保存するために、読んでいる位置より少し下までにページングを切り詰める。
- * 切り詰めたソースは、残した最後のアイテムを次のカーソルにすることで、復元後も続きから読み込める。
- */
-export const trimPagingForSnapshot = (
+/** 切り詰めたソースは、残した最後のアイテムを次のカーソルにすることで、復元後も続きから読み込める。 */
+const trimPaging = (
   paging: HomeFeedPaging,
   anchorKey: string | undefined,
-  maxItems: number = SNAPSHOT_MAX_ITEMS,
+  keepCountOf: (countToAnchor: number | undefined) => number,
 ): HomeFeedPaging => {
   const merged = mergeHomeFeed({
     statuses: paging.statuses,
@@ -58,11 +58,7 @@ export const trimPagingForSnapshot = (
     hasMoreBluesky: paging.bluesky.cursor !== undefined,
   });
   const anchorIndex = anchorKey === undefined ? -1 : merged.findIndex((item) => homeItemKey(item) === anchorKey);
-  const keepCount = Math.min(
-    maxItems,
-    anchorIndex < 0 ? KEEP_AT_TOP : anchorIndex + 1 + KEEP_BELOW_ANCHOR,
-  );
-  const keptItems: readonly HomeItem[] = merged.slice(0, keepCount);
+  const keptItems: readonly HomeItem[] = merged.slice(0, keepCountOf(anchorIndex < 0 ? undefined : anchorIndex + 1));
   const keptStatuses = new Set(keptItems.flatMap((item) => item.kind === 'status' ? [item.status] : []));
   const keptBluesky = new Set(keptItems.flatMap((item) => item.kind === 'bluesky' ? [item.item] : []));
 
@@ -86,6 +82,29 @@ export const trimPagingForSnapshot = (
 
   return { statuses, nextMaxId, bluesky: { items: blueskyItems, cursor: blueskyCursor } };
 };
+
+/** 保存するために、読んでいる位置より少し下までにページングを切り詰める。 */
+export const trimPagingForSnapshot = (
+  paging: HomeFeedPaging,
+  anchorKey: string | undefined,
+  maxItems: number = SNAPSHOT_MAX_ITEMS,
+): HomeFeedPaging =>
+  trimPaging(
+    paging,
+    anchorKey,
+    (countToAnchor) =>
+      Math.min(maxItems, countToAnchor === undefined ? KEEP_AT_TOP : countToAnchor + KEEP_BELOW_ANCHOR),
+  );
+
+/** 画面を離れるときに、上限を超えた分を切り詰める。読んでいる位置までは、上限を超えても残す。 */
+export const trimPagingForReturn = (paging: HomeFeedPaging, anchorKey: string | undefined): HomeFeedPaging =>
+  paging.statuses.length + paging.bluesky.items.length <= KEEP_FOR_RETURN
+    ? paging
+    : trimPaging(
+      paging,
+      anchorKey,
+      (countToAnchor = 0) => Math.max(KEEP_FOR_RETURN, countToAnchor + KEEP_BELOW_ANCHOR),
+    );
 
 const containsKey = (paging: HomeFeedPaging, key: string): boolean =>
   paging.statuses.some((status) => status.id === key)

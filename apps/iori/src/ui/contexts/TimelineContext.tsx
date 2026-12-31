@@ -141,7 +141,12 @@ export const TimelineProvider: FC<PropsWithChildren> = ({ children }) => {
     'home:reading',
     () => ({ anchor: snapshot()?.anchor, heights: new Map() }),
   );
-  const reading = useReadingPosition({ items, data, saved: savedReading, onLeave: keepReading });
+  const { trimTo } = timeline;
+  const onLeave = (reading: SavedReading) => {
+    keepReading(reading);
+    trimTo(reading.anchor?.key);
+  };
+  const reading = useReadingPosition({ items, data, saved: savedReading, onLeave });
 
   useInfiniteScroll({
     nextCursor: data === null ? undefined : homeFeedCursor(data.nextMaxId, data.bluesky.cursor),

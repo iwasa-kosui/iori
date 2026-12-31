@@ -495,6 +495,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
     setIsMuting(true);
     try {
       const relationship = await unmute(data.account.id);
+      publishPostChange({ kind: 'accountShown', accountId: data.account.id, by: 'mute' });
       setData((prev) => prev === null || 'error' in prev ? prev : { ...prev, isMuted: relationship.muting });
     } catch (error) {
       console.error('Failed to unmute:', error);
@@ -566,6 +567,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
     setIsBlocking(true);
     try {
       const relationship = await unblock(data.account.id);
+      publishPostChange({ kind: 'accountShown', accountId: data.account.id, by: 'block' });
       setData((prev) =>
         prev === null || 'error' in prev
           ? prev

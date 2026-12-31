@@ -76,9 +76,53 @@ describe('RefreshedList.refresh', () => {
   });
 });
 
+describe('サーバーの一覧が手元より短くなったとき', () => {
+  const loaded = listOf(range(1, 60), 'after-p60');
+
+  it.each([['5件', pageOf(range(1, 5))], ['0件', pageOf([])]])(
+    '%s になったら、読んでいる間は並びを変えず、先頭に戻ったときに消えた項目を外す',
+    (_, page) => {
+      const reading = RefreshedList.refresh(loaded, page, keyOf, false);
+
+      expect(ids(reading.items)).toEqual(ids(range(1, 60)));
+      expect(RefreshedList.showHeld(reading, keyOf)).toEqual(RefreshedList.of(page));
+    },
+  );
+
+  it('先頭にいれば、消えた項目をすぐに外す', () => {
+    const page = pageOf(range(1, 5));
+
+    expect(RefreshedList.refresh(loaded, page, keyOf, true)).toEqual(RefreshedList.of(page));
+  });
+
+  it('続きのあるページが手元の先頭と同じなら、見せる前のページを持たない', () => {
+    expect(RefreshedList.refresh(loaded, pageOf(range(1, 20), 'after-p20'), keyOf, false).held).toBeUndefined();
+  });
+});
+
+describe('RefreshedList.newItems', () => {
+  const loaded = listOf(range(1, 20), 'after-p20');
+  const newItemsIn = (page: ListPage<Item>) =>
+    ids(RefreshedList.newItems(RefreshedList.refresh(loaded, page, keyOf, false), keyOf));
+
+  it('見せる前の新着だけを数え、消えた項目の分だけ繰り上がった古い項目は数えない', () => {
+    expect(newItemsIn(pageOf([item('new'), ...range(1, 2), ...range(4, 20)], 'after-p20'))).toEqual(['new']);
+    expect(newItemsIn(pageOf([...range(2, 20), item('p21')], 'after-p21'))).toEqual([]);
+  });
+
+  it('手元とつながらないページは、すべて新着として数える', () => {
+    expect(newItemsIn(pageOf(range(100, 119), 'after-p119'))).toHaveLength(20);
+  });
+});
+
 describe('RefreshedList.mapItems', () => {
   it('見せる前の項目にも、投稿への操作を反映する', () => {
-    const held = RefreshedList.refresh(listOf(range(1, 60)), pageOf([item('new'), ...range(1, 19)]), keyOf, false);
+    const held = RefreshedList.refresh(
+      listOf(range(1, 60)),
+      pageOf([item('new'), ...range(1, 19)], 'after-p19'),
+      keyOf,
+      false,
+    );
 
     const removed = RefreshedList.mapItems(held, (items) => items.filter(({ id }) => id !== 'new'));
 
@@ -100,6 +144,12 @@ describe('RefreshedList.append', () => {
 
     expect(ids(next.items)).toEqual(['p1', 'p2', 'p3', 'p4']);
     expect(next.cursor).toBe('after-p4');
+  });
+
+  it('続きを待つ間に一覧が置き換わっていたら、古い続きを足さない', () => {
+    const replaced = listOf(range(100, 119), 'after-p119');
+
+    expect(RefreshedList.append(replaced, pageOf(range(3, 4), 'after-p4'), 'after-p2', keyOf)).toBe(replaced);
   });
 
   it.each([['空のページ', pageOf([], 'x')], ['同じカーソル', pageOf(range(3, 3), 'after-p2')]])(

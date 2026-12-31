@@ -6,7 +6,7 @@ import { isStaleGeneration, startGeneration } from '../hooks/generation.ts';
 import { PostChange } from '../hooks/postChange.ts';
 import { RefreshedList } from '../hooks/refreshedList.ts';
 import { blueskyItemKey, savedReadyListKind } from '../hooks/savedLists.ts';
-import { isAtTop, useShowAtTop } from '../hooks/scrollTop.ts';
+import { isAtTop, scrollToTop, useShowAtTop } from '../hooks/scrollTop.ts';
 import { useBlueskyQuoteDialog } from '../hooks/useBlueskyQuoteDialog.ts';
 import { useBlueskyUriActions } from '../hooks/useBlueskyUriActions.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
@@ -16,6 +16,7 @@ import { useScreenState } from '../router/useScreenState.ts';
 import { blueskyItemActionProps, type BlueskyPostActions } from './blueskyPostActions.ts';
 import { BlueskyQuoteModal, BlueskyReplyModal } from './BlueskyReplyModal.tsx';
 import { BlueskyTimelineItemView } from './BlueskyTimelineItemView.tsx';
+import { NewItemsPill } from './NewItemsPill.tsx';
 import { EmptyText, LoadFailure, Loading } from './Notice.tsx';
 import { secondaryButtonClass } from './styles.ts';
 
@@ -51,7 +52,7 @@ export const BlueskyPostList = ({ saveAs, load, emptyMessage, failureMessage }: 
     savedPostListKind,
   );
   const generationRef = useRef<number | null>(null);
-  const isFetchingMoreRef = useRef(false);
+  const loadingCursorRef = useRef<string | undefined>(undefined);
 
   const { actions: uriActions, replyDialog } = useBlueskyUriActions();
   const quoteDialog = useBlueskyQuoteDialog();
@@ -60,7 +61,7 @@ export const BlueskyPostList = ({ saveAs, load, emptyMessage, failureMessage }: 
   const loadFirstPage = useCallback(async (keepsShown: boolean) => {
     const generation = startGeneration(generationRef);
     const startedAt = Date.now();
-    isFetchingMoreRef.current = false;
+    loadingCursorRef.current = undefined;
     if (!keepsShown) setState({ kind: 'loading' });
     try {
       const page = await load();
@@ -92,8 +93,8 @@ export const BlueskyPostList = ({ saveAs, load, emptyMessage, failureMessage }: 
   }, [loadFirstPage]);
 
   const loadMore = useCallback(async (cursor: string) => {
-    if (isFetchingMoreRef.current) return;
-    isFetchingMoreRef.current = true;
+    if (loadingCursorRef.current === cursor) return;
+    loadingCursorRef.current = cursor;
     const generation = generationRef.current ?? 0;
     try {
       const page = await load(cursor);
@@ -110,7 +111,7 @@ export const BlueskyPostList = ({ saveAs, load, emptyMessage, failureMessage }: 
       const message = failureMessage(error, 'more');
       setState((prev) => prev.kind === 'ready' ? { ...prev, loadMoreFailed: message } : prev);
     } finally {
-      isFetchingMoreRef.current = false;
+      if (loadingCursorRef.current === cursor) loadingCursorRef.current = undefined;
     }
   }, [load, failureMessage]);
 
@@ -133,8 +134,15 @@ export const BlueskyPostList = ({ saveAs, load, emptyMessage, failureMessage }: 
   if (state.kind === 'error') return <LoadFailure message={state.message} onRetry={() => void loadFirstPage(false)} />;
   if (state.items.length === 0) return <EmptyText>{emptyMessage}</EmptyText>;
   const retryCursor = state.loadMoreFailed === null ? undefined : state.cursor;
+  const newItems = RefreshedList.newItems(state, blueskyItemKey);
   return (
     <>
+      <NewItemsPill
+        count={newItems.length}
+        unit='投稿'
+        authors={newItems.map((item) => ({ id: item.feedItemId, avatar: item.authorAvatar }))}
+        onShow={scrollToTop}
+      />
       <div>
         {state.items.map((item) => (
           <BlueskyTimelineItemView key={item.feedItemId} item={item} {...blueskyItemActionProps(actions)} />

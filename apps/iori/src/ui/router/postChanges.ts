@@ -17,7 +17,8 @@ export const createPostChangeLog = (now: () => number = () => Date.now()) => {
   return {
     record: (change: PostChange): void => {
       const at = now();
-      recorded = [...recorded.filter((entry) => at - entry.at < KEEP_MS), { at, change }];
+      const kept = recorded.filter((entry) => at - entry.at < KEEP_MS && !PostChange.isUndoneBy(entry.change, change));
+      recorded = [...kept, { at, change }];
     },
     replayOnStatuses: (statuses: readonly Status[], startedAt: number, viewerAccountId?: string): readonly Status[] =>
       since(startedAt).reduce(

@@ -81,6 +81,16 @@ describe('screenStore の上限と期限', () => {
     expect(store.read('/', 'draft')).toEqual({ value: '下書き' });
   });
 
+  it('上限を広げた一覧は、300件を超えても残す', () => {
+    const { store, entry, read } = setup();
+    const kind = savedKind<readonly Status[]>({ ...statusesKind, maxItems: 500 });
+    store.save({ ...entry('/', statusesOf(500)), kind }, store.epoch());
+    store.save({ ...entry('/likes', statusesOf(501)), kind }, store.epoch());
+
+    expect(read('/')).toHaveLength(500);
+    expect(read('/likes')).toBeUndefined();
+  });
+
   it('離れてから30分を過ぎた画面は出さない', () => {
     const { save, read, wait } = setup();
     save('/', statusesOf(1));

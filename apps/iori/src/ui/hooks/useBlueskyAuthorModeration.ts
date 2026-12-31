@@ -115,7 +115,7 @@ export const useBlueskyAuthorModeration = (
       try {
         await muteBlueskyActor(item.authorDid);
         const removed = removeItems(item.authorDid);
-        publishPostChange({ kind: 'blueskyActorHidden', did: item.authorDid });
+        publishPostChange({ kind: 'blueskyActorHidden', did: item.authorDid, by: 'mute' });
         if (removed) shownItems?.((items) => withoutBlueskyActor(items, item.authorDid));
         onModerated?.(item.authorDid, { muted: true });
         setNotice(blueskyModerationNotice({ action: 'mute', handle: item.authorHandle, removed, keptItemsNote }));
@@ -144,7 +144,7 @@ export const useBlueskyAuthorModeration = (
       try {
         const result = await blockBlueskyActor(item.authorDid);
         const removed = removeItems(item.authorDid);
-        publishPostChange({ kind: 'blueskyActorHidden', did: item.authorDid });
+        publishPostChange({ kind: 'blueskyActorHidden', did: item.authorDid, by: 'block' });
         if (removed) shownItems?.((items) => withoutBlueskyActor(items, item.authorDid));
         onModerated?.(item.authorDid, { blockUri: result.blockUri });
         setNotice(blueskyModerationNotice({ action: 'block', handle: item.authorHandle, removed, keptItemsNote }));

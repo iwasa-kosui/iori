@@ -537,7 +537,11 @@ export const BlueskyProfileScreen = ({ pathname }: ScreenProps) => {
     setIsTogglingMute(true);
     try {
       const result = mute ? await muteBlueskyActor(loaded.profile.did) : await unmuteBlueskyActor(loaded.profile.did);
-      if (mute) publishPostChange({ kind: 'blueskyActorHidden', did: loaded.profile.did });
+      publishPostChange({
+        kind: mute ? 'blueskyActorHidden' : 'blueskyActorShown',
+        did: loaded.profile.did,
+        by: 'mute',
+      });
       setData((prev) =>
         prev === null || 'error' in prev || prev.moderation === null
           ? prev
@@ -570,7 +574,11 @@ export const BlueskyProfileScreen = ({ pathname }: ScreenProps) => {
       const result = block
         ? await blockBlueskyActor(loaded.profile.did)
         : await unblockBlueskyActor(loaded.profile.did, blockUri);
-      if (block) publishPostChange({ kind: 'blueskyActorHidden', did: loaded.profile.did });
+      publishPostChange({
+        kind: block ? 'blueskyActorHidden' : 'blueskyActorShown',
+        did: loaded.profile.did,
+        by: 'block',
+      });
       setData((prev) =>
         prev === null || 'error' in prev || prev.moderation === null
           ? prev

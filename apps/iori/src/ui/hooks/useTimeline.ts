@@ -14,7 +14,7 @@ import {
 import { writeMeCache } from '../api/pageCache.ts';
 import { showToast } from '../components/toast.ts';
 import { postChangeLog } from '../router/postChanges.ts';
-import { savedKind } from '../router/screenStore.ts';
+import { MAX_ITEMS, savedKind } from '../router/screenStore.ts';
 import { useScreenState } from '../router/useScreenState.ts';
 import { clearViewerData } from '../router/viewerData.ts';
 import { currentGeneration, isStaleGeneration, startGeneration } from './generation.ts';
@@ -32,8 +32,9 @@ import {
   mapRefresh,
   pagingAfterRefresh,
   withLatestBluesky,
+  withNewer,
 } from './homeFeedRefresh.ts';
-import { type HomeSnapshot } from './homeSnapshot.ts';
+import { type HomeSnapshot, trimPagingForReturn } from './homeSnapshot.ts';
 import { canStartLoadMore, isCurrentCursor } from './loadMoreGuard.ts';
 import { PostChange } from './postChange.ts';
 import { prependUniqueById } from './prependUnique.ts';
@@ -75,6 +76,7 @@ export type UseTimelineReturn = Readonly<{
   blueskyLoadFailed: boolean;
   prependPost: (status: Status) => void;
   updateMe: (me: CredentialAccount) => void;
+  trimTo: (anchorKey: string | undefined) => void;
 }>;
 
 const errorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error);
@@ -85,6 +87,7 @@ const initialStateOf = (snapshot: HomeSnapshot | undefined): TimelineState =>
     : initialTimelineState({ me: snapshot.me, ...snapshot.paging });
 
 const timelineKind = savedKind<TimelineState>({
+  maxItems: MAX_ITEMS,
   countOf: (state) => state.status === 'success' ? state.data.statuses.length + state.data.bluesky.items.length : 0,
   toSaved: (state) => state.status === 'success' ? state : undefined,
   withPostChange: (state, change) => {
@@ -156,27 +159,32 @@ export const useTimeline = (readSnapshot: () => HomeSnapshot | undefined): UseTi
       if (isStaleGeneration(generationRef, generation)) return undefined;
       if (statusesResult.status === 'rejected') throw statusesResult.reason;
       setBlueskyLoadFailed(blueskyResult.status === 'rejected');
-      const latest: TimelineState = stateRef.current ?? { status: 'loading' };
-      const base = latest.status === 'success' ? latest.data : current;
       const replayOnBluesky = (items: readonly IoriBlueskyTimelineItemBody[]) =>
         postChangeLog.replayOnBlueskyItems(items, startedAt);
+      const latestBluesky = replayOnBluesky(fetchedBluesky);
+      const statusesRefresh = mapRefresh(
+        statusesResult.value,
+        (items) => postChangeLog.replayOnStatuses(items, startedAt, me.id),
+      );
+      const blueskyRefresh = blueskyResult.status === 'fulfilled'
+        ? mapRefresh(blueskyResult.value, replayOnBluesky)
+        : undefined;
+      const rendered: TimelineState = stateRef.current ?? { status: 'loading' };
       const { paging, newCount } = pagingAfterRefresh(
-        { ...base, bluesky: withLatestBluesky(base.bluesky, replayOnBluesky(fetchedBluesky)) },
-        mapRefresh(statusesResult.value, (items) => postChangeLog.replayOnStatuses(items, startedAt, me.id)),
-        blueskyResult.status === 'fulfilled' ? mapRefresh(blueskyResult.value, replayOnBluesky) : undefined,
+        rendered.status === 'success' ? rendered.data : current,
+        statusesRefresh,
+        blueskyRefresh,
       );
       isReloadingRef.current = false;
       nextMaxIdRef.current = paging.nextMaxId;
       blueskyCursorRef.current = paging.bluesky.cursor;
       writeMeCache(me);
-      setState((prev) => ({
-        status: 'success',
-        data: {
-          ...(prev.status === 'success' ? prev.data : base),
-          me,
-          ...paging,
-        },
-      }));
+      // 画面を離れた後の stateRef は古いので、保存した一覧に足す
+      setState((prev) => {
+        const data = prev.status === 'success' ? prev.data : current;
+        const base = { ...data, bluesky: withLatestBluesky(data.bluesky, latestBluesky) };
+        return { status: 'success', data: { ...base, me, ...withNewer(base, statusesRefresh, blueskyRefresh) } };
+      });
       setIsRefreshing(false);
       setIsFirstPageSettled(true);
       void loadAccountLists(me.id, generation);
@@ -199,6 +207,7 @@ export const useTimeline = (readSnapshot: () => HomeSnapshot | undefined): UseTi
         ) {
           return await loadNewer(generation, current.data);
         }
+        const startedAt = Date.now();
         const [[homeResult, blueskyResult], me] = await Promise.all([
           Promise.allSettled([fetchHomeTimeline(), fetchBlueskyHomeTimeline()]),
           fetchVerifyCredentials(),
@@ -213,7 +222,9 @@ export const useTimeline = (readSnapshot: () => HomeSnapshot | undefined): UseTi
         nextMaxIdRef.current = page.nextMaxId;
         blueskyCursorRef.current = bluesky.cursor;
         writeTimelineCache(page, me, blueskyPage);
-        setState((prev) => stateAfterFirstPage(prev, me, page.items, page.nextMaxId, bluesky));
+        const statuses = postChangeLog.replayOnStatuses(page.items, startedAt, me.id);
+        const items = postChangeLog.replayOnBlueskyItems(bluesky.items, startedAt);
+        setState((prev) => stateAfterFirstPage(prev, me, statuses, page.nextMaxId, { ...bluesky, items }));
         setIsRefreshing(false);
         setIsFirstPageSettled(true);
         void loadAccountLists(me.id, generation);
@@ -308,6 +319,14 @@ export const useTimeline = (readSnapshot: () => HomeSnapshot | undefined): UseTi
     setState((prev) => prev.status === 'success' ? { status: 'success', data: { ...prev.data, me } } : prev);
   }, []);
 
+  const trimTo = useCallback((anchorKey: string | undefined) => {
+    setState((prev) =>
+      prev.status === 'success'
+        ? { status: 'success', data: { ...prev.data, ...trimPagingForReturn(prev.data, anchorKey) } }
+        : prev
+    );
+  }, []);
+
   useEffect(() => {
     reload();
   }, [reload]);
@@ -323,5 +342,6 @@ export const useTimeline = (readSnapshot: () => HomeSnapshot | undefined): UseTi
     blueskyLoadFailed,
     prependPost,
     updateMe,
+    trimTo,
   } as const;
 };

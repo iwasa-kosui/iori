@@ -25,8 +25,11 @@ const coveredCount = <T>(items: readonly T[], page: ListPage<T>, keyOf: KeyOf<T>
 export const latestOf = <T>(shown: T, latest: T | undefined): T =>
   latest === undefined || JSON.stringify(latest) === JSON.stringify(shown) ? shown : latest;
 
+/** 続きの無いページは、サーバーの一覧の全体を表す */
+const isWhole = <T>(page: ListPage<T>): boolean => page.items.length === 0 || page.cursor === undefined;
+
 const showAtTop = <T>(list: ListPage<T>, page: ListPage<T>, keyOf: KeyOf<T>): RefreshedList<T> => {
-  const covered = coveredCount(list.items, page, keyOf);
+  const covered = isWhole(page) ? list.items.length : coveredCount(list.items, page, keyOf);
   if (covered === undefined) return of(page);
   const inPage = new Set(page.items.map(keyOf));
   const shown = new Map(list.items.map((item) => [keyOf(item), item]));
@@ -49,18 +52,29 @@ export const RefreshedList = {
       const shown = list.items[index];
       return shown !== undefined && keyOf(shown) === keyOf(item);
     });
-    return { items, cursor: list.cursor, held: hasSameHead ? undefined : page };
+    const isShorter = isWhole(page) && page.items.length < list.items.length;
+    return { items, cursor: list.cursor, held: hasSameHead && !isShorter ? undefined : page };
+  },
+  /** 届いているのに、まだ見せていない新しい項目 */
+  newItems: <T>({ items, held }: RefreshedList<T>, keyOf: KeyOf<T>): readonly T[] => {
+    if (held === undefined) return [];
+    const shown = new Set(items.map(keyOf));
+    const lastShown = held.items.findLastIndex((item) => shown.has(keyOf(item)));
+    // 項目が消えると、最後の見せている項目より後ろに古い項目が繰り上がる
+    const newer = lastShown < 0 ? held.items : held.items.slice(0, lastShown);
+    return newer.filter((item) => !shown.has(keyOf(item)));
   },
   append: <T>(
     list: RefreshedList<T>,
     page: ListPage<T>,
     requestedCursor: string,
     keyOf: KeyOf<T>,
-  ): RefreshedList<T> => ({
-    ...list,
-    items: appendUniqueBy(list.items, page.items, keyOf),
-    cursor: page.items.length === 0 || page.cursor === requestedCursor ? undefined : page.cursor,
-  }),
+  ): RefreshedList<T> =>
+    list.cursor !== requestedCursor ? list : {
+      ...list,
+      items: appendUniqueBy(list.items, page.items, keyOf),
+      cursor: page.items.length === 0 || page.cursor === requestedCursor ? undefined : page.cursor,
+    },
   showHeld: <T>(list: RefreshedList<T>, keyOf: KeyOf<T>): RefreshedList<T> =>
     list.held === undefined ? list : showAtTop(list, list.held, keyOf),
   /** 見せる前のページにも、投稿への操作を反映する */

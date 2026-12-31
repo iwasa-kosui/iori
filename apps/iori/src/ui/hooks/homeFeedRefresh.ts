@@ -140,11 +140,11 @@ const shownKeysOf = (paging: HomeFeedPaging): ReadonlySet<string> =>
  * 最新側の取得結果を手元のページングに反映する。
  * Bluesky が失敗したとき（bluesky === undefined）は手元の Bluesky をそのまま残す。
  */
-export const pagingAfterRefresh = (
+export const withNewer = (
   prev: HomeFeedPaging,
   statuses: StatusesRefresh,
   bluesky: BlueskyRefresh | undefined,
-): RefreshedPaging => {
+): HomeFeedPaging => {
   const nextStatuses = statuses.kind === 'merged'
     ? { statuses: prependNewer(prev.statuses, statuses.newer, (s) => s.id), nextMaxId: prev.nextMaxId }
     : { statuses: statuses.items, nextMaxId: statuses.cursor };
@@ -156,10 +156,18 @@ export const pagingAfterRefresh = (
       cursor: prev.bluesky.cursor,
     }
     : { items: bluesky.items, cursor: bluesky.cursor };
+  return { ...nextStatuses, bluesky: nextBluesky };
+};
+
+export const pagingAfterRefresh = (
+  prev: HomeFeedPaging,
+  statuses: StatusesRefresh,
+  bluesky: BlueskyRefresh | undefined,
+): RefreshedPaging => {
+  const paging = withNewer(prev, statuses, bluesky);
   // 空だった情報源の置き換えは「全部が新着」として数えられる。中身があった情報源の置き換えだけは数えられない
   const isReplaced = (statuses.kind === 'replaced' && prev.statuses.length > 0)
     || (bluesky?.kind === 'replaced' && prev.bluesky.items.length > 0);
-  const paging: HomeFeedPaging = { ...nextStatuses, bluesky: nextBluesky };
   if (isReplaced) return { paging, newCount: undefined };
   const before = shownKeysOf(prev);
   const newCount = [...shownKeysOf(paging)].filter((key) => !before.has(key)).length;

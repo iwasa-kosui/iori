@@ -36,11 +36,11 @@ export const usePagedList = <T>({ saveAs, load, keyOf, failureMessage }: Props<T
     savedPagedListKind as SavedKind<PagedListState<T>>,
   );
   const generationRef = useRef<number | null>(null);
-  const isFetchingMoreRef = useRef(false);
+  const loadingCursorRef = useRef<string | undefined>(undefined);
 
   const loadFirstPage = useCallback(async (keepsShown = false) => {
     const generation = startGeneration(generationRef);
-    isFetchingMoreRef.current = false;
+    loadingCursorRef.current = undefined;
     if (!keepsShown) setState({ kind: 'loading' });
     try {
       const page = await load();
@@ -62,8 +62,8 @@ export const usePagedList = <T>({ saveAs, load, keyOf, failureMessage }: Props<T
   }, [loadFirstPage]);
 
   const loadMore = useCallback(async (cursor: string) => {
-    if (isFetchingMoreRef.current) return;
-    isFetchingMoreRef.current = true;
+    if (loadingCursorRef.current === cursor) return;
+    loadingCursorRef.current = cursor;
     const generation = generationRef.current ?? 0;
     try {
       const page = await load(cursor);
@@ -75,7 +75,7 @@ export const usePagedList = <T>({ saveAs, load, keyOf, failureMessage }: Props<T
       const message = failureMessage(error, 'more');
       setState((prev) => prev.kind === 'ready' ? { ...prev, loadMoreFailed: message } : prev);
     } finally {
-      isFetchingMoreRef.current = false;
+      if (loadingCursorRef.current === cursor) loadingCursorRef.current = undefined;
     }
   }, [load, keyOf, failureMessage]);
 

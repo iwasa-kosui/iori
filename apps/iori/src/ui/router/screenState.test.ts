@@ -4,15 +4,17 @@ import { createElement, flushSync } from 'hono/jsx/dom';
 import { createRoot } from 'hono/jsx/dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Status } from '../../adaptor/mastodon/entities.ts';
-import { blueskyItem, localStatus, remoteAccount, respondToScreen } from '../../testing/screenApi.ts';
+import type { Notification, Status } from '../../adaptor/mastodon/entities.ts';
+import { blueskyItem, localStatus, notification, remoteAccount, respondToScreen } from '../../testing/screenApi.ts';
 import { ArticlesScreen } from '../pages/articles.tsx';
 import { BlueskyFeedsScreen } from '../pages/blueskyFeeds.tsx';
+import { BlueskyProfileScreen } from '../pages/blueskyProfile.tsx';
 import { BookmarksScreen } from '../pages/bookmarks.tsx';
 import { FederatedTimelineScreen } from '../pages/federatedTimeline.tsx';
 import { HomeScreen } from '../pages/home.tsx';
 import { LikedPostsScreen } from '../pages/likedPosts.tsx';
 import { NotificationsScreen } from '../pages/notifications.tsx';
+import { RemoteUserScreen } from '../pages/remoteUser.tsx';
 import { SearchScreen } from '../pages/search.tsx';
 import { SettingsScreen } from '../pages/settings.tsx';
 import type { ScreenProps } from './screen.ts';
@@ -34,11 +36,13 @@ const statusAt = (index: number): Status => ({
 
 type Override = readonly [RegExp, (url: URL, init: RequestInit | undefined) => unknown];
 
-const pageOfStatuses: Override[1] = (url) => {
+const statusPages = (total: number): Override[1] => (url) => {
   if (url.searchParams.has('since_id')) return [];
   const from = Number(url.searchParams.get('max_id')?.split('-')[1] ?? -1) + 1;
-  return from >= TOTAL ? [] : Array.from({ length: PAGE_SIZE }, (_, index) => statusAt(from + index));
+  return from >= total ? [] : Array.from({ length: PAGE_SIZE }, (_, index) => statusAt(from + index));
 };
+const pageOfStatuses = statusPages(TOTAL);
+const never = () => new Promise<never>(() => {});
 
 const changed = (url: URL, values: Partial<Status>): Status => ({
   ...statusAt(Number(/post-(\d+)/.exec(url.pathname)![1])),
@@ -56,7 +60,7 @@ const respond = async (input: RequestInfo | URL, init?: RequestInit): Promise<Re
   const found = overrides.find(([pattern]) => pattern.test(url.pathname));
   if (found === undefined) return respondToScreen(input);
   const headers = new Headers();
-  const body = found[1](url, init);
+  const body = await found[1](url, init);
   if (Array.isArray(body) && body.length === PAGE_SIZE) {
     headers.set('Link', `<https://iori.test${url.pathname}?max_id=${body.at(-1).id}>; rel="next"`);
   }
@@ -100,6 +104,17 @@ const actionOf = (postId: string, action: string) =>
 const scrollTo = (y: number) => {
   vi.stubGlobal('scrollY', y);
   window.dispatchEvent(new Event('scroll'));
+};
+
+const newItemsButton = () =>
+  [...document.querySelectorAll<HTMLButtonElement>('button[data-kbd-top-bar]')].map((button) => button.textContent);
+
+const gate = () => {
+  let open: () => void = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { open: () => open(), opened };
 };
 
 describe('画面を離れて戻ったとき', () => {
@@ -268,6 +283,311 @@ describe('画面を離れて戻ったとき', () => {
     await settle(2);
 
     expect(actionOf('post-2', 'like').getAttribute('aria-label')).toBe('いいねを取り消す（1件）');
+  });
+
+  it('裏の更新を待つ間にホームを離れても、ほかの画面でのいいねを古い一覧で戻さない', async () => {
+    open(LikedPostsScreen, '/likes');
+    await settle();
+    open(HomeScreen, '/');
+    await settle();
+    open(NotificationsScreen, '/notifications');
+    await settle();
+    holdResponses();
+    open(HomeScreen, '/');
+    await settle(2);
+    const refresh = held!.splice(0);
+    open(LikedPostsScreen, '/likes');
+    await settle(2);
+    held!.splice(0);
+    actionOf('post-2', 'like').click();
+    await settle(2);
+
+    refresh.forEach((release) => release());
+    await settle();
+    open(HomeScreen, '/');
+
+    expect(actionOf('post-2', 'like').getAttribute('aria-label')).toBe('いいねを取り消す（1件）');
+  });
+
+  it('最初の読み込みを待つ間にホームを離れても、ほかの画面でのいいねを反映する', async () => {
+    open(LikedPostsScreen, '/likes');
+    await settle();
+    holdResponses();
+    open(HomeScreen, '/');
+    await settle(2);
+    const firstPage = held!.splice(0);
+    open(LikedPostsScreen, '/likes');
+    await settle(2);
+    held!.splice(0);
+    actionOf('post-2', 'like').click();
+    await settle(2);
+
+    firstPage.forEach((release) => release());
+    await settle();
+    open(HomeScreen, '/');
+
+    expect(actionOf('post-2', 'like').getAttribute('aria-label')).toBe('いいねを取り消す（1件）');
+  });
+
+  it('リポストを取り消した直後にリポストし直しても、新しいリポストの行を出す', async () => {
+    const ownRepost: Status = { ...statusAt(2), id: 'repost-1', reblog: { ...statusAt(2), reblogged: true } };
+    let newer: readonly Status[] = [];
+    overrides = [
+      [/^\/api\/v1\/statuses\/[^/]+\/unreblog$/, (url) => changed(url, { reblogged: false })],
+      [/^\/api\/v1\/statuses\/[^/]+\/reblog$/, () => {
+        newer = [ownRepost];
+        return ownRepost;
+      }],
+      [
+        /^\/api\/v1\/timelines\/home/,
+        (url, init) =>
+          url.searchParams.has('since_id')
+            ? newer
+            : (pageOfStatuses(url, init) as Status[]).map((status) =>
+              status.id === 'post-2' ? { ...status, reblogged: true } : status
+            ),
+      ],
+      ...overrides,
+    ];
+    open(HomeScreen, '/');
+    await settle();
+    actionOf('post-2', 'repost').click();
+    await settle();
+
+    actionOf('post-2', 'repost').click();
+    await settle();
+
+    expect(document.querySelector('[data-item-key="repost-1"]')).not.toBeNull();
+  });
+
+  it.each<readonly [string, FC<ScreenProps>, string, FC<ScreenProps>, string]>([
+    ['/remote-users/account-2', RemoteUserScreen, '/federated', FederatedTimelineScreen, '本文3。'],
+    [
+      '/bluesky/profile/carol.bsky.social',
+      BlueskyProfileScreen,
+      '/likes?source=bluesky',
+      LikedPostsScreen,
+      'Bluesky の本文',
+    ],
+  ])('%s でミュートした直後に解除したら、その人の投稿を出す', async (url, Profile, listUrl, List, postText) => {
+    overrides = [
+      [/\/accounts\/account-2\/mute$/, () => ({ id: 'account-2', muting: true })],
+      [/\/accounts\/account-2\/unmute$/, () => ({ id: 'account-2', muting: false })],
+      [/\/bluesky\/mutes$/, (_url, init) => ({ muted: init?.method === 'POST' })],
+      [/^\/api\/iori\/v1\/bluesky\/liked-posts/, () => ({ items: [blueskyItem], cursor: null })],
+      ...overrides,
+    ];
+    const choose = async (label: string) => {
+      document.querySelector<HTMLElement>('button[aria-haspopup="menu"]')!.click();
+      await settle();
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent === label)!
+        .click();
+      await settle();
+    };
+    open(Profile, url);
+    await settle();
+    await choose('ミュート');
+
+    await choose('ミュート解除');
+    open(List, listUrl);
+    await settle();
+
+    expect(text()).toContain(postText);
+  });
+
+  it('300件を超えて読み進めたホームでも、読んでいた投稿から始める', async () => {
+    overrides = [[/^\/api\/v1\/timelines\/home/, statusPages(400)], ...overrides];
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function(this: Element) {
+      const index = [...document.querySelectorAll('[data-item-key]')].indexOf(this);
+      const top = index * 100 - window.scrollY;
+      return { top, bottom: top + 100, width: 100, height: 100 } as DOMRect;
+    });
+    open(HomeScreen, '/');
+    await settle(400);
+    expect(shownPosts()).toHaveLength(400);
+    const readingId = shownPosts()[350];
+    scrollTo(350 * 100 + 30);
+    await settle(2);
+    open(NotificationsScreen, '/notifications');
+    await settle();
+    localStorage.clear();
+
+    holdResponses();
+    open(HomeScreen, '/');
+
+    expect(shownPosts()).toContain(readingId);
+  });
+
+  it('続きを待つ間に一覧が置き換わっても、間を抜かずに続きを読み込む', async () => {
+    const itemsFrom = (prefix: string) =>
+      Array.from({ length: PAGE_SIZE }, (_, index) => ({
+        ...blueskyItem,
+        feedItemId: `${prefix}-${index}`,
+        uri: `at://did:plc:author/app.bsky.feed.post/${prefix}-${index}`,
+        text: `${prefix}の${index}件目。`,
+      }));
+    const likedPosts = (page: (cursor: string | null) => unknown): Override => [
+      /^\/api\/iori\/v1\/bluesky\/liked-posts/,
+      (url) => page(url.searchParams.get('cursor')),
+    ];
+    const base = overrides;
+    overrides = [
+      likedPosts((cursor) => cursor === null ? { items: itemsFrom('前'), cursor: 'after-前' } : never()),
+      ...base,
+    ];
+    open(LikedPostsScreen, '/likes?source=bluesky');
+    await settle();
+    open(NotificationsScreen, '/notifications');
+    await settle();
+    const refresh = gate();
+    const stale = gate();
+    overrides = [
+      likedPosts(async (cursor) => {
+        if (cursor === 'after-新') return { items: itemsFrom('続'), cursor: null };
+        await (cursor === null ? refresh : stale).opened;
+        return cursor === null
+          ? { items: itemsFrom('新'), cursor: 'after-新' }
+          : { items: itemsFrom('古'), cursor: 'after-古' };
+      }),
+      ...base,
+    ];
+
+    open(LikedPostsScreen, '/likes?source=bluesky');
+    await settle();
+    refresh.open();
+    await settle();
+    stale.open();
+    await settle();
+
+    const shown = [...text()!.matchAll(/([新続古])の\d+件目。/g)].map(([, prefix]) => prefix);
+    expect(shown.join('')).toBe('新'.repeat(PAGE_SIZE) + '続'.repeat(PAGE_SIZE));
+  });
+
+  it('通知を読んでいる途中の新着は、知らせるだけにして既読にせず、表示したときに既読にする', async () => {
+    const notificationAt = (index: number): Notification => ({
+      ...notification,
+      id: `notification-${index}`,
+      type: 'follow',
+      status: undefined,
+    } as unknown as Notification);
+    const saved: string[] = [];
+    let newest = 10;
+    overrides = [
+      [/^\/api\/v1\/markers/, (_url, init) => {
+        saved.push(JSON.parse(String(init?.body)).notifications.last_read_id);
+        return {};
+      }],
+      [
+        /^\/api\/v1\/notifications$/,
+        () => Array.from({ length: newest }, (_, index) => notificationAt(newest - index)),
+      ],
+      ...overrides,
+    ];
+    open(NotificationsScreen, '/notifications');
+    await settle();
+    expect(saved).toEqual(['notification-10']);
+    open(LikedPostsScreen, '/likes');
+    await settle();
+    newest = 12;
+    open(NotificationsScreen, '/notifications');
+    scrollTo(800);
+    await settle();
+    expect(saved).toEqual(['notification-10']);
+    expect(newItemsButton()).toEqual(['2件の新しい通知']);
+
+    vi.stubGlobal('scrollTo', () => scrollTo(0));
+    document.querySelector<HTMLElement>('button[data-kbd-top-bar]')!.click();
+    await settle();
+
+    expect(saved).toEqual(['notification-10', 'notification-12']);
+    expect(newItemsButton()).toEqual([]);
+    expect(document.querySelector('[data-kbd-item]')?.getAttribute('data-kbd-item')).toBe('notification-12');
+  });
+
+  it.each<readonly [string, FC<ScreenProps>, RegExp]>([
+    ['/likes', LikedPostsScreen, /^\/api\/v1\/favourites/],
+    ['/bookmarks', BookmarksScreen, /^\/api\/v1\/bookmarks/],
+    ['/federated', FederatedTimelineScreen, /^\/api\/v1\/timelines\/public/],
+  ])('%s を読んでいる途中に届いた新着を知らせ、押すと表示する', async (url, Screen, api) => {
+    open(Screen, url);
+    await settle();
+    open(NotificationsScreen, '/notifications');
+    overrides = [
+      [api, (requested, init) =>
+        requested.searchParams.has('max_id')
+          ? pageOfStatuses(requested, init)
+          : [{ ...statusAt(0), id: 'post-900' }, ...(pageOfStatuses(requested, init) as Status[]).slice(0, -1)]],
+      ...overrides,
+    ];
+    open(Screen, url);
+    scrollTo(800);
+    await settle();
+    expect(newItemsButton()).toEqual(['1件の新しい投稿']);
+
+    vi.stubGlobal('scrollTo', () => scrollTo(0));
+    document.querySelector<HTMLElement>('button[data-kbd-top-bar]')!.click();
+    await settle();
+
+    expect(shownPosts()[0]).toBe('post-900');
+    expect(newItemsButton()).toEqual([]);
+  });
+
+  it.each<readonly [string, FC<ScreenProps>, string]>([
+    ['/likes?source=bluesky', LikedPostsScreen, 'liked-posts'],
+    ['/bookmarks?source=bluesky', BookmarksScreen, 'bookmarks'],
+    ['/feeds', BlueskyFeedsScreen, 'feeds/posts'],
+  ])('Bluesky の %s を読んでいる途中に届いた新着も知らせる', async (url, Screen, api) => {
+    const respondWith = (...ids: readonly string[]): Override => [
+      new RegExp(`^/api/iori/v1/bluesky/${api}`),
+      () => ({ items: ids.map((feedItemId) => ({ ...blueskyItem, feedItemId })), cursor: null }),
+    ];
+    const base = overrides;
+    overrides = [respondWith('b1'), ...base];
+    open(Screen, url);
+    await settle();
+    open(NotificationsScreen, '/notifications');
+    await settle();
+    overrides = [respondWith('b2', 'b1'), ...base];
+
+    open(Screen, url);
+    scrollTo(800);
+    await settle();
+
+    expect(newItemsButton()).toEqual(['1件の新しい投稿']);
+  });
+
+  it.each<readonly [string, FC<ScreenProps>, RegExp, number]>([
+    // 1回目はホームの読み込みに使う。失敗すると公開タイムラインに替わり、もう一度確認する
+    ['/', HomeScreen, /verify_credentials/, 2],
+    ['/federated', FederatedTimelineScreen, /^\/api\/iori\/v1\/relays/, 1],
+  ])('%s の公開タイムラインは、一覧を出す前に続きを取得しない', async (url, Screen, api, waitedCall) => {
+    const failed = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    const wait = gate();
+    let calls = 0;
+    let pages = 0;
+    overrides = [
+      [/^\/api\/v1\/timelines\/public/, (requested, init) => {
+        pages += 1;
+        return pageOfStatuses(requested, init);
+      }],
+      [/^\/api\/v1\/timelines\/home/, failed],
+      [api, async () => {
+        calls += 1;
+        if (calls === waitedCall) await wait.opened;
+        return failed();
+      }],
+      ...overrides,
+    ];
+    open(Screen, url);
+    await settle();
+    expect(pages).toBe(1);
+
+    wait.open();
+    await settle();
+
+    expect(shownPosts()).toHaveLength(TOTAL);
   });
 
   it('投稿の下書きを、注意書きと公開範囲と一緒に残す', async () => {

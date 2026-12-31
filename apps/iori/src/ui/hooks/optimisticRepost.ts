@@ -29,6 +29,7 @@ export const runOptimisticRepost = async ({
   updateTimelineItem,
   updateThreadPost,
   refreshTimeline,
+  onRepostMade,
   onRepostUndone,
   toggle = createLatestToggle(),
 }: Readonly<{
@@ -39,6 +40,7 @@ export const runOptimisticRepost = async ({
   updateTimelineItem?: StatusUpdater;
   updateThreadPost?: StatusUpdater;
   refreshTimeline: () => Promise<void>;
+  onRepostMade?: () => void;
   onRepostUndone?: (original: Status) => void;
   toggle?: LatestToggle<Status>;
 }>): Promise<ToggleOutcome> => {
@@ -50,6 +52,8 @@ export const runOptimisticRepost = async ({
     apply,
     send: (value) => (value ? reblog : unreblog)(postId),
     commit: async (result, value) => {
+      // 前の取り消しの記録が残っていると、取得し直した一覧から新しい行が外れる
+      if (value) onRepostMade?.();
       await refreshTimeline();
       // リポストの応答は自分のリポストで、取り消しの応答は元の投稿
       const original = value ? result.reblog : result;

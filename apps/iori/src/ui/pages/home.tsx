@@ -14,6 +14,7 @@ import { EditPostModal } from '../components/EditPostModal.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { MarkdownEditor } from '../components/MarkdownEditor.tsx';
 import { Modal } from '../components/Modal.tsx';
+import { NewItemsPill } from '../components/NewItemsPill.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { OtherScreensMenu } from '../components/OtherScreensMenu.tsx';
 import { TimelinePlaceholder } from '../components/Placeholder.tsx';
@@ -37,7 +38,6 @@ import { usePublicTimeline } from '../hooks/usePublicTimeline.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useReplyVisibility } from '../hooks/useReplyVisibility.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
-import { TOP_BAR_ATTRIBUTE } from '../keyboard/attributes.ts';
 import { listNavigator, registerShortcuts } from '../keyboard/keyboard.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import { replaceScreenUrl } from '../router/screenUrl.ts';
@@ -131,54 +131,16 @@ const PullToRefreshIndicator = () => {
   );
 };
 
-/** 読んでいる位置より上に新着が届いたことを知らせるボタン。押すと先頭までなめらかにスクロールする。 */
 const NewPostsPill = () => {
   const { reading, data } = useTimelineContext();
-  const count = reading.unseenKeys.size;
-  const isVisible = count > 0;
-  const avatars = data === null
-    ? []
-    : data.statuses
-      .filter((status) => reading.unseenKeys.has(status.id))
-      .slice(0, 3)
-      .map((status) => status.account);
-
+  const unseen = data === null ? [] : data.statuses.filter((status) => reading.unseenKeys.has(status.id));
   return (
-    <div
-      class='pointer-events-none fixed inset-x-0 z-30 flex justify-center'
-      style={{ top: 'calc(env(safe-area-inset-top) + 12px)' }}
-    >
-      <button
-        type='button'
-        {...{ [TOP_BAR_ATTRIBUTE]: isVisible ? '' : undefined }}
-        onClick={reading.scrollToTop}
-        tabIndex={isVisible ? 0 : -1}
-        aria-hidden={!isVisible}
-        class='flex h-10 items-center gap-2 rounded-full bg-accent pl-3.5 pr-4 font-semibold text-white touch:h-11 hover:bg-accent-hover'
-        style={{
-          pointerEvents: isVisible ? 'auto' : 'none',
-          opacity: isVisible ? 1 : 0,
-          transition: 'opacity 180ms ease',
-        }}
-      >
-        <svg class='h-4 w-4' fill='none' viewBox='0 0 24 24' stroke='currentColor' aria-hidden='true'>
-          <path stroke-linecap='round' stroke-linejoin='round' stroke-width='2.5' d='M12 19V5m0 0l-6 6m6-6l6 6' />
-        </svg>
-        {avatars.length > 0 && (
-          <span class='flex -space-x-2'>
-            {avatars.map((account) => (
-              <img
-                key={account.id}
-                src={account.avatar}
-                alt=''
-                class='h-5 w-5 rounded-full object-cover'
-              />
-            ))}
-          </span>
-        )}
-        <span>{count}件の新しい投稿</span>
-      </button>
-    </div>
+    <NewItemsPill
+      count={reading.unseenKeys.size}
+      unit='投稿'
+      authors={unseen.map((status) => status.account)}
+      onShow={reading.scrollToTop}
+    />
   );
 };
 
@@ -519,10 +481,10 @@ const Composer = () => {
 };
 
 const ServerTimeline = () => {
-  const { items: posts, loadFirstPage } = usePublicTimeline('local');
+  const [isLoading, setIsLoading] = useState(true);
+  const { items: posts, loadFirstPage } = usePublicTimeline('local', !isLoading);
   const actions = useStatusListActions();
   const reply = useReplyDialog();
-  const [isLoading, setIsLoading] = useState(true);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
   useEffect(() => {

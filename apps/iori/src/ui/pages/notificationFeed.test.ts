@@ -66,6 +66,35 @@ describe('NotificationFeed', () => {
     });
   });
 
+  it('続きを待つ間に一覧が置き換わっていたら、古い続きを足さない', () => {
+    const feed = NotificationFeed.of('me', page(like('n9')), 0);
+
+    expect(NotificationFeed.append(feed, page(like('n3')), 'n4')).toBe(feed);
+  });
+
+  describe('既読の位置', () => {
+    const shown = NotificationFeed.of('me', page(like('n2'), like('n1')), 0);
+    const reading = NotificationFeed.refresh(shown, page(like('n3'), like('n2'), like('n1')), 1, false);
+
+    it('見せていない新着がある間は決めず、見せた時点で新着の先頭にする', () => {
+      expect(NotificationFeed.newestSeen(reading)).toBeUndefined();
+      expect(NotificationFeed.newestSeen(NotificationFeed.showHeld(reading))?.id).toBe('n3');
+    });
+
+    it('消えた通知を外すのを待っているだけなら、サーバーに残る先頭にする', () => {
+      const removed = NotificationFeed.refresh(shown, page(like('n1')), 0, false);
+
+      expect(NotificationFeed.newestSeen(removed)?.id).toBe('n1');
+    });
+
+    it('画面を離れても、見せていない新着は未読のまま残す', () => {
+      const returned = NotificationFeed.showHeld(NotificationFeed.seen(reading));
+
+      expect(NotificationFeed.entries(returned).map(({ isUnread }) => isUnread)).toEqual([true, false]);
+      expect(NotificationFeed.seen(shown).unreadCount).toBe(0);
+    });
+  });
+
   describe('投稿と人への操作', () => {
     const feed = NotificationFeed.of('me', page(like('n2'), like('n1', 'post-2')), 0);
     const ids = (changed: NotificationFeed) => changed.notifications.map(({ id }) => id);

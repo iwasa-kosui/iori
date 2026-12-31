@@ -13,11 +13,12 @@ import {
 import { fetchUnreadNotificationCount } from '../api/notificationBadge.ts';
 import { readMeCache, readPageCache, writeMeCache, writePageCache } from '../api/pageCache.ts';
 import { BlueskyStatusNotice } from '../components/BlueskyStatusNotice.tsx';
+import { NewItemsPill } from '../components/NewItemsPill.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { NotificationItem, ReactionsNotificationItem } from '../components/NotificationItem.tsx';
 import { cardClass, pageTitleClass, secondaryButtonClass, textButtonClass } from '../components/styles.ts';
 import { canStartPageLoadMore } from '../hooks/loadMoreGuard.ts';
-import { isAtTop, useShowAtTop } from '../hooks/scrollTop.ts';
+import { isAtTop, scrollToTop, useShowAtTop } from '../hooks/scrollTop.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { ITEM_ATTRIBUTE } from '../keyboard/attributes.ts';
@@ -48,7 +49,9 @@ export const NotificationsScreen = () => {
   const [error, setError] = useState('');
   const [isFirstPageSettled, setIsFirstPageSettled] = useState(false);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
-  const isLoadingMoreRef = useRef(false);
+  const [isRefreshed, setIsRefreshed] = useState(false);
+  const isMarkedRef = useRef(false);
+  const loadingCursorRef = useRef<string | undefined>(undefined);
   const blueskyStatus = useBlueskyStatus('notifications:blueskyStatus');
   useListShortcuts('notifications');
 
@@ -68,18 +71,7 @@ export const NotificationsScreen = () => {
             ? NotificationFeed.of(me.username, page, unreadCount ?? 0)
             : NotificationFeed.refresh(prev, page, unreadCount ?? 0, isAtTop())
         );
-        const newest = page.items[0];
-        if (newest !== undefined) {
-          saveNotificationsMarker(newest.id).catch((markerError) => {
-            console.error('Failed to save the notifications marker:', markerError);
-          });
-        }
-        const seenAt = latestBlueskyNotificationAt(page.items);
-        if (seenAt !== undefined) {
-          markBlueskyNotificationsSeen(seenAt).catch((seenError) => {
-            console.error('Failed to mark the Bluesky notifications as seen:', seenError);
-          });
-        }
+        setIsRefreshed(true);
       } catch (fetchError) {
         if (isUnauthorizedError(fetchError)) {
           leaveForSignIn();
@@ -97,16 +89,33 @@ export const NotificationsScreen = () => {
     fetchFirstPage();
   }, []);
 
+  const newest = data === null || !isRefreshed ? undefined : NotificationFeed.newestSeen(data);
+
+  useEffect(() => {
+    // 見せた後に先頭の通知が消えても、既読の位置を戻さない
+    if (data === null || newest === undefined || isMarkedRef.current === true) return;
+    isMarkedRef.current = true;
+    saveNotificationsMarker(newest.id).catch((markerError) => {
+      console.error('Failed to save the notifications marker:', markerError);
+    });
+    const seenAt = latestBlueskyNotificationAt(data.notifications);
+    if (seenAt !== undefined) {
+      markBlueskyNotificationsSeen(seenAt).catch((seenError) => {
+        console.error('Failed to mark the Bluesky notifications as seen:', seenError);
+      });
+    }
+  }, [newest]);
+
   const loadMore = useCallback(async (maxId: string) => {
-    if (!canStartPageLoadMore(isLoadingMoreRef.current === true, isFirstPageSettled)) return;
-    isLoadingMoreRef.current = true;
+    if (!canStartPageLoadMore(loadingCursorRef.current === maxId, isFirstPageSettled)) return;
+    loadingCursorRef.current = maxId;
     try {
       const page = await fetchNotifications(NOTIFICATION_TYPES, { maxId });
       setData((prev) => prev === null ? prev : NotificationFeed.append(prev, page, maxId));
     } catch (loadError) {
       console.error('Failed to load more notifications:', loadError);
     } finally {
-      isLoadingMoreRef.current = false;
+      if (loadingCursorRef.current === maxId) loadingCursorRef.current = undefined;
     }
   }, [isFirstPageSettled]);
 
@@ -138,8 +147,16 @@ export const NotificationsScreen = () => {
 
   if (!data) return null;
 
+  const newNotifications = NotificationFeed.newNotifications(data);
+
   return (
     <section>
+      <NewItemsPill
+        count={newNotifications.length}
+        unit='通知'
+        authors={newNotifications.map(({ account }) => account)}
+        onShow={scrollToTop}
+      />
       <div class='mb-4 flex min-h-10 items-center justify-between gap-3'>
         <h1 class='text-xl font-bold text-ink'>通知</h1>
         <a href='/settings/posting' class={textButtonClass}>通知の設定</a>

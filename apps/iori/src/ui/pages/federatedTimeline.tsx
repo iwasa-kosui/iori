@@ -5,6 +5,7 @@ import { addRelay, fetchRelays, type Relay } from '../api/relays.ts';
 import { CloseButton } from '../components/CloseButton.tsx';
 import { Dialog } from '../components/Dialog.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
+import { NewItemsPill } from '../components/NewItemsPill.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
 import { PostView } from '../components/PostView.tsx';
@@ -16,6 +17,7 @@ import {
   secondaryButtonClass,
   textButtonClass,
 } from '../components/styles.ts';
+import { scrollToTop } from '../hooks/scrollTop.ts';
 import { usePublicTimeline } from '../hooks/usePublicTimeline.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
@@ -25,11 +27,11 @@ import { useScreenState } from '../router/useScreenState.ts';
 
 export const FederatedTimelineScreen = () => {
   useListShortcuts('posts');
-  const { items, isRestored, loadFirstPage } = usePublicTimeline('remote');
+  const [isLoading, setIsLoading] = useState(true);
+  const { items, newItems, isRestored, loadFirstPage } = usePublicTimeline('remote', !isLoading);
   const actions = useStatusListActions();
   const reply = useReplyDialog();
   const [relays, setRelays] = useScreenState<readonly Relay[]>('federated:relays', () => []);
-  const [isLoading, setIsLoading] = useState(!isRestored);
   const [showRelayModal, setShowRelayModal] = useState(false);
   const [relayUri, setRelayUri] = useScreenState('federated:relayUri', () => '');
   const [relayError, setRelayError] = useState('');
@@ -89,7 +91,7 @@ export const FederatedTimelineScreen = () => {
     setIsSubscribing(false);
   };
 
-  if (isLoading) {
+  if (isLoading && !isRestored) {
     return (
       <section>
         <PageHeader title='連合タイムライン' />
@@ -109,6 +111,12 @@ export const FederatedTimelineScreen = () => {
 
   return (
     <section>
+      <NewItemsPill
+        count={newItems.length}
+        unit='投稿'
+        authors={newItems.map((status) => status.account)}
+        onShow={scrollToTop}
+      />
       <FediverseReplyModal dialog={reply} />
       <PageHeader title='連合タイムライン'>
         <button type='button' onClick={openRelayModal} class={secondaryButtonClass}>リレーを追加</button>

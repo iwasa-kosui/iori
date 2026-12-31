@@ -34,10 +34,11 @@ export const appendPageTo = <T>(
   page: PagedListPage<T>,
   requestedCursor: string,
   keyOf: (item: T) => string,
-): PagedListReady<T> => ({
-  kind: 'ready',
-  items: appendUniqueBy(prev.items, page.items, keyOf),
-  cursor: page.cursor === null || page.cursor === requestedCursor ? undefined : page.cursor,
-  held: prev.held,
-  loadMoreFailed: null,
-});
+): PagedListReady<T> =>
+  prev.cursor !== requestedCursor ? prev : {
+    kind: 'ready',
+    items: appendUniqueBy(prev.items, page.items, keyOf),
+    cursor: page.cursor === null || page.cursor === requestedCursor ? undefined : page.cursor,
+    held: prev.held,
+    loadMoreFailed: null,
+  };

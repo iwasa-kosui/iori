@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useState } from 'hono/jsx';
 
-import { MAX_ITEMS_PER_SCREEN, type SavedKind, savedKind, type SavedScope, screenStore } from './screenStore.ts';
+import { type SavedKind, savedKind, type SavedScope, screenStore } from './screenStore.ts';
 
 /** 表示中の画面のパス。次の画面を待つ間は、URL が先に変わる */
 export const ScreenPath = createContext<string | undefined>(undefined);
@@ -31,7 +31,7 @@ const createSlot = <T>(
   let isShown = true;
   let latest = restored === undefined ? initial() : restored.value;
   let render: (value: T) => void = () => {};
-  const fits = (value: T): boolean => kind.countOf(value) <= MAX_ITEMS_PER_SCREEN;
+  const fits = (value: T): boolean => kind.countOf(value) <= kind.maxItems;
   // 上限を超えた一覧は、カーソルと食い違わないように、超える前の一覧を保存する
   let fitting: T | undefined = fits(latest) ? latest : undefined;
 

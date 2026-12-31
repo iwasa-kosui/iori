@@ -13,7 +13,8 @@ describe('PostChange', () => {
     const items = [blueskyItem];
 
     expect(PostChange.applyToStatuses(statuses, { kind: 'statusRemoved', postId: 'p9' })).toBe(statuses);
-    expect(PostChange.applyToBlueskyItems(items, { kind: 'blueskyActorHidden', did: 'did:plc:other' })).toBe(items);
+    expect(PostChange.applyToBlueskyItems(items, { kind: 'blueskyActorHidden', did: 'did:plc:other', by: 'mute' }))
+      .toBe(items);
     expect(PostChange.applyToBlueskyItems(items, { kind: 'statusRemoved', postId: 'p1' })).toBe(items);
   });
 

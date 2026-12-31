@@ -1,8 +1,8 @@
 import type { PostChange } from '../hooks/postChange.ts';
 
 const MAX_SCREENS = 12;
-export const MAX_ITEMS_PER_SCREEN = 300;
-const MAX_ITEMS = 2000;
+const MAX_ITEMS_PER_SCREEN = 300;
+export const MAX_ITEMS = 2000;
 const MAX_AGE_MS = 30 * 60 * 1000;
 
 /** url は、同じ画面でもタブなどの URL ごとに分けて残す。path は、画面に1つだけ残す */
@@ -11,6 +11,7 @@ export type SavedScope = 'url' | 'path';
 export type SavedKind<T> = Readonly<{
   scope: SavedScope;
   countOf: (value: T) => number;
+  maxItems: number;
   /** 送信中の印などを落とす。保存しないときは undefined を返す */
   toSaved: (value: T) => T | undefined;
   withPostChange: (value: T, change: PostChange) => T;
@@ -19,6 +20,7 @@ export type SavedKind<T> = Readonly<{
 export const savedKind = <T>(overrides: Partial<SavedKind<T>> = {}): SavedKind<T> => ({
   scope: 'url',
   countOf: () => 0,
+  maxItems: MAX_ITEMS_PER_SCREEN,
   toSaved: (value) => value,
   withPostChange: (value) => value,
   ...overrides,
@@ -44,6 +46,9 @@ export type SavedEntry<T> = Readonly<{
 const countOfScreen = (screen: SavedScreen): number =>
   [...screen.values.values()].reduce((sum, { kind, value }) => sum + kind.countOf(value), 0);
 
+const maxItemsOfScreen = (screen: SavedScreen): number =>
+  Math.max(...[...screen.values.values()].map(({ kind }) => kind.maxItems));
+
 const isFresh = (screen: SavedScreen, now: number): boolean => {
   const age = now - screen.savedAt;
   return age >= 0 && age < MAX_AGE_MS;
@@ -68,7 +73,7 @@ const withValue = <T>(screen: SavedScreen, { name, owner, value, kind }: SavedEn
     ...screen,
     values: new Map([...others, [name, { owner, value: saved, kind: kind as SavedKind<unknown> }]]),
   };
-  return countOfScreen(next) > MAX_ITEMS_PER_SCREEN ? { ...screen, values: others } : next;
+  return countOfScreen(next) > maxItemsOfScreen(next) ? { ...screen, values: others } : next;
 };
 
 const read = (screens: SavedScreens, screenKey: string, name: string, now: number): SavedValue | undefined => {

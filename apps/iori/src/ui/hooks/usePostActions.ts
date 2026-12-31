@@ -134,6 +134,7 @@ export const usePostActions = ({
         updateTimelineItem,
         updateThreadPost,
         refreshTimeline,
+        onRepostMade: () => publishPostChange({ kind: 'repostMade', postId }),
         onRepostUndone: (original) => publishPostChange({ kind: 'repostUndone', original }),
         toggle: repostToggle,
       });

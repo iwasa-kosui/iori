@@ -30,7 +30,7 @@ export const useViewerStatuses = ({ name, url, fetchPage, failureText }: Readonl
   const [isLoading, setIsLoading] = useState(!hadList);
   const [error, setError] = useState('');
   const [isFirstPageSettled, setIsFirstPageSettled] = useState(false);
-  const isLoadingMoreRef = useRef(false);
+  const loadingCursorRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     const loadFirstPage = async () => {
@@ -58,8 +58,8 @@ export const useViewerStatuses = ({ name, url, fetchPage, failureText }: Readonl
   }, []);
 
   const loadMore = useCallback(async (maxId: string) => {
-    if (!canStartPageLoadMore(isLoadingMoreRef.current === true, isFirstPageSettled)) return;
-    isLoadingMoreRef.current = true;
+    if (!canStartPageLoadMore(loadingCursorRef.current === maxId, isFirstPageSettled)) return;
+    loadingCursorRef.current = maxId;
     try {
       const page = await fetchPage({ maxId });
       setList((prev) =>
@@ -70,7 +70,7 @@ export const useViewerStatuses = ({ name, url, fetchPage, failureText }: Readonl
     } catch (loadError) {
       console.error(`Failed to load more of ${name}:`, loadError);
     } finally {
-      isLoadingMoreRef.current = false;
+      if (loadingCursorRef.current === maxId) loadingCursorRef.current = undefined;
     }
   }, [isFirstPageSettled]);
 
@@ -80,5 +80,7 @@ export const useViewerStatuses = ({ name, url, fetchPage, failureText }: Readonl
     useCallback(() => setList((prev) => prev === null ? prev : RefreshedList.showHeld(prev, statusKey)), []),
   );
 
-  return { statuses: list?.items, isLoading, error } as const;
+  const newStatuses = list === null ? [] : RefreshedList.newItems(list, statusKey);
+
+  return { statuses: list?.items, newStatuses, isLoading, error } as const;
 };

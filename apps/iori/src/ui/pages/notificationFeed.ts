@@ -36,12 +36,12 @@ const withList = (feed: NotificationFeed, list: RefreshedList<Notification>): No
   held: list.held === undefined ? undefined : { items: list.held.items, nextMaxId: list.held.cursor },
 });
 
+const newNotifications = (feed: NotificationFeed): readonly Notification[] =>
+  RefreshedList.newItems(listOf(feed), notificationKey);
+
 /** まだ見せていない新着の分は、見せている通知の未読に数えない */
-const shownUnreadCount = ({ notifications, unreadCount, held }: NotificationFeed): number => {
-  if (held === undefined) return unreadCount;
-  const shown = new Set(notifications.map(notificationKey));
-  return Math.max(0, unreadCount - held.items.filter((item) => !shown.has(item.id)).length);
-};
+const shownUnreadCount = (feed: NotificationFeed): number =>
+  Math.max(0, feed.unreadCount - newNotifications(feed).length);
 
 const entries = (feed: NotificationFeed): readonly NotificationEntry[] =>
   groupNotifications(feed.notifications, unreadNotificationIds(feed.notifications, shownUnreadCount(feed)));
@@ -77,7 +77,14 @@ export const NotificationFeed = {
   showHeld: (feed: NotificationFeed): NotificationFeed =>
     withList(feed, RefreshedList.showHeld(listOf(feed), notificationKey)),
   /** 開き直したときに、前に見た通知を未読として出さない */
-  seen: (feed: NotificationFeed): NotificationFeed => feed.unreadCount === 0 ? feed : { ...feed, unreadCount: 0 },
+  seen: (feed: NotificationFeed): NotificationFeed => {
+    const seenCount = shownUnreadCount(feed);
+    return seenCount === 0 ? feed : { ...feed, unreadCount: feed.unreadCount - seenCount };
+  },
+  newNotifications,
+  /** 既読の位置にする通知。見せていない新着がある間は決めない */
+  newestSeen: (feed: NotificationFeed): Notification | undefined =>
+    newNotifications(feed).length > 0 ? undefined : (feed.held?.items ?? feed.notifications)[0],
   changePosts: (feed: NotificationFeed, change: PostChange): NotificationFeed => {
     const list = listOf(feed);
     const next = RefreshedList.mapItems(list, (items) => {
@@ -87,6 +94,7 @@ export const NotificationFeed = {
     return next === list ? feed : withList(feed, next);
   },
   append: (feed: NotificationFeed, page: Page, maxId: string): NotificationFeed => {
+    if (feed.nextMaxId !== maxId) return feed;
     const next: NotificationFeed = {
       ...feed,
       notifications: appendUniqueById(feed.notifications, page.items),

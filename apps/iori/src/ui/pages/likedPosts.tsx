@@ -3,12 +3,14 @@ import { useEffect, useState } from 'hono/jsx';
 import { favouritesUrl, fetchFavourites } from '../api/mastodonClient.ts';
 import { BlueskyLikedPosts } from '../components/BlueskyLikedPosts.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
+import { NewItemsPill } from '../components/NewItemsPill.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { statusActionProps } from '../components/statusActionProps.ts';
 import { textButtonClass } from '../components/styles.ts';
 import { TabList } from '../components/Tabs.tsx';
+import { scrollToTop } from '../hooks/scrollTop.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
@@ -23,7 +25,7 @@ import {
 } from './likedPostsSource.ts';
 
 const FediverseLikedPosts = () => {
-  const { statuses, isLoading, error } = useViewerStatuses({
+  const { statuses, newStatuses, isLoading, error } = useViewerStatuses({
     name: 'likes:fediverse',
     url: favouritesUrl(),
     fetchPage: fetchFavourites,
@@ -44,6 +46,12 @@ const FediverseLikedPosts = () => {
 
   return (
     <>
+      <NewItemsPill
+        count={newStatuses.length}
+        unit='投稿'
+        authors={newStatuses.map((status) => status.account)}
+        onShow={scrollToTop}
+      />
       <FediverseReplyModal dialog={reply} />
       <div>
         {statuses.length > 0
