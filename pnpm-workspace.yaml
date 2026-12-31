@@ -1,3 +1,6 @@
 packages:
   - "packages/*"
   - "apps/*"
+
+patchedDependencies:
+  hono@4.13.19: patches/hono@4.13.19.patch
