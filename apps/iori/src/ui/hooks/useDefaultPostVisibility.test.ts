@@ -42,8 +42,41 @@ describe('createDefaultPostVisibilityCache', () => {
     await cache.load();
 
     cache.clear();
+    expect(cache.peek()).toBeUndefined();
     await cache.load();
 
     expect(fetchDefault).toHaveBeenCalledTimes(2);
+  });
+
+  it('取得を終えるまでは値を持たず、終えたら同期で返す', async () => {
+    const cache = createDefaultPostVisibilityCache(() => Promise.resolve('private'));
+
+    const loading = cache.load();
+    expect(cache.peek()).toBeUndefined();
+    await loading;
+
+    expect(cache.peek()).toBe('private');
+  });
+
+  it('取得に失敗したら、値を持たないままにする', async () => {
+    const cache = createDefaultPostVisibilityCache(() => Promise.reject(new Error('network')));
+
+    await expect(cache.load()).rejects.toThrow('network');
+
+    expect(cache.peek()).toBeUndefined();
+  });
+
+  it('取得の途中で値を置き換えたら、後から届いた古い値で上書きしない', async () => {
+    let respond: (visibility: 'public') => void = () => {};
+    const cache = createDefaultPostVisibilityCache(() => new Promise((resolve) => (respond = resolve)));
+    const loading = cache.load();
+
+    cache.replace('private');
+    expect(cache.peek()).toBe('private');
+    respond('public');
+    await loading;
+
+    expect(cache.peek()).toBe('private');
+    await expect(cache.load()).resolves.toBe('private');
   });
 });

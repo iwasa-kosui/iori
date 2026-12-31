@@ -1,0 +1,206 @@
+diff --git a/dist/cjs/jsx/dom/render.js b/dist/cjs/jsx/dom/render.js
+index 74ceaf1..83a47f8 100644
+--- a/dist/cjs/jsx/dom/render.js
++++ b/dist/cjs/jsx/dom/render.js
+@@ -154,7 +154,7 @@ const findInsertBefore = (node) => {
+ 	while (node && (node.tag === HONO_PORTAL_ELEMENT || !node.e)) node = node.tag === HONO_PORTAL_ELEMENT || !node.vC?.[0] ? node.nN : node.vC[0];
+ 	return node?.e;
+ };
+-const removeNode = (node) => {
++const removeNode = (node, isDetached = false) => {
+ 	if (!isNodeString(node)) {
+ 		const stash = node[require_jsx_constants.DOM_STASH];
+ 		if (stash?.[1][1]) {
+@@ -163,10 +163,11 @@ const removeNode = (node) => {
+ 		}
+ 		refCleanupMap.get(node.e)?.();
+ 		if (node.p === 2) node.vC?.forEach((n) => n.p = 2);
+-		node.vC?.forEach(removeNode);
++		const inside = !node.p && (isDetached || !!node.e);
++		node.vC?.forEach((n) => removeNode(n, inside));
+ 	}
+ 	if (!node.p) {
+-		node.e?.remove();
++		if (!isDetached) node.e?.remove();
+ 		delete node.e;
+ 	}
+ 	if (typeof node.tag === "function") {
+@@ -190,7 +191,7 @@ const applyNodeObject = (node, container, isNew) => {
+ 	const remove = [];
+ 	const callbacks = [];
+ 	getNextChildren(node, container, next, remove, callbacks);
+-	remove.forEach(removeNode);
++	remove.forEach((n) => removeNode(n));
+ 	const childNodes = isNew ? void 0 : container.childNodes;
+ 	let offset;
+ 	let insertBeforeNode = null;
+@@ -325,6 +326,8 @@ const build = (context, node, children) => {
+ 						}
+ 						child = oldChild;
+ 					} else {
++						const wasRemoved = oldChild.a;
++						if (wasRemoved) oldChild.a = oldChild.s = false;
+ 						const pP = oldChild.pP = oldChild.props;
+ 						oldChild.props = child.props;
+ 						oldChild.f ||= child.f || node.f;
+@@ -332,7 +335,7 @@ const build = (context, node, children) => {
+ 							const oldContexts = oldChild[require_jsx_constants.DOM_STASH][2];
+ 							oldChild[require_jsx_constants.DOM_STASH][2] = child[require_jsx_constants.DOM_STASH][2] || [];
+ 							oldChild[require_jsx_constants.DOM_STASH][3] = child[require_jsx_constants.DOM_STASH][3];
+-							if (!oldChild.f && ((oldChild.o || oldChild) === child.o || oldChild.tag[require_jsx_constants.DOM_MEMO]?.(pP, oldChild.props)) && isSameContext(oldContexts, oldChild[require_jsx_constants.DOM_STASH][2])) oldChild.s = true;
++							if (!wasRemoved && !oldChild.f && ((oldChild.o || oldChild) === child.o || oldChild.tag[require_jsx_constants.DOM_MEMO]?.(pP, oldChild.props)) && isSameContext(oldContexts, oldChild[require_jsx_constants.DOM_STASH][2])) oldChild.s = true;
+ 						}
+ 						child = oldChild;
+ 					}
+@@ -404,7 +407,7 @@ const buildNode = (node) => {
+ 		d: true
+ 	};
+ 	else {
+-		if ("vR" in node) node = {
++		if ("vR" in node || node.vC) node = {
+ 			tag: node.tag,
+ 			props: node.props,
+ 			key: node.key,
+@@ -437,6 +440,7 @@ const replaceContainer = (node, from, to) => {
+ 	}
+ };
+ const updateSync = (context, node) => {
++	if (node.a) return;
+ 	node[require_jsx_constants.DOM_STASH][2]?.forEach(([c, v]) => {
+ 		c.values.push(v);
+ 	});
+@@ -445,13 +449,10 @@ const updateSync = (context, node) => {
+ 	} catch {
+ 		return;
+ 	}
+-	if (node.a) {
+-		delete node.a;
+-		return;
+-	}
+ 	node[require_jsx_constants.DOM_STASH][2]?.forEach(([c]) => {
+ 		c.values.pop();
+ 	});
++	if (node.a) return;
+ 	if (context[0] !== 1 || !context[1]) apply(node, node.c, false);
+ };
+ const updateMap = /* @__PURE__ */ new WeakMap();
+diff --git a/dist/cjs/jsx/hooks/index.js b/dist/cjs/jsx/hooks/index.js
+index 38e4a42..b91b1b2 100644
+--- a/dist/cjs/jsx/hooks/index.js
++++ b/dist/cjs/jsx/hooks/index.js
+@@ -160,8 +160,11 @@ const useEffectCommon = (index, effect, deps) => {
+ 	if (isDepsChanged(prevDeps, deps)) {
+ 		if (prevCleanup) prevCleanup();
+ 		const runner = () => {
++			if (data[index] !== runner || node[require_jsx_constants.DOM_STASH][1][1] !== effectDepsArray) return;
+ 			data[index] = void 0;
+-			data[2] = effect();
++			const cleanup = effect();
++			if (effectDepsArray[hookIndex] === data && node[require_jsx_constants.DOM_STASH][1][1] === effectDepsArray) data[2] = cleanup;
++			else cleanup?.();
+ 		};
+ 		const data = [
+ 			deps,
+diff --git a/dist/jsx/dom/render.js b/dist/jsx/dom/render.js
+index e6cda67..3ae0b3d 100644
+--- a/dist/jsx/dom/render.js
++++ b/dist/jsx/dom/render.js
+@@ -153,7 +153,7 @@ const findInsertBefore = (node) => {
+ 	while (node && (node.tag === HONO_PORTAL_ELEMENT || !node.e)) node = node.tag === HONO_PORTAL_ELEMENT || !node.vC?.[0] ? node.nN : node.vC[0];
+ 	return node?.e;
+ };
+-const removeNode = (node) => {
++const removeNode = (node, isDetached = false) => {
+ 	if (!isNodeString(node)) {
+ 		const stash = node[DOM_STASH];
+ 		if (stash?.[1][1]) {
+@@ -162,10 +162,11 @@ const removeNode = (node) => {
+ 		}
+ 		refCleanupMap.get(node.e)?.();
+ 		if (node.p === 2) node.vC?.forEach((n) => n.p = 2);
+-		node.vC?.forEach(removeNode);
++		const inside = !node.p && (isDetached || !!node.e);
++		node.vC?.forEach((n) => removeNode(n, inside));
+ 	}
+ 	if (!node.p) {
+-		node.e?.remove();
++		if (!isDetached) node.e?.remove();
+ 		delete node.e;
+ 	}
+ 	if (typeof node.tag === "function") {
+@@ -189,7 +190,7 @@ const applyNodeObject = (node, container, isNew) => {
+ 	const remove = [];
+ 	const callbacks = [];
+ 	getNextChildren(node, container, next, remove, callbacks);
+-	remove.forEach(removeNode);
++	remove.forEach((n) => removeNode(n));
+ 	const childNodes = isNew ? void 0 : container.childNodes;
+ 	let offset;
+ 	let insertBeforeNode = null;
+@@ -324,6 +325,8 @@ const build = (context, node, children) => {
+ 						}
+ 						child = oldChild;
+ 					} else {
++						const wasRemoved = oldChild.a;
++						if (wasRemoved) oldChild.a = oldChild.s = false;
+ 						const pP = oldChild.pP = oldChild.props;
+ 						oldChild.props = child.props;
+ 						oldChild.f ||= child.f || node.f;
+@@ -331,7 +334,7 @@ const build = (context, node, children) => {
+ 							const oldContexts = oldChild[DOM_STASH][2];
+ 							oldChild[DOM_STASH][2] = child[DOM_STASH][2] || [];
+ 							oldChild[DOM_STASH][3] = child[DOM_STASH][3];
+-							if (!oldChild.f && ((oldChild.o || oldChild) === child.o || oldChild.tag[DOM_MEMO]?.(pP, oldChild.props)) && isSameContext(oldContexts, oldChild[DOM_STASH][2])) oldChild.s = true;
++							if (!wasRemoved && !oldChild.f && ((oldChild.o || oldChild) === child.o || oldChild.tag[DOM_MEMO]?.(pP, oldChild.props)) && isSameContext(oldContexts, oldChild[DOM_STASH][2])) oldChild.s = true;
+ 						}
+ 						child = oldChild;
+ 					}
+@@ -403,7 +406,7 @@ const buildNode = (node) => {
+ 		d: true
+ 	};
+ 	else {
+-		if ("vR" in node) node = {
++		if ("vR" in node || node.vC) node = {
+ 			tag: node.tag,
+ 			props: node.props,
+ 			key: node.key,
+@@ -436,6 +439,7 @@ const replaceContainer = (node, from, to) => {
+ 	}
+ };
+ const updateSync = (context, node) => {
++	if (node.a) return;
+ 	node[DOM_STASH][2]?.forEach(([c, v]) => {
+ 		c.values.push(v);
+ 	});
+@@ -444,13 +448,10 @@ const updateSync = (context, node) => {
+ 	} catch {
+ 		return;
+ 	}
+-	if (node.a) {
+-		delete node.a;
+-		return;
+-	}
+ 	node[DOM_STASH][2]?.forEach(([c]) => {
+ 		c.values.pop();
+ 	});
++	if (node.a) return;
+ 	if (context[0] !== 1 || !context[1]) apply(node, node.c, false);
+ };
+ const updateMap = /* @__PURE__ */ new WeakMap();
+diff --git a/dist/jsx/hooks/index.js b/dist/jsx/hooks/index.js
+index 0268ca9..7493c06 100644
+--- a/dist/jsx/hooks/index.js
++++ b/dist/jsx/hooks/index.js
+@@ -159,8 +159,11 @@ const useEffectCommon = (index, effect, deps) => {
+ 	if (isDepsChanged(prevDeps, deps)) {
+ 		if (prevCleanup) prevCleanup();
+ 		const runner = () => {
++			if (data[index] !== runner || node[DOM_STASH][1][1] !== effectDepsArray) return;
+ 			data[index] = void 0;
+-			data[2] = effect();
++			const cleanup = effect();
++			if (effectDepsArray[hookIndex] === data && node[DOM_STASH][1][1] === effectDepsArray) data[2] = cleanup;
++			else cleanup?.();
+ 		};
+ 		const data = [
+ 			deps,

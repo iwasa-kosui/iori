@@ -5,22 +5,31 @@ import { DEFAULT_POST_VISIBILITY, type PostVisibility } from '../components/post
 
 export const createDefaultPostVisibilityCache = (fetchDefault: () => Promise<PostVisibility>) => {
   let cached: Promise<PostVisibility> | undefined;
+  let loaded: PostVisibility | undefined;
 
   return {
     load: (): Promise<PostVisibility> => {
       if (cached !== undefined) return cached;
       const promise = fetchDefault();
       cached = promise;
-      promise.catch(() => {
-        if (cached === promise) cached = undefined;
-      });
+      promise.then(
+        (visibility) => {
+          if (cached === promise) loaded = visibility;
+        },
+        () => {
+          if (cached === promise) cached = undefined;
+        },
+      );
       return promise;
     },
+    peek: (): PostVisibility | undefined => loaded,
     replace: (visibility: PostVisibility): void => {
       cached = Promise.resolve(visibility);
+      loaded = visibility;
     },
     clear: (): void => {
       cached = undefined;
+      loaded = undefined;
     },
   };
 };
@@ -30,8 +39,8 @@ const cache = createDefaultPostVisibilityCache(async () => (await fetchPreferenc
 export const replaceDefaultPostVisibility = cache.replace;
 
 export const useDefaultPostVisibility = (): Readonly<{ defaultVisibility: PostVisibility; isLoading: boolean }> => {
-  const [visibility, setVisibility] = useState<PostVisibility>(DEFAULT_POST_VISIBILITY);
-  const [isLoading, setIsLoading] = useState(true);
+  const [visibility, setVisibility] = useState<PostVisibility>(() => cache.peek() ?? DEFAULT_POST_VISIBILITY);
+  const [isLoading, setIsLoading] = useState(() => cache.peek() === undefined);
 
   useEffect(() => {
     cache.load().then(
