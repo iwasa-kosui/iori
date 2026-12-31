@@ -74,7 +74,10 @@ const create = (deps: Deps): ExchangeTokenUseCase => {
           ? RA.ok(issued.val)
           : RA.err(OAuthError.create('invalid_request', 'The token request is invalid.'));
       }),
-      RA.andThrough(({ issued }) => deps.accessTokenIssuedStore.store(issued)),
+      RA.andThrough(async ({ issued }) => {
+        const stored = await deps.accessTokenIssuedStore.store(issued);
+        return stored.ok && stored.val ? RA.ok(undefined) : invalidGrant('The authorization code is invalid.');
+      }),
       RA.map(({ accessToken, scopes }): Ok => ({ accessToken, scopes, createdAt: now })),
     );
 

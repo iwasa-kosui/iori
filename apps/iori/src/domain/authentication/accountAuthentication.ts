@@ -7,7 +7,7 @@ import type { Instant } from '../instant/instant.ts';
 import type { PasskeyCredentialId } from '../passkey/passkeyCredentialId.ts';
 import type { HashedPassword } from '../password/password.ts';
 import { UserPassword, type UserPasswordRemoved, type UserPasswordRestored } from '../password/userPassword.ts';
-import type { RecoveryCodesIssued, StoredRecoveryCode } from '../recoveryCode/recoveryCode.ts';
+import type { RecoveryCodeCount, RecoveryCodesIssued, StoredRecoveryCode } from '../recoveryCode/recoveryCode.ts';
 import type { RecoveryRegistrationGrant } from '../recoveryCode/recoverySignIn.ts';
 import type { SessionId } from '../session/sessionId.ts';
 import type { UserId } from '../user/userId.ts';
@@ -94,7 +94,11 @@ const passkeyDeletion = (account: AccountAuthentication): Result<void, LastPassk
   account.kind === 'passkeyOnly' && account.passkeyCount <= 1 ? err(LastPasskeyError.create()) : ok(undefined);
 
 /** 画面に出す操作の可否と、本人確認の方法 */
-const describe = (account: AccountAuthentication, activeGrant: RecoveryRegistrationGrant | undefined) => {
+const describe = (
+  account: AccountAuthentication,
+  activeGrant: RecoveryRegistrationGrant | undefined,
+  remainingRecoveryCodes: RecoveryCodeCount,
+) => {
   const hasPassword = account.kind === 'withPassword';
   const passkeyCount = account.kind === 'noSignInMethod' ? 0 : account.passkeyCount;
   return {
@@ -111,6 +115,9 @@ const describe = (account: AccountAuthentication, activeGrant: RecoveryRegistrat
       : hasPassword
       ? 'password' as const
       : 'passkey' as const,
+    recoverySignIn: account.kind === 'passkeyOnly' && activeGrant === undefined && remainingRecoveryCodes > 0
+      ? 'available' as const
+      : 'unavailable' as const,
     suggestsAnotherPasskey: passkeyCount === 1,
   };
 };
@@ -158,6 +165,7 @@ export type RecoveryCodesReissuedStore = Readonly<{
       issued: RecoveryCodesIssued;
       recoveryCodes: ReadonlyArray<StoredRecoveryCode>;
       provenBy: PasskeyCredentialId;
+      keptSessionId: SessionId;
     }>,
   ) => RA<void, PasswordAlreadySetError>;
 }>;

@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
+import { PasskeyInterruptedError } from '../api/passkeyCeremony.ts';
 import { PasskeyApiError } from '../api/passkeyClient.ts';
 import {
   formatPasskeyTimestamp,
   isPasskeyCancellation,
+  PASSKEY_CANCELLED_MESSAGE,
   PASSKEY_INVALID_PASSWORD_MESSAGE,
+  PASSKEY_PROOF_FAILED_MESSAGE,
   PASSKEY_REGISTER_FAILED_MESSAGE,
   PASSKEY_SIGN_IN_FAILED_MESSAGE,
   passkeyRegistrationFailureMessage,
   passkeySignInFailureMessage,
+  passwordOperationFailureMessage,
+  RECOVERY_SIGN_IN_GUIDE,
+  withRecoverySignInGuide,
 } from './passkeyUi.ts';
 
 const domException = (name: string) => new DOMException('message', name);
@@ -61,6 +67,23 @@ describe('passkeyRegistrationFailureMessage', () => {
     expect(passkeyRegistrationFailureMessage(new PasskeyApiError(401, 'unauthorized')))
       .toBe(PASSKEY_REGISTER_FAILED_MESSAGE);
     expect(passkeyRegistrationFailureMessage(domException('InvalidStateError'))).toBe(PASSKEY_REGISTER_FAILED_MESSAGE);
+  });
+});
+
+describe('withRecoverySignInGuide', () => {
+  const guide = (error: unknown, recoverySignIn: 'available' | 'unavailable') =>
+    withRecoverySignInGuide(passwordOperationFailureMessage(error, '失敗'), error, recoverySignIn);
+
+  it('本人確認の失敗では、別の復旧コードでログインし直す方法を続ける', () => {
+    expect(guide(new PasskeyInterruptedError('cancelled'), 'available'))
+      .toBe(`${PASSKEY_CANCELLED_MESSAGE}。${RECOVERY_SIGN_IN_GUIDE}`);
+    expect(guide(new PasskeyApiError(403, 'invalid_passkey'), 'available'))
+      .toBe(`${PASSKEY_PROOF_FAILED_MESSAGE}。${RECOVERY_SIGN_IN_GUIDE}`);
+  });
+
+  it('復旧コードを使えないときと、本人確認以外の失敗では続けない', () => {
+    expect(guide(new PasskeyInterruptedError('cancelled'), 'unavailable')).toBe(PASSKEY_CANCELLED_MESSAGE);
+    expect(guide(new PasskeyApiError(500, undefined), 'available')).toBe('失敗');
   });
 });
 

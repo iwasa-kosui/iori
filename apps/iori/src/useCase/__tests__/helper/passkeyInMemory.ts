@@ -25,8 +25,8 @@ export const createPasskeyInMemory = () => {
     resolve: (userId) => RA.ok([...credentials.values()].filter((credential) => credential.userId === userId)),
   };
   const passkeyRegisteredStore: PasskeyRegisteredStore = {
-    store: async (event) => {
-      credentials.set(event.aggregateState.credentialId, event.aggregateState);
+    store: async ({ registered }) => {
+      credentials.set(registered.aggregateState.credentialId, registered.aggregateState);
       return RA.ok(undefined);
     },
   };

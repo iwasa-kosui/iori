@@ -63,16 +63,18 @@ export const toAccessToken = (row: typeof oauthAccessTokensTable.$inferSelect): 
 
 type BatchQueries = Parameters<IoriD1Db['batch']>[0];
 
+export const toDomainEventRow = (event: AnyDomainEvent): typeof domainEventsTable.$inferInsert => ({
+  eventId: event.eventId,
+  aggregateId: String(event.aggregateId),
+  aggregateName: event.aggregateName,
+  aggregateState: JSON.stringify(event.aggregateState),
+  eventName: event.eventName,
+  eventPayload: JSON.stringify(event.eventPayload),
+  occurredAt: new Date(event.occurredAt),
+});
+
 export const insertDomainEvent = (db: IoriD1Db, event: AnyDomainEvent) =>
-  db.insert(domainEventsTable).values({
-    eventId: event.eventId,
-    aggregateId: String(event.aggregateId),
-    aggregateName: event.aggregateName,
-    aggregateState: JSON.stringify(event.aggregateState),
-    eventName: event.eventName,
-    eventPayload: JSON.stringify(event.eventPayload),
-    occurredAt: new Date(event.occurredAt),
-  });
+  db.insert(domainEventsTable).values(toDomainEventRow(event));
 
 export const runBatch = async (db: IoriD1Db, queries: ReadonlyArray<BatchQueries[number]>): Promise<void> => {
   if (queries.length === 0) {

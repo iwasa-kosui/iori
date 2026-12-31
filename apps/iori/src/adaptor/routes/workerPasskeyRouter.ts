@@ -158,6 +158,8 @@ export const createWorkerPasskeyRouter = ({
     .post('/registrations', requireSameOrigin, authn.optionalAuth, async (c) => {
       const userId = sessionUserId(c);
       if (userId === undefined) return unauthorized(c);
+      const sessionId = getMastodonPrincipal(c)?.sessionId;
+      if (!sessionId) return unauthorized(c);
       const challengeId = readChallengeId(c);
       const body = await readJson(c, registrationBodySchema);
       clearChallengeCookie(c);
@@ -165,6 +167,7 @@ export const createWorkerPasskeyRouter = ({
       return RA.flow(
         finishPasskeyRegistrationUseCase.run({
           userId,
+          sessionId,
           challengeId,
           response: body.response as RegistrationResponseJSON,
           name: body.name,

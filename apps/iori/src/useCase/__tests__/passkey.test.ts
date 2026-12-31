@@ -107,7 +107,7 @@ const setup = async () => {
   const register = async (name?: string) => {
     const { options, challengeId } = await beginRegistration();
     const response = await registrationResponse(options.challenge);
-    return finishRegistration.run({ userId: user.id, challengeId, response, name });
+    return finishRegistration.run({ userId: user.id, sessionId, challengeId, response, name });
   };
   const beginAuthentication = async () => {
     const started = await startAuthentication.run({});
@@ -265,8 +265,18 @@ describe('FinishPasskeyRegistrationUseCase', () => {
     const { options, challengeId } = await h.beginRegistration();
     const response = await h.registrationResponse(options.challenge);
 
-    const first = await h.finishRegistration.run({ userId: h.user.id, challengeId, response });
-    const second = await h.finishRegistration.run({ userId: h.user.id, challengeId, response });
+    const first = await h.finishRegistration.run({
+      userId: h.user.id,
+      sessionId: SessionId.generate(),
+      challengeId,
+      response,
+    });
+    const second = await h.finishRegistration.run({
+      userId: h.user.id,
+      sessionId: SessionId.generate(),
+      challengeId,
+      response,
+    });
 
     expect(first.ok).toBe(true);
     expect(second.ok).toBe(false);
@@ -281,7 +291,12 @@ describe('FinishPasskeyRegistrationUseCase', () => {
     const response = await h.registrationResponse(options.challenge);
 
     vi.setSystemTime(new Date('2026-11-01T00:05:01Z'));
-    const result = await h.finishRegistration.run({ userId: h.user.id, challengeId, response });
+    const result = await h.finishRegistration.run({
+      userId: h.user.id,
+      sessionId: SessionId.generate(),
+      challengeId,
+      response,
+    });
 
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.err.type).toBe('WebAuthnChallengeInvalidError');
@@ -293,7 +308,12 @@ describe('FinishPasskeyRegistrationUseCase', () => {
     const { options, challengeId } = await h.beginRegistration();
     const response = await h.registrationResponse(options.challenge, { crossOrigin: true });
 
-    const result = await h.finishRegistration.run({ userId: h.user.id, challengeId, response });
+    const result = await h.finishRegistration.run({
+      userId: h.user.id,
+      sessionId: SessionId.generate(),
+      challengeId,
+      response,
+    });
 
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.err.type).toBe('PasskeyVerificationFailedError');
@@ -305,7 +325,12 @@ describe('FinishPasskeyRegistrationUseCase', () => {
     const { options, challengeId } = await h.beginAuthentication();
     const response = await h.registrationResponse(options.challenge);
 
-    const result = await h.finishRegistration.run({ userId: h.user.id, challengeId, response });
+    const result = await h.finishRegistration.run({
+      userId: h.user.id,
+      sessionId: SessionId.generate(),
+      challengeId,
+      response,
+    });
 
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.err.type).toBe('WebAuthnChallengeInvalidError');
@@ -316,7 +341,12 @@ describe('FinishPasskeyRegistrationUseCase', () => {
     const { options, challengeId } = await h.beginRegistration();
     const response = await h.registrationResponse(options.challenge);
 
-    const result = await h.finishRegistration.run({ userId: UserId.generate(), challengeId, response });
+    const result = await h.finishRegistration.run({
+      userId: UserId.generate(),
+      sessionId: SessionId.generate(),
+      challengeId,
+      response,
+    });
 
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.err.type).toBe('WebAuthnChallengeInvalidError');
@@ -329,7 +359,12 @@ describe('FinishPasskeyRegistrationUseCase', () => {
     const other = await h.beginRegistration();
     const response = await h.registrationResponse(other.options.challenge);
 
-    const result = await h.finishRegistration.run({ userId: h.user.id, challengeId, response });
+    const result = await h.finishRegistration.run({
+      userId: h.user.id,
+      sessionId: SessionId.generate(),
+      challengeId,
+      response,
+    });
 
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.err.type).toBe('PasskeyVerificationFailedError');
@@ -448,6 +483,7 @@ describe('FinishPasskeyAuthenticationUseCase', () => {
     const registration = await h.beginRegistration();
     await h.finishRegistration.run({
       userId: h.user.id,
+      sessionId,
       challengeId: registration.challengeId,
       response: await h.registrationResponse(registration.options.challenge, { backupEligible: true }),
     });

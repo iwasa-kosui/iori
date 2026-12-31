@@ -10,6 +10,7 @@ const signInMethodsZodType = z.object({
   passkeyDeletion: z.enum(['allowed', 'lastPasskey']),
   identityProof: z.enum(['password', 'passkey']),
   registrationProof: z.enum(['password', 'passkey', 'recovery']),
+  recoverySignIn: z.enum(['available', 'unavailable']),
   suggestsAnotherPasskey: z.boolean(),
   remainingRecoveryCodes: z.number(),
   lastRecoveryCodeUsedAt: z.string().nullable(),

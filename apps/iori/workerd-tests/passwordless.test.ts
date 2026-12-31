@@ -90,4 +90,44 @@ describe('パスワードが無い状態の原子性(実 D1)', () => {
 
     expect(results.filter((result) => result.ok)).toHaveLength(1);
   });
+
+  it('再発行と、盗まれたコードのセッションによるパスキーの登録が並行しても、再発行の後には登録を保存しない', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const user = await h.createPasswordlessUser();
+      const stolen = await h.signInWithRecoveryCode.run({ username: user.username, code: user.recoveryCodes[0]! });
+      if (!stolen.ok) throw new Error('unexpected');
+      const assertion = await h.prove(user.authenticator, user.userId, 'reissueRecoveryCodes');
+
+      const [reissued, registered] = await Promise.all([
+        h.reissueRecoveryCodes.run({ userId: user.userId, sessionId: user.sessionId, assertion }),
+        h.registerPasskey(user.userId, { kind: 'recovery' }, stolen.val.sessionId),
+      ]);
+
+      const late = await h.registerPasskey(user.userId, { kind: 'recovery' }, stolen.val.sessionId);
+
+      expect(reissued.ok).toBe(true);
+      expect(late.ok).toBe(false);
+      expect(await h.countPasskeys(user.userId)).toBe(registered.ok ? 2 : 1);
+      const sessions = await env.DB.prepare('SELECT sessionId FROM sessions WHERE userId = ?').bind(user.userId).all();
+      expect(sessions.results).toEqual([{ sessionId: user.sessionId }]);
+    }
+  });
+
+  it('パスワードを削除すると、登録時のイベントからハッシュを消す', async () => {
+    const user = await h.registerAccount();
+    const passkey = await h.addPasskey(user.userId);
+
+    const removed = await h.removePassword.run({
+      userId: user.userId,
+      sessionId: await h.startSession(user.userId),
+      assertion: await h.prove(passkey.authenticator, user.userId, 'removePassword'),
+    });
+
+    const owner = JSON.stringify({ userId: user.userId });
+    const event = await env.DB.prepare(
+      'SELECT aggregateState, eventPayload FROM domain_events WHERE aggregateId = ? AND eventName = ?',
+    ).bind(user.userId, 'userPassword.set').first();
+    expect(removed.ok).toBe(true);
+    expect(event).toEqual({ aggregateState: owner, eventPayload: owner });
+  });
 });

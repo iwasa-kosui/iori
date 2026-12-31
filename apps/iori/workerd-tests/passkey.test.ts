@@ -120,12 +120,16 @@ describe('passkey の D1 ストアとリゾルバー', () => {
         hashed.tagHex,
       ),
     ]);
+    const sessionId = SessionId.generate();
+    await env.DB.prepare('INSERT INTO sessions(sessionId, userId, expires) VALUES (?, ?, ?)')
+      .bind(sessionId, userId, Date.now() + 60_000).run();
     const passkeyCredentialResolverByCredentialId = createD1PasskeyCredentialResolverByCredentialId(db);
     const passkeyCredentialsResolverByUserId = createD1PasskeyCredentialsResolverByUserId(db);
     const webAuthnChallengeIssuedStore = createD1WebAuthnChallengeIssuedStore(db);
     const webAuthnChallengeConsumer = createD1WebAuthnChallengeConsumer(db);
     return {
       userId,
+      sessionId,
       passkeyCredentialResolverByCredentialId,
       startRegistration: StartPasskeyRegistrationUseCase.create({
         userResolver: createD1UserResolver(db),
@@ -185,6 +189,7 @@ describe('passkey の D1 ストアとリゾルバー', () => {
 
     const registered = await h.finishRegistration.run({
       userId: h.userId,
+      sessionId: h.sessionId,
       challengeId: registration.challengeId,
       response: await authenticator.createRegistrationResponse({
         challenge: registration.options.challenge,

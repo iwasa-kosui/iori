@@ -6,6 +6,8 @@ import { AggregateEvent, type DomainEvent } from '../aggregate/event.ts';
 import type { Agg } from '../aggregate/index.ts';
 import type { LastPasskeyError } from '../authentication/accountAuthentication.ts';
 import { Instant } from '../instant/instant.ts';
+import type { SessionExpiredError } from '../session/session.ts';
+import type { SessionId } from '../session/sessionId.ts';
 import { UserId } from '../user/userId.ts';
 import { PasskeyCredentialId } from './passkeyCredentialId.ts';
 
@@ -59,7 +61,12 @@ export type PasskeyDeleted = PasskeyCredentialEvent<
   PasskeyDeletedPayload
 >;
 
-export type PasskeyRegisteredStore = Agg.SingleEventStore<PasskeyRegistered>;
+/** 登録の途中で失効したセッションのパスキーは保存しない */
+export type PasskeyRegisteredStore = Readonly<{
+  store: (
+    registration: Readonly<{ registered: PasskeyRegistered; registeredBy: SessionId }>,
+  ) => RA<void, SessionExpiredError>;
+}>;
 export type PasskeyUsedStore = Agg.SingleEventStore<PasskeyUsed>;
 export type PasskeyDeletedStore = Readonly<{
   store: (event: PasskeyDeleted) => RA<void, LastPasskeyError>;

@@ -9,12 +9,13 @@ import {
 import type { InvalidPasskeyProofError } from '../domain/authentication/passkeyProof.ts';
 import { Instant } from '../domain/instant/instant.ts';
 import type { FormattedRecoveryCode } from '../domain/recoveryCode/recoveryCode.ts';
+import type { SessionId } from '../domain/session/sessionId.ts';
 import type { UserId } from '../domain/user/userId.ts';
 import { issueRecoveryCodes } from './helper/issueRecoveryCodes.ts';
 import type { UseCase } from './useCase.ts';
 import type { PasskeyAssertion, VerifyPasskeyReauthenticationUseCase } from './verifyPasskeyReauthentication.ts';
 
-type Input = Readonly<{ userId: UserId; assertion: PasskeyAssertion }>;
+type Input = Readonly<{ userId: UserId; sessionId: SessionId; assertion: PasskeyAssertion }>;
 type Ok = Readonly<{ recoveryCodes: ReadonlyArray<FormattedRecoveryCode>; issuedAt: Instant }>;
 
 export type ReissueRecoveryCodesUseCase = UseCase<Input, Ok, InvalidPasskeyProofError | PasswordAlreadySetError>;
@@ -30,7 +31,7 @@ const create = ({
   accountAuthenticationResolver,
   recoveryCodesReissuedStore,
 }: ReissueRecoveryCodesDeps): ReissueRecoveryCodesUseCase => ({
-  run: async ({ userId, assertion }) => {
+  run: async ({ userId, sessionId, assertion }) => {
     const proof = await verifyPasskeyReauthentication.run({ userId, purpose: 'reissueRecoveryCodes', assertion });
     if (!proof.ok) return RA.err(proof.err);
     const account = AccountAuthentication.requirePasskeyOnly(
@@ -42,6 +43,7 @@ const create = ({
       issued: issued.event,
       recoveryCodes: issued.stored,
       provenBy: proof.val.credentialId,
+      keptSessionId: sessionId,
     });
     return stored.ok ? RA.ok({ recoveryCodes: issued.codes, issuedAt: issued.issuedAt }) : RA.err(stored.err);
   },

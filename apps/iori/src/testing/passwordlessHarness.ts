@@ -1,4 +1,5 @@
 import { isoBase64URL } from '@simplewebauthn/server/helpers';
+import { eq } from 'drizzle-orm';
 
 import { createD1AccountAuthenticationResolver } from '../adaptor/d1/authentication/accountAuthenticationResolver.ts';
 import { createD1PasswordRemovedStore } from '../adaptor/d1/authentication/passwordRemovedStore.ts';
@@ -18,15 +19,20 @@ import { createD1PasskeyRegisteredStore } from '../adaptor/d1/passkey/passkeyReg
 import { createD1WebAuthnChallengeConsumer } from '../adaptor/d1/passkey/webAuthnChallengeConsumer.ts';
 import { createD1WebAuthnChallengeIssuedStore } from '../adaptor/d1/passkey/webAuthnChallengeIssuedStore.ts';
 import { passkeyCredentialsTable, sessionsTable, userPasswordsTable, usersTable } from '../adaptor/d1/schema.ts';
+import { createD1SessionEndedStore } from '../adaptor/d1/session/sessionEndedStore.ts';
+import { createD1SessionResolver } from '../adaptor/d1/session/sessionResolver.ts';
+import { createD1LocalAccountRegisteredStore } from '../adaptor/d1/user/localAccountRegisteredStore.ts';
 import { createD1UserResolver } from '../adaptor/d1/user/userResolver.ts';
 import { createD1UserResolverByUsername } from '../adaptor/d1/user/userResolverByUsername.ts';
 import { createD1UserPasswordResolver } from '../adaptor/d1/userPassword/userPasswordResolver.ts';
+import { Instant } from '../domain/instant/instant.ts';
 import { PasskeyCredentialId } from '../domain/passkey/passkeyCredentialId.ts';
 import type { ReauthenticationPurpose } from '../domain/passkey/webAuthnChallenge.ts';
 import type { WebAuthnChallengeId } from '../domain/passkey/webAuthnChallengeId.ts';
 import type { Argon2idDerive } from '../domain/password/argon2idDerive.ts';
 import { Password } from '../domain/password/password.ts';
 import { SessionId } from '../domain/session/sessionId.ts';
+import { registerLocalAccount } from '../domain/user/registerLocalAccount.ts';
 import { UserId } from '../domain/user/userId.ts';
 import { Username } from '../domain/user/username.ts';
 import { createD1VerifyPasskeyReauthentication } from '../runtime/passkeyReauthentication.ts';
@@ -39,6 +45,7 @@ import { RemovePasswordUseCase } from '../useCase/removePassword.ts';
 import { RestorePasswordUseCase } from '../useCase/restorePassword.ts';
 import { SignInUseCase } from '../useCase/signIn.ts';
 import { SignInWithRecoveryCodeUseCase } from '../useCase/signInWithRecoveryCode.ts';
+import { SignOutUseCase } from '../useCase/signOut.ts';
 import { StartPasskeyReauthenticationUseCase } from '../useCase/startPasskeyReauthentication.ts';
 import { type RegistrationProof, StartPasskeyRegistrationUseCase } from '../useCase/startPasskeyRegistration.ts';
 import { VerifyCurrentPasswordUseCase } from '../useCase/verifyCurrentPassword.ts';
@@ -69,6 +76,14 @@ export const createPasswordlessHarness = (db: IoriD1Db, derive: Argon2idDerive =
     verifyPasskeyReauthentication,
   });
 
+  const finishRegistrationDeps = {
+    webAuthnChallengeConsumer: createD1WebAuthnChallengeConsumer(db),
+    passkeyCredentialResolverByCredentialId,
+    passkeyRegisteredStore: createD1PasskeyRegisteredStore(db),
+    rpId,
+    origin: HARNESS_ORIGIN,
+  };
+
   const useCases = {
     verifyIdentity,
     startRegistration: StartPasskeyRegistrationUseCase.create({
@@ -79,13 +94,7 @@ export const createPasswordlessHarness = (db: IoriD1Db, derive: Argon2idDerive =
       webAuthnChallengeIssuedStore,
       rpId,
     }),
-    finishRegistration: FinishPasskeyRegistrationUseCase.create({
-      webAuthnChallengeConsumer: createD1WebAuthnChallengeConsumer(db),
-      passkeyCredentialResolverByCredentialId,
-      passkeyRegisteredStore: createD1PasskeyRegisteredStore(db),
-      rpId,
-      origin: HARNESS_ORIGIN,
-    }),
+    finishRegistration: FinishPasskeyRegistrationUseCase.create(finishRegistrationDeps),
     startReauthentication: StartPasskeyReauthenticationUseCase.create({
       passkeyCredentialsResolverByUserId,
       webAuthnChallengeIssuedStore,
@@ -127,12 +136,45 @@ export const createPasswordlessHarness = (db: IoriD1Db, derive: Argon2idDerive =
     confirmRecoveryCodes: ConfirmRecoveryCodesUseCase.create({
       recoveryCodesConfirmedStore: createD1RecoveryCodesConfirmedStore(db),
     }),
+    signOut: SignOutUseCase.create({
+      sessionResolver: createD1SessionResolver(db),
+      sessionEndedStore: createD1SessionEndedStore(db),
+    }),
     deletePasskey: DeletePasskeyUseCase.create({
       passkeyCredentialResolverByCredentialId,
       passkeyDeletedStore: createD1PasskeyDeletedStore(db),
       accountAuthenticationResolver,
     }),
   } as const;
+
+  /** 応答を検証してから保存するまでの間に、別の操作を割り込ませる */
+  const finishRegistrationInterruptedBy = (interrupt: () => Promise<unknown>) =>
+    FinishPasskeyRegistrationUseCase.create({
+      ...finishRegistrationDeps,
+      passkeyRegisteredStore: {
+        store: async (...registration) => {
+          await interrupt();
+          return finishRegistrationDeps.passkeyRegisteredStore.store(...registration);
+        },
+      },
+    });
+
+  /** 登録のイベントも残す、本番と同じ保存で作った利用者 */
+  const registerAccount = async () => {
+    const username = Username.orThrow(`user-${crypto.randomUUID().slice(0, 8)}`);
+    const registered = registerLocalAccount(Instant.now())({
+      username,
+      role: 'member',
+      hashedPassword: await Password.hashPassword(derive)(HARNESS_PASSWORD),
+      ctx: {
+        getActorUri: (name: string) => new URL(`${HARNESS_ORIGIN}/users/${name}`),
+        getInboxUri: (name: string) => new URL(`${HARNESS_ORIGIN}/users/${name}/inbox`),
+      } as never,
+    });
+    const stored = await createD1LocalAccountRegisteredStore(db).store(registered);
+    if (!stored.ok) throw new Error(stored.err.type);
+    return { userId: registered.userCreated.aggregateState.id, username };
+  };
 
   const createUser = async () => {
     const userId = UserId.generate();
@@ -154,13 +196,15 @@ export const createPasswordlessHarness = (db: IoriD1Db, derive: Argon2idDerive =
   const registerPasskey = async (
     userId: UserId,
     proof: RegistrationProof = { kind: 'password', password: HARNESS_PASSWORD },
-    sessionId: SessionId = SessionId.generate(),
+    givenSessionId?: SessionId,
   ) => {
+    const sessionId = givenSessionId ?? await startSession(userId);
     const authenticator = await createSoftwareAuthenticator();
     const started = await useCases.startRegistration.run({ userId, sessionId, proof });
     if (!started.ok) return { ok: false as const, err: started.err };
     const registered = await useCases.finishRegistration.run({
       userId,
+      sessionId,
       challengeId: started.val.challengeId,
       response: await authenticator.createRegistrationResponse({
         challenge: started.val.options.challenge,
@@ -169,6 +213,7 @@ export const createPasswordlessHarness = (db: IoriD1Db, derive: Argon2idDerive =
       }),
     });
     if (!registered.ok) return { ok: false as const, err: registered.err };
+    if (givenSessionId === undefined) await db.delete(sessionsTable).where(eq(sessionsTable.sessionId, sessionId));
     return { ok: true as const, authenticator, credentialId: PasskeyCredentialId.orThrow(authenticator.credentialId) };
   };
 
@@ -221,6 +266,8 @@ export const createPasswordlessHarness = (db: IoriD1Db, derive: Argon2idDerive =
   return {
     ...useCases,
     exceeded,
+    finishRegistrationInterruptedBy,
+    registerAccount,
     createUser,
     createPasswordlessUser,
     startSession,

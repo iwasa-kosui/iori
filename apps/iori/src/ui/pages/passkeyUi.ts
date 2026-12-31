@@ -1,5 +1,6 @@
 import { isPasskeyCancellation, PasskeyInterruptedError } from '../api/passkeyCeremony.ts';
 import { isPasskeyApiError } from '../api/passkeyClient.ts';
+import type { SignInMethods } from '../api/passwordClient.ts';
 
 export const PASSKEY_SIGN_IN_FAILED_MESSAGE = 'パスキーでログインできませんでした';
 export const PASSKEY_REGISTER_FAILED_MESSAGE = 'パスキーを登録できませんでした';
@@ -11,6 +12,11 @@ export const PASSKEY_CANCELLED_MESSAGE = 'パスキーの操作がキャンセ�
 export const PASSKEY_BLOCKED_MESSAGE = 'ブラウザがパスキーの操作を開始しませんでした。もう一度ボタンを押してください';
 export const PASSKEY_PROOF_FAILED_MESSAGE = 'パスキーで本人確認ができませんでした';
 export const PASSKEY_LAST_ONE_MESSAGE = 'パスワードが未設定のため、最後のパスキーは削除できません';
+
+export const RECOVERY_SIGN_IN_GUIDE = 'パスキーが使えない場合は、ログアウトして別の復旧コードでログインしてください';
+
+export const recoveredMessage = (remaining: number): string =>
+  `復旧コードでログインしました。新しいパスキーの登録が必要です。復旧コードの残りは${remaining}個です。`;
 
 export { isPasskeyCancellation };
 
@@ -34,6 +40,18 @@ export const passwordOperationFailureMessage = (error: unknown, fallback: string
   if (isPasskeyApiError(error) && error.code === 'invalid_passkey') return PASSKEY_PROOF_FAILED_MESSAGE;
   return fallback;
 };
+
+const isPasskeyProofFailure = (error: unknown): boolean =>
+  error instanceof PasskeyInterruptedError || (isPasskeyApiError(error) && error.code === 'invalid_passkey');
+
+export const withRecoverySignInGuide = (
+  message: string | undefined,
+  error: unknown,
+  recoverySignIn: SignInMethods['recoverySignIn'],
+): string | undefined =>
+  message !== undefined && recoverySignIn === 'available' && isPasskeyProofFailure(error)
+    ? `${message}。${RECOVERY_SIGN_IN_GUIDE}`
+    : message;
 
 export const formatPasskeyTimestamp = (iso: string, timeZone?: string): string => {
   const date = new Date(iso);

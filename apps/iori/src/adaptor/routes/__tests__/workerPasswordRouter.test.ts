@@ -99,6 +99,37 @@ describe('createWorkerPasswordRouter', () => {
     expect(response.headers.get('Cache-Control')).toBe('no-store');
   });
 
+  it('再発行には、残すセッションとして操作中のセッションを渡す', async () => {
+    const h = createApp();
+
+    await request(h.app, 'POST', '/recovery-codes', { passkey }, {
+      Origin: ORIGIN,
+      Cookie: `sessionId=${h.sessionId}`,
+    });
+
+    expect(h.deps.reissueRecoveryCodesUseCase.run).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: h.userId, sessionId: h.sessionId }),
+    );
+  });
+
+  it.each(
+    [
+      ['POST', '/removal', { recovery: true }],
+      ['POST', '/recovery-codes', { recovery: true }],
+      ['PUT', '', { password: 'a-secure-password-with-16-characters', recovery: true }],
+    ] as const,
+  )('%s %s は、復旧の許可を本人確認として受け付けず 400 にする', async (method, path, body) => {
+    const h = createApp();
+
+    const response = await request(h.app, method, path, body, {
+      Origin: ORIGIN,
+      Cookie: `sessionId=${h.sessionId}`,
+    });
+
+    expect(response.status).toBe(400);
+    for (const useCase of Object.values(h.deps)) expect(useCase.run).not.toHaveBeenCalled();
+  });
+
   it('弱いパスワードはユースケースを呼ばず 400 weak_password にする', async () => {
     const h = createApp();
 

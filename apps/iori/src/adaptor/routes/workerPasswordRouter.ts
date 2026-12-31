@@ -119,7 +119,7 @@ export const createWorkerPasswordRouter = ({
       const body = assertionBodySchema.safeParse(await readRequestBody(c));
       if (!body.success) return invalidRequest(c);
       const reissued = await reissueRecoveryCodesUseCase.run({
-        userId: user.userId,
+        ...user,
         assertion: toPasskeyAssertion(body.data.passkey),
       });
       return reissued.ok ? c.json(reissued.val) : failure(c, reissued.err.type);

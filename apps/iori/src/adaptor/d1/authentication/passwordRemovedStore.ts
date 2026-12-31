@@ -29,6 +29,7 @@ export const createD1PasswordRemovedStore = (db: IoriD1Db): PasswordRemovedStore
     const { userId } = removed.eventPayload;
     const passkeyRemains = passkeyOwnedBy(userId, provenBy);
     const guard = sql`${passwordExists(userId)} and ${passkeyRemains}`;
+    const withoutHash = JSON.stringify(removed.eventPayload);
     // 条件はパスワードの行を含むので、その行の削除をバッチの最後に置く
     const changes = await runBatchChanges(db, [
       db.delete(recoveryCodesTable).where(and(eq(recoveryCodesTable.userId, userId), guard)),
@@ -41,6 +42,12 @@ export const createD1PasswordRemovedStore = (db: IoriD1Db): PasswordRemovedStore
       db.delete(pushSubscriptionsTable).where(and(eq(pushSubscriptionsTable.userId, userId), guard)),
       db.delete(recoveryRegistrationGrantsTable)
         .where(and(eq(recoveryRegistrationGrantsTable.userId, userId), guard)),
+      db.update(domainEventsTable).set({ aggregateState: withoutHash, eventPayload: withoutHash })
+        .where(and(
+          eq(domainEventsTable.aggregateId, userId),
+          eq(domainEventsTable.eventName, 'userPassword.set'),
+          guard,
+        )),
       guardedInsert(db, domainEventsTable, toD1DomainEventRow(removed), guard),
       guardedInsert(db, domainEventsTable, toD1DomainEventRow(issued), guard),
       db.delete(userPasswordsTable).where(and(eq(userPasswordsTable.userId, userId), passkeyRemains)),

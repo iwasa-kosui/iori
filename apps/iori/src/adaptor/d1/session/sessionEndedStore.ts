@@ -5,12 +5,14 @@ import type { SessionEndedStore } from '../../../domain/session/session.ts';
 import type { IoriD1Db } from '../client.ts';
 import { toD1DomainEventRow } from '../eventRow.ts';
 import { runBatch } from '../runBatch.ts';
-import { domainEventsTable, sessionsTable } from '../schema.ts';
+import { domainEventsTable, recoveryRegistrationGrantsTable, sessionsTable } from '../schema.ts';
 
 export const createD1SessionEndedStore = (db: IoriD1Db): SessionEndedStore => ({
   store: async (...events) => {
     await runBatch(db, [
       ...(events.length === 0 ? [] : [
+        db.delete(recoveryRegistrationGrantsTable)
+          .where(inArray(recoveryRegistrationGrantsTable.sessionId, events.map((event) => event.aggregateId))),
         db.delete(sessionsTable).where(inArray(sessionsTable.sessionId, events.map((event) => event.aggregateId))),
       ]),
       ...events.map((event) => db.insert(domainEventsTable).values(toD1DomainEventRow(event))),

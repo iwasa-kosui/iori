@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createSqliteD1Fixture } from '../../adaptor/d1/__tests__/sqliteFixture.ts';
 import { createD1PasswordRemovedStore } from '../../adaptor/d1/authentication/passwordRemovedStore.ts';
+import { createD1ArchivableDomainEventsResolver } from '../../adaptor/d1/domainEvent/archivableDomainEventsResolver.ts';
 import { AccountAuthentication } from '../../domain/authentication/accountAuthentication.ts';
+import { DomainEventArchive } from '../../domain/domainEvent/domainEventArchive.ts';
 import { Instant } from '../../domain/instant/instant.ts';
 import { PasskeyCredentialId } from '../../domain/passkey/passkeyCredentialId.ts';
 import type { Argon2idDerive } from '../../domain/password/argon2idDerive.ts';
@@ -16,8 +18,9 @@ import {
   HARNESS_ORIGIN,
   HARNESS_PASSWORD,
 } from '../../testing/passwordlessHarness.ts';
-import { createSoftwareAuthenticator } from '../../testing/softwareAuthenticator.ts';
+import { createSoftwareAuthenticator, type SoftwareAuthenticator } from '../../testing/softwareAuthenticator.ts';
 import { issueRecoveryCodes } from '../helper/issueRecoveryCodes.ts';
+import type { RegistrationProof } from '../startPasskeyRegistration.ts';
 
 const setup = (derive?: Argon2idDerive) => {
   const fixture = createSqliteD1Fixture();
@@ -28,6 +31,7 @@ const setup = (derive?: Argon2idDerive) => {
 
 const later = (ms: number) => vi.setSystemTime(new Date(Date.now() + ms));
 const MINUTE = 60 * 1000;
+const SESSION_LIFETIME = 7 * 24 * 60 * MINUTE;
 
 afterEach(() => {
   vi.useRealTimers();
@@ -268,6 +272,38 @@ describe('復旧コードでのログイン', () => {
   });
 });
 
+const ACCESS_TABLES = ['oauth_access_tokens', 'oauth_authorization_codes', 'push_subscriptions'] as const;
+
+const grantAccess = (h: ReturnType<typeof setup>, userIds: ReadonlyArray<UserId>) => {
+  h.sqlite.prepare(
+    'INSERT INTO oauth_applications(id,clientId,clientSecretHash,name,redirectUris,scopes,createdAt) VALUES (\'app\',\'client\',\'hash\',\'app\',\'[]\',\'[]\',1)',
+  ).run();
+  for (const userId of userIds) {
+    h.sqlite.prepare(
+      'INSERT INTO oauth_access_tokens(id,tokenHash,applicationId,userId,scopes,createdAt) VALUES (?,?,\'app\',?,\'[]\',1)',
+    ).run(`token-${userId}`, `token-${userId}`, userId);
+    h.sqlite.prepare(
+      'INSERT INTO oauth_authorization_codes(codeHash,applicationId,userId,redirectUri,scopes,expiresAt,createdAt) VALUES (?,\'app\',?,\'x\',\'[]\',1,1)',
+    ).run(`code-${userId}`, userId);
+    h.sqlite.prepare(
+      'INSERT INTO push_subscriptions(subscriptionId,userId,endpoint,p256dhKey,authKey,createdAt) VALUES (?,?,?,\'k\',\'k\',1)',
+    ).run(`push-${userId}`, userId, `https://push.example/${userId}`);
+  }
+};
+
+const reissueBy = async (
+  h: ReturnType<typeof setup>,
+  user: Awaited<ReturnType<ReturnType<typeof setup>['createPasswordlessUser']>>,
+) => {
+  const reissued = await h.reissueRecoveryCodes.run({
+    userId: user.userId,
+    sessionId: user.sessionId,
+    assertion: await h.prove(user.authenticator, user.userId, 'reissueRecoveryCodes'),
+  });
+  if (!reissued.ok) throw new Error(reissued.err.type);
+  return reissued.val;
+};
+
 describe('復旧コードの再発行', () => {
   it('古いコードをすべて無効にする', async () => {
     const h = setup();
@@ -275,6 +311,7 @@ describe('復旧コードの再発行', () => {
 
     const reissued = await h.reissueRecoveryCodes.run({
       userId: user.userId,
+      sessionId: user.sessionId,
       assertion: await h.prove(user.authenticator, user.userId, 'reissueRecoveryCodes'),
     });
     if (!reissued.ok) throw new Error(reissued.err.type);
@@ -291,13 +328,55 @@ describe('復旧コードの再発行', () => {
     const user = await h.createUser();
     const passkey = await h.addPasskey(user.userId);
 
+    const current = await h.startSession(user.userId);
+    await h.startSession(user.userId);
+
     const result = await h.reissueRecoveryCodes.run({
       userId: user.userId,
+      sessionId: current,
       assertion: await h.prove(passkey.authenticator, user.userId, 'reissueRecoveryCodes'),
     });
 
     expect(result).toMatchObject({ ok: false, err: { type: 'PasswordAlreadySetError' } });
     expect(h.rows('recovery_codes')).toEqual([]);
+    expect(h.rows('sessions')).toHaveLength(2);
+  });
+
+  it('盗まれたコードで入ったセッション、登録の許可、登録のチャレンジを消し、操作したセッションを残す', async () => {
+    const h = setup();
+    const user = await h.createPasswordlessUser();
+    const other = await h.createPasswordlessUser();
+    const stolen = await h.signInWithRecoveryCode.run({ username: user.username, code: user.recoveryCodes[0]! });
+    if (!stolen.ok) throw new Error('unexpected');
+    const request = {
+      userId: user.userId,
+      sessionId: stolen.val.sessionId,
+      proof: { kind: 'recovery' as const },
+    };
+    const started = await h.startRegistration.run(request);
+    if (!started.ok) throw new Error('unexpected');
+
+    await reissueBy(h, user);
+
+    expect(h.rows('sessions').map(({ sessionId }) => sessionId).sort()).toEqual(
+      [user.sessionId, other.sessionId].sort(),
+    );
+    expect(h.rows('recovery_registration_grants')).toEqual([]);
+    expect(h.rows('webauthn_challenges')).toEqual([]);
+    expect((await h.startRegistration.run(request)).ok).toBe(false);
+  });
+
+  it('アクセストークン、認可コード、プッシュ通知の購読を消し、ほかの利用者のものは残す', async () => {
+    const h = setup();
+    const user = await h.createPasswordlessUser();
+    const other = await h.createPasswordlessUser();
+    grantAccess(h, [user.userId, other.userId]);
+
+    await reissueBy(h, user);
+
+    for (const table of ACCESS_TABLES) {
+      expect(h.rows(table).map(({ userId }) => userId)).toEqual([other.userId]);
+    }
   });
 });
 
@@ -374,6 +453,7 @@ describe('復旧コードでログインしたセッション', () => {
       const authenticator = await createSoftwareAuthenticator();
       return h.finishRegistration.run({
         userId: user.userId,
+        sessionId,
         challengeId,
         response: await authenticator.createRegistrationResponse({
           challenge: options.challenge,
@@ -397,14 +477,82 @@ describe('復旧コードでログインしたセッション', () => {
     expect(second).toMatchObject({ ok: false, err: { type: 'InvalidPasskeyProofError' } });
   });
 
-  it('10分を過ぎると本人確認なしでは登録できない', async () => {
+  it('最後の1個のコードを使い、10分を過ぎても、セッションの期限まで登録できる', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const { h, user, sessionId } = await recover();
-    later(10 * MINUTE);
+    h.sqlite.prepare('DELETE FROM recovery_codes WHERE usedAt IS NULL').run();
+    later(SESSION_LIFETIME - MINUTE);
+    const methods = await h.getSignInMethods.run({ userId: user.userId, sessionId });
+
+    const result = await h.registerPasskey(user.userId, { kind: 'recovery' }, sessionId);
+
+    expect(methods.ok && methods.val).toMatchObject({
+      registrationProof: 'recovery',
+      recoverySignIn: 'unavailable',
+      recoveryCodes: { remaining: 0 },
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it('セッションの期限を過ぎると登録できない', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { h, user, sessionId } = await recover();
+    later(SESSION_LIFETIME);
 
     const result = await h.registerPasskey(user.userId, { kind: 'recovery' }, sessionId);
 
     expect(result).toMatchObject({ ok: false, err: { type: 'InvalidPasskeyProofError' } });
+  });
+
+  it('セッションの行が無ければ、許可の行が残っていても使えない', async () => {
+    const { h, user, sessionId } = await recover();
+    h.sqlite.prepare('DELETE FROM sessions WHERE sessionId = ?').run(sessionId);
+
+    const result = await h.registerPasskey(user.userId, { kind: 'recovery' }, sessionId);
+
+    expect(h.rows('recovery_registration_grants')).toHaveLength(1);
+    expect(result).toMatchObject({ ok: false, err: { type: 'InvalidPasskeyProofError' } });
+  });
+
+  it('ログアウトすると許可も消える', async () => {
+    const { h, sessionId } = await recover();
+
+    await h.signOut.run({ sessionId });
+
+    expect(h.rows('recovery_registration_grants')).toEqual([]);
+  });
+
+  it('許可で始めた登録のチャレンジを、ほかの操作の本人確認に使えない', async () => {
+    const { h, user, sessionId } = await recover();
+    const attempt = async () => {
+      const started = await h.startRegistration.run({ userId: user.userId, sessionId, proof: { kind: 'recovery' } });
+      if (!started.ok) throw new Error('unexpected');
+      return h.assertionBy(user.authenticator, user.userId, started.val);
+    };
+    const { userId } = user;
+
+    const results = [
+      await h.reissueRecoveryCodes.run({ userId, sessionId, assertion: await attempt() }),
+      await h.restorePassword.run({
+        userId,
+        password: 'brand-new-password-value' as never,
+        assertion: await attempt(),
+      }),
+      await h.removePassword.run({ userId, sessionId, assertion: await attempt() }),
+      await h.verifyIdentity.run({
+        userId,
+        purpose: 'linkBlueskyAccount',
+        proof: { kind: 'passkey', assertion: await attempt() },
+      }),
+    ];
+    const deleted = await h.deletePasskey.run({ userId, credentialId: user.credentialId });
+
+    for (const result of results) {
+      expect(result).toMatchObject({ ok: false, err: { type: 'InvalidPasskeyProofError' } });
+    }
+    expect(deleted).toMatchObject({ ok: false, err: { type: 'LastPasskeyError' } });
+    expect(await h.hasPassword(userId)).toBe(false);
+    expect(h.rows('recovery_codes')).toHaveLength(10);
   });
 
   it('同じ利用者のほかのセッションには許さない', async () => {
@@ -450,10 +598,29 @@ describe('パスキーの削除', () => {
 });
 
 describe('画面に出す状態', () => {
+  it('登録の許可が無く、未使用のコードがある間だけ、復旧コードでのログインを案内する', async () => {
+    const h = setup();
+    const user = await h.createPasswordlessUser();
+    const recoverySignIn = async (sessionId: SessionId) => {
+      const methods = await h.getSignInMethods.run({ userId: user.userId, sessionId });
+      return methods.ok ? methods.val.recoverySignIn : undefined;
+    };
+    const signedIn = await h.signInWithRecoveryCode.run({ username: user.username, code: user.recoveryCodes[0]! });
+    if (!signedIn.ok) throw new Error('unexpected');
+
+    const withoutGrant = await recoverySignIn(user.sessionId);
+    const withGrant = await recoverySignIn(signedIn.val.sessionId);
+    h.sqlite.prepare('DELETE FROM recovery_codes').run();
+    const withoutCodes = await recoverySignIn(user.sessionId);
+
+    expect([withoutGrant, withGrant, withoutCodes]).toEqual(['available', 'unavailable', 'unavailable']);
+  });
+
   it('ログインする手段が無いアカウントは、パスワードの削除もパスキーの削除の制限も対象にしない', () => {
     const view = AccountAuthentication.describe(
       AccountAuthentication.of({ userId: 'bot' as never, password: undefined, passkeyCount: 0 as never }),
       undefined,
+      0 as never,
     );
 
     expect(view).toMatchObject({ passwordRemoval: 'unavailable', passkeyDeletion: 'allowed' });
@@ -471,20 +638,7 @@ describe('削除と一緒に失効するもの', () => {
     const h = setup();
     const user = await h.createUser();
     const other = await h.createUser();
-    h.sqlite.prepare(
-      'INSERT INTO oauth_applications(id,clientId,clientSecretHash,name,redirectUris,scopes,createdAt) VALUES (\'app\',\'client\',\'hash\',\'app\',\'[]\',\'[]\',1)',
-    ).run();
-    for (const { userId } of [user, other]) {
-      h.sqlite.prepare(
-        'INSERT INTO oauth_access_tokens(id,tokenHash,applicationId,userId,scopes,createdAt) VALUES (?,?,\'app\',?,\'[]\',1)',
-      ).run(`token-${userId}`, `token-${userId}`, userId);
-      h.sqlite.prepare(
-        'INSERT INTO oauth_authorization_codes(codeHash,applicationId,userId,redirectUri,scopes,expiresAt,createdAt) VALUES (?,\'app\',?,\'x\',\'[]\',1,1)',
-      ).run(`code-${userId}`, userId);
-      h.sqlite.prepare(
-        'INSERT INTO push_subscriptions(subscriptionId,userId,endpoint,p256dhKey,authKey,createdAt) VALUES (?,?,?,\'k\',\'k\',1)',
-      ).run(`push-${userId}`, userId, `https://push.example/${userId}`);
-    }
+    grantAccess(h, [user.userId, other.userId]);
     const passkey = await h.addPasskey(user.userId);
 
     await h.removePassword.run({
@@ -493,7 +647,7 @@ describe('削除と一緒に失効するもの', () => {
       assertion: await h.prove(passkey.authenticator, user.userId, 'removePassword'),
     });
 
-    for (const table of ['oauth_access_tokens', 'oauth_authorization_codes', 'push_subscriptions']) {
+    for (const table of ACCESS_TABLES) {
       expect(h.rows(table).map(({ userId }) => userId)).toEqual([other.userId]);
     }
   });
@@ -534,6 +688,7 @@ describe('復旧コードの保存の確認', () => {
     later(MINUTE);
     await h.reissueRecoveryCodes.run({
       userId: user.userId,
+      sessionId: user.sessionId,
       assertion: await h.prove(user.authenticator, user.userId, 'reissueRecoveryCodes'),
     });
     const stale = await h.confirmRecoveryCodes.run({ userId: user.userId, issuedAt: user.issuedAt });
@@ -541,5 +696,140 @@ describe('復旧コードの保存の確認', () => {
     expect([before, confirmed]).toEqual(['unconfirmed', 'confirmed']);
     expect(stale).toMatchObject({ ok: false, err: { type: 'RecoveryCodesReplacedError' } });
     expect(await confirmationOf(h, user.userId, user.sessionId)).toBe('unconfirmed');
+  });
+});
+
+describe('パスキーの登録と失効の競合', () => {
+  const registrationInFlight = async (
+    h: ReturnType<typeof setup>,
+    userId: UserId,
+    sessionId: SessionId,
+    proof: RegistrationProof,
+  ) => {
+    const authenticator = await createSoftwareAuthenticator();
+    const started = await h.startRegistration.run({ userId, sessionId, proof });
+    if (!started.ok) throw new Error(started.err.type);
+    const response = await authenticator.createRegistrationResponse({
+      challenge: started.val.options.challenge,
+      origin: HARNESS_ORIGIN,
+      rpId: new URL(HARNESS_ORIGIN).hostname,
+    });
+    return (interrupt: () => Promise<unknown>) =>
+      h.finishRegistrationInterruptedBy(interrupt).run({
+        userId,
+        sessionId,
+        challengeId: started.val.challengeId,
+        response,
+      });
+  };
+  const registeredCount = (h: ReturnType<typeof setup>) =>
+    h.rows('domain_events').filter(({ eventName }) => eventName === 'passkeyCredential.registered').length;
+
+  it('検証の後にパスワードが削除されたら、ほかのセッションのパスキーを保存せず、イベントも残さない', async () => {
+    const h = setup();
+    const user = await h.createUser();
+    const passkey = await h.addPasskey(user.userId);
+    const current = await h.startSession(user.userId);
+    const finish = await registrationInFlight(h, user.userId, await h.startSession(user.userId), {
+      kind: 'password',
+      password: HARNESS_PASSWORD,
+    });
+    const assertion = await h.prove(passkey.authenticator, user.userId, 'removePassword');
+
+    const result = await finish(() => h.removePassword.run({ userId: user.userId, sessionId: current, assertion }));
+
+    expect(result).toMatchObject({ ok: false, err: { type: 'SessionExpiredError' } });
+    expect(await h.hasPassword(user.userId)).toBe(false);
+    expect(await h.countPasskeys(user.userId)).toBe(1);
+    expect(registeredCount(h)).toBe(1);
+  });
+
+  it('検証の後に復旧コードが再発行されたら、盗まれたコードのセッションのパスキーを保存しない', async () => {
+    const h = setup();
+    const user = await h.createPasswordlessUser();
+    const stolen = await h.signInWithRecoveryCode.run({ username: user.username, code: user.recoveryCodes[0]! });
+    if (!stolen.ok) throw new Error('unexpected');
+    const finish = await registrationInFlight(h, user.userId, stolen.val.sessionId, { kind: 'recovery' });
+
+    const result = await finish(() => reissueBy(h, user));
+
+    expect(result).toMatchObject({ ok: false, err: { type: 'SessionExpiredError' } });
+    expect(await h.countPasskeys(user.userId)).toBe(1);
+    expect(registeredCount(h)).toBe(1);
+  });
+});
+
+describe('ドメインイベントに残るパスワードのハッシュ', () => {
+  const passwordHashes = (h: ReturnType<typeof setup>) =>
+    h.rows('user_passwords').flatMap(({ nonceHex, tagHex }) => [nonceHex as string, tagHex as string]);
+  const setEvents = (h: ReturnType<typeof setup>, userId: UserId) =>
+    h.rows('domain_events').filter(({ eventName, aggregateId }) =>
+      eventName === 'userPassword.set' && aggregateId === userId
+    );
+  const remove = async (
+    h: ReturnType<typeof setup>,
+    userId: UserId,
+    { authenticator }: Readonly<{ authenticator: SoftwareAuthenticator }>,
+  ) => {
+    const removed = await h.removePassword.run({
+      userId,
+      sessionId: await h.startSession(userId),
+      assertion: await h.prove(authenticator, userId, 'removePassword'),
+    });
+    if (!removed.ok) throw new Error(removed.err.type);
+  };
+
+  it('削除すると、本人のイベントからハッシュを消して行は残し、ほかの利用者のイベントは変えない', async () => {
+    const h = setup();
+    const user = await h.registerAccount();
+    const other = await h.registerAccount();
+    const passkey = await h.addPasskey(user.userId);
+    const othersEvents = setEvents(h, other.userId);
+    const [nonceHex, tagHex] = passwordHashes(h);
+
+    await remove(h, user.userId, passkey);
+
+    const owner = JSON.stringify({ userId: user.userId });
+    expect(setEvents(h, user.userId)).toMatchObject([{ aggregateState: owner, eventPayload: owner }]);
+    expect(setEvents(h, other.userId)).toEqual(othersEvents);
+    const everything = JSON.stringify(h.rows('domain_events'));
+    expect(everything).not.toContain(nonceHex);
+    expect(everything).not.toContain(tagHex);
+  });
+
+  it('再設定した後の次の削除でも、ハッシュを残さない', async () => {
+    const h = setup();
+    const user = await h.registerAccount();
+    const passkey = await h.addPasskey(user.userId);
+    await remove(h, user.userId, passkey);
+    await h.restorePassword.run({
+      userId: user.userId,
+      password: 'brand-new-password-value' as never,
+      assertion: await h.prove(passkey.authenticator, user.userId, 'restorePassword'),
+    });
+    const hashes = passwordHashes(h);
+
+    await remove(h, user.userId, passkey);
+
+    expect(hashes).toHaveLength(2);
+    const everything = JSON.stringify(h.rows('domain_events'));
+    for (const hash of hashes) expect(everything).not.toContain(hash);
+  });
+
+  it('ハッシュを消したイベントも退避できる', async () => {
+    const h = setup();
+    const user = await h.registerAccount();
+    await remove(h, user.userId, await h.addPasskey(user.userId));
+
+    const events = await createD1ArchivableDomainEventsResolver(h.db).resolve({
+      cutoff: Instant.addDuration(Instant.now(), MINUTE),
+      limit: 100,
+      byteBudget: 1024 * 1024,
+    });
+    const archived = await Promise.all(events.val!.map(DomainEventArchive.redact(async (id) => id)));
+
+    expect(archived.filter(({ eventName }) => eventName === 'userPassword.set')).toMatchObject([
+      { aggregateId: user.userId, aggregateState: null, eventPayload: null },
+    ]);
   });
 });

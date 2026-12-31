@@ -247,7 +247,12 @@ describe('createWorkerPasskeyRouter', () => {
       });
       expect(challengeCookie(response)).toContain('Max-Age=0');
       expect(h.deps.finishPasskeyRegistrationUseCase.run).toHaveBeenCalledWith(
-        expect.objectContaining({ userId: h.userId, challengeId: h.challengeId, name: 'MacBook' }),
+        expect.objectContaining({
+          userId: h.userId,
+          sessionId: h.sessionId,
+          challengeId: h.challengeId,
+          name: 'MacBook',
+        }),
       );
     });
 

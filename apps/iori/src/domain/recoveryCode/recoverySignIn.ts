@@ -4,14 +4,13 @@ import { z } from 'zod/v4';
 import { Schema } from '../../helper/schema.ts';
 import type { Agg } from '../aggregate/index.ts';
 import { Instant } from '../instant/instant.ts';
-import type { SessionStarted } from '../session/session.ts';
+import type { Session, SessionStarted } from '../session/session.ts';
 import type { SessionId } from '../session/sessionId.ts';
 import { UserId } from '../user/userId.ts';
 import type { RecoveryCodeHash, RecoveryCodeUsed } from './recoveryCode.ts';
 
 const MAX_ATTEMPTS = 10;
 const ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
-const GRANT_LIFETIME_MS = 10 * 60 * 1000;
 
 const AttemptCountSym = Symbol('RecoveryAttemptCount');
 const attemptCountZodType = z.number().int().positive().brand(AttemptCountSym).describe('RecoveryAttemptCount');
@@ -33,10 +32,11 @@ export type RecoveryRegistrationGrant = Readonly<{
   expiresAt: Instant;
 }>;
 
-const issue = (now: Instant) => (holder: Readonly<{ sessionId: SessionId; userId: UserId }>) => ({
-  sessionId: holder.sessionId,
-  userId: holder.userId,
-  expiresAt: Instant.addDuration(now, GRANT_LIFETIME_MS),
+// 先に切れると、最後のコードを使った利用者がログインの手段を失う
+const issue = (session: Session): RecoveryRegistrationGrant => ({
+  sessionId: session.sessionId,
+  userId: session.userId,
+  expiresAt: session.expires,
 });
 
 const isActiveFor = (

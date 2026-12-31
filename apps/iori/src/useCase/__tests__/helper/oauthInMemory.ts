@@ -66,12 +66,12 @@ export const createOAuthInMemory = () => {
     resolve: (codeHash: SecretHash) => ok(codes.get(codeHash)),
   };
   const accessTokenIssuedStore = {
-    store: (...batch: Array<{ aggregateState: AccessToken } & AnyDomainEvent>) => {
-      for (const event of batch) {
-        tokens.set(event.aggregateState.id, event.aggregateState);
-        events.push(event);
-      }
-      return ok(undefined);
+    store: (event: { aggregateState: AccessToken } & AnyDomainEvent) => {
+      const { authorizationCodeHash } = event.aggregateState;
+      if (authorizationCodeHash !== null && !codes.has(authorizationCodeHash)) return ok(false);
+      tokens.set(event.aggregateState.id, event.aggregateState);
+      events.push(event);
+      return ok(true);
     },
   };
   const accessTokenRevokedStore = {

@@ -95,26 +95,27 @@ describe('D1 OAuth application adapters', () => {
   });
 });
 
-describe('D1 authorization code adapters', () => {
-  const issueCode = async (
-    ctx: ReturnType<typeof setup>,
-    applicationId: ReturnType<typeof OAuthApplication.orThrow>['id'],
-  ) => {
-    const codeHash = await Secret.hash(Secret.generate());
-    const issued = AuthorizationCode.issue(ctx.now)({
-      codeHash,
-      applicationId,
-      userId: ctx.userId,
-      redirectUri: RedirectUri.orThrow('https://app.example/cb'),
-      scopes: [Scope.orThrow('read')],
-      codeChallenge: null,
-      codeChallengeMethod: null,
-    });
-    if (!issued.ok) throw new Error('issue failed');
-    await createD1AuthorizationCodeIssuedStore(ctx.db).store(issued.val);
-    return issued.val;
-  };
+const issueCode = async (
+  ctx: ReturnType<typeof setup>,
+  applicationId: ReturnType<typeof OAuthApplication.orThrow>['id'],
+  code: string = Secret.generate(),
+) => {
+  const codeHash = await Secret.hash(code);
+  const issued = AuthorizationCode.issue(ctx.now)({
+    codeHash,
+    applicationId,
+    userId: ctx.userId,
+    redirectUri: RedirectUri.orThrow('https://app.example/cb'),
+    scopes: [Scope.orThrow('read')],
+    codeChallenge: null,
+    codeChallengeMethod: null,
+  });
+  if (!issued.ok) throw new Error('issue failed');
+  await createD1AuthorizationCodeIssuedStore(ctx.db).store(issued.val);
+  return issued.val;
+};
 
+describe('D1 authorization code adapters', () => {
   it('使用済みにすると consumedAt を書き、2 回目の更新で上書きしない', async () => {
     const ctx = setup();
     const { aggregateState: application } = await registerApplication(ctx);
@@ -193,7 +194,7 @@ describe('D1 access token adapters', () => {
   it('認可コードのハッシュで発行済みのトークンを引ける', async () => {
     const ctx = setup();
     const { aggregateState: application } = await registerApplication(ctx);
-    const codeHash = await Secret.hash('code');
+    const { codeHash } = (await issueCode(ctx, application.id)).aggregateState;
     await issueToken(ctx, application.id, { authorizationCodeHash: codeHash });
     await issueToken(ctx, application.id, { authorizationCodeHash: codeHash });
     await issueToken(ctx, application.id);
@@ -204,43 +205,46 @@ describe('D1 access token adapters', () => {
   });
 });
 
-describe('D1 での認可コードの並行交換', () => {
-  it('同じコードを同時に交換しても、トークンは 1 本だけ発行する', async () => {
-    const ctx = setup();
-    const registered = await RegisterOAuthApplicationUseCase.create({
-      oauthApplicationRegisteredStore: createD1OAuthApplicationRegisteredStore(ctx.db),
-    }).run({ clientName: 'Test App', redirectUris: 'https://app.example/cb', scopes: 'read', website: undefined });
-    if (!registered.ok) throw new Error(registered.err.message);
-    const { application, clientId, clientSecret } = registered.val;
-    const code = 'concurrent-code';
-    const issued = AuthorizationCode.issue(ctx.now)({
-      codeHash: await Secret.hash(code),
-      applicationId: application.id,
-      userId: ctx.userId,
-      redirectUri: RedirectUri.orThrow('https://app.example/cb'),
-      scopes: [Scope.orThrow('read')],
-      codeChallenge: null,
-      codeChallengeMethod: null,
-    });
-    if (!issued.ok) throw new Error('issue failed');
-    await createD1AuthorizationCodeIssuedStore(ctx.db).store(issued.val);
-    const exchangeToken = ExchangeTokenUseCase.create({
+const setupExchange = async (code: string) => {
+  const ctx = setup();
+  const registered = await RegisterOAuthApplicationUseCase.create({
+    oauthApplicationRegisteredStore: createD1OAuthApplicationRegisteredStore(ctx.db),
+  }).run({ clientName: 'Test App', redirectUris: 'https://app.example/cb', scopes: 'read', website: undefined });
+  if (!registered.ok) throw new Error(registered.err.message);
+  const { application, clientId, clientSecret } = registered.val;
+  await issueCode(ctx, application.id, code);
+  const accessTokenIssuedStore = createD1AccessTokenIssuedStore(ctx.db);
+  const exchangeInterruptedBy = (interrupt: () => void) =>
+    ExchangeTokenUseCase.create({
       oauthApplicationResolverByClientId: createD1OAuthApplicationResolverByClientId(ctx.db),
       authorizationCodeResolverByCodeHash: createD1AuthorizationCodeResolverByCodeHash(ctx.db),
       authorizationCodeConsumedStore: createD1AuthorizationCodeConsumedStore(ctx.db),
-      accessTokenIssuedStore: createD1AccessTokenIssuedStore(ctx.db),
+      accessTokenIssuedStore: {
+        store: (event) => {
+          interrupt();
+          return accessTokenIssuedStore.store(event);
+        },
+      },
       accessTokenRevokedStore: createD1AccessTokenRevokedStore(ctx.db),
       accessTokensResolverByAuthorizationCodeHash: createD1AccessTokensResolverByAuthorizationCodeHash(ctx.db),
     });
-    const input = {
-      grantType: 'authorization_code',
-      clientId,
-      clientSecret,
-      code,
-      redirectUri: 'https://app.example/cb',
-      codeVerifier: undefined,
-      scope: undefined,
-    };
+  const input = {
+    grantType: 'authorization_code',
+    clientId,
+    clientSecret,
+    code,
+    redirectUri: 'https://app.example/cb',
+    codeVerifier: undefined,
+    scope: undefined,
+  };
+  return { ...ctx, exchangeInterruptedBy, input };
+};
+
+describe('D1 での認可コードの並行交換', () => {
+  it('同じコードを同時に交換しても、トークンは 1 本だけ発行する', async () => {
+    const ctx = await setupExchange('concurrent-code');
+    const exchangeToken = ctx.exchangeInterruptedBy(() => {});
+    const { input } = ctx;
 
     const results = await Promise.all([exchangeToken.run(input), exchangeToken.run(input)]);
 
@@ -254,5 +258,33 @@ describe('D1 での認可コードの並行交換', () => {
       'authorizationCode.consumed',
     );
     expect(consumedEvents).toHaveLength(1);
+  });
+
+  it('コードを使用済みにした後にコードが消されたら、トークンもイベントも保存しない', async () => {
+    const ctx = await setupExchange('removed-code');
+    const exchangeToken = ctx.exchangeInterruptedBy(() =>
+      ctx.sqlite.prepare('DELETE FROM oauth_authorization_codes').run()
+    );
+
+    const result = await exchangeToken.run(ctx.input);
+
+    expect(result).toMatchObject({ ok: false, err: { error: 'invalid_grant' } });
+    expect(ctx.sqlite.prepare('SELECT id FROM oauth_access_tokens').all()).toEqual([]);
+    expect(ctx.sqlite.prepare('SELECT eventId FROM domain_events WHERE eventName = ?').all('accessToken.issued'))
+      .toEqual([]);
+  });
+
+  it('client_credentials のトークンは、認可コードが無くても発行する', async () => {
+    const ctx = await setupExchange('unused-code');
+    const exchangeToken = ctx.exchangeInterruptedBy(() =>
+      ctx.sqlite.prepare('DELETE FROM oauth_authorization_codes').run()
+    );
+
+    const result = await exchangeToken.run({ ...ctx.input, grantType: 'client_credentials', scope: 'read' });
+
+    expect(result.ok).toBe(true);
+    expect(ctx.sqlite.prepare('SELECT userId FROM oauth_access_tokens').all()).toEqual([{ userId: null }]);
+    expect(ctx.sqlite.prepare('SELECT eventId FROM domain_events WHERE eventName = ?').all('accessToken.issued'))
+      .toHaveLength(1);
   });
 });

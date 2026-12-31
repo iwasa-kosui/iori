@@ -60,7 +60,7 @@ const create = ({
       codeHash,
       used: RecoveryCodeSet.used(now)(target),
       sessionStarted,
-      grant: RecoveryRegistrationGrant.issue(now)({ sessionId, userId: target }),
+      grant: RecoveryRegistrationGrant.issue(sessionStarted.aggregateState),
     });
     return stored.ok ? RA.ok({ sessionId }) : RA.err(RecoverySignInRejectedError.create());
   },

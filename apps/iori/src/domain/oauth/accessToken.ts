@@ -42,7 +42,10 @@ export type AccessTokenRevoked = AccessTokenEvent<
   'accessToken.revoked',
   { id: AccessTokenId; tokenHash: SecretHash; revokedAt: Instant }
 >;
-export type AccessTokenIssuedStore = Agg.Store<AccessTokenIssued>;
+/** 認可コードから発行したトークンは、コードが残っているときだけ保存する。保存しなかったときは false を返す */
+export type AccessTokenIssuedStore = Readonly<{
+  store: (event: AccessTokenIssued) => RA<boolean, never>;
+}>;
 export type AccessTokenRevokedStore = Agg.Store<AccessTokenRevoked>;
 export type AccessTokenResolverByTokenHash = Agg.Resolver<SecretHash, AccessToken | undefined>;
 export type AccessTokensResolverByAuthorizationCodeHash = Agg.Resolver<SecretHash, ReadonlyArray<AccessToken>>;

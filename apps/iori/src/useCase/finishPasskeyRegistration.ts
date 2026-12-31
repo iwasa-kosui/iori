@@ -12,6 +12,8 @@ import {
 import { PasskeyCredentialId } from '../domain/passkey/passkeyCredentialId.ts';
 import type { WebAuthnChallengeConsumer, WebAuthnChallengeInvalidError } from '../domain/passkey/webAuthnChallenge.ts';
 import type { WebAuthnChallengeId } from '../domain/passkey/webAuthnChallengeId.ts';
+import type { SessionExpiredError } from '../domain/session/session.ts';
+import type { SessionId } from '../domain/session/sessionId.ts';
 import type { UserId } from '../domain/user/userId.ts';
 import { consumeWebAuthnChallengeWith } from './helper/consumeWebAuthnChallenge.ts';
 import { rejectCrossOriginClientData } from './helper/rejectCrossOriginClientData.ts';
@@ -19,6 +21,7 @@ import type { UseCase } from './useCase.ts';
 
 type Input = Readonly<{
   userId: UserId;
+  sessionId: SessionId;
   challengeId: WebAuthnChallengeId;
   response: RegistrationResponseJSON;
   name?: string | undefined;
@@ -47,7 +50,8 @@ export const PasskeyAlreadyRegisteredError = {
 export type FinishPasskeyRegistrationError =
   | WebAuthnChallengeInvalidError
   | PasskeyVerificationFailedError
-  | PasskeyAlreadyRegisteredError;
+  | PasskeyAlreadyRegisteredError
+  | SessionExpiredError;
 
 export type FinishPasskeyRegistrationUseCase = UseCase<Input, Ok, FinishPasskeyRegistrationError>;
 
@@ -116,7 +120,7 @@ const create = ({
           backedUp: info.credentialBackedUp,
           name: input.name ?? new Date(now).toISOString(),
         })),
-      RA.andThrough(({ registered }) => passkeyRegisteredStore.store(registered)),
+      RA.andThrough(({ registered }) => passkeyRegisteredStore.store({ registered, registeredBy: input.sessionId })),
       RA.map(({ registered }) => ({ credential: registered.aggregateState })),
     );
   };

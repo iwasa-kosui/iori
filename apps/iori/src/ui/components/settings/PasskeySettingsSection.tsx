@@ -19,6 +19,8 @@ import {
   PASSKEY_LAST_ONE_MESSAGE,
   PASSKEY_LOAD_FAILED_MESSAGE,
   passkeyRegistrationFailureMessage,
+  recoveredMessage,
+  withRecoverySignInGuide,
 } from '../../pages/passkeyUi.ts';
 import { Loading, Notice } from '../Notice.tsx';
 import { dangerButtonClass, inputClass, primaryButtonClass, secondaryButtonClass, textButtonClass } from '../styles.ts';
@@ -37,6 +39,7 @@ const valueOf = (event: Event): string => (event.target as HTMLInputElement).val
 
 type AddPasskeyFormProps = Readonly<{
   proof: SignInMethods['registrationProof'];
+  recoverySignIn: SignInMethods['recoverySignIn'];
   onAdded: () => void;
   onCancel: () => void;
   onRecoveryExpired: () => void;
@@ -65,7 +68,7 @@ const PREPARE_LABELS: Readonly<Record<SignInMethods['registrationProof'], string
 type RegistrationOptions = Awaited<ReturnType<typeof fetchRegistrationOptions>>;
 
 // Safari はユーザー操作から時間が経つと WebAuthn を拒むので、本人確認と登録を別の押下にする
-const AddPasskeyForm = ({ proof, onAdded, onCancel, onRecoveryExpired }: AddPasskeyFormProps) => {
+const AddPasskeyForm = ({ proof, recoverySignIn, onAdded, onCancel, onRecoveryExpired }: AddPasskeyFormProps) => {
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [options, setOptions] = useState<RegistrationOptions | undefined>(undefined);
@@ -81,7 +84,7 @@ const AddPasskeyForm = ({ proof, onAdded, onCancel, onRecoveryExpired }: AddPass
     try {
       setOptions(await fetchRegistrationOptions(await proofBody(proof, password)));
     } catch (error) {
-      setErrorText(passkeyRegistrationFailureMessage(error) ?? '');
+      setErrorText(withRecoverySignInGuide(passkeyRegistrationFailureMessage(error), error, recoverySignIn) ?? '');
       if (proof === 'recovery') onRecoveryExpired();
     } finally {
       setIsRegistering(false);
@@ -222,7 +225,7 @@ export const PasskeySettingsSection = ({ state }: Readonly<{ state: SignInMethod
       {loadError === '' && credentials === null && <Loading />}
       {recovering && (
         <Notice tone='success' class={`py-2 ${rowPaddingClass}`}>
-          復旧コードでログインしました。新しいパスキーを登録してください。
+          {recoveredMessage(methods.remainingRecoveryCodes)}
         </Notice>
       )}
       {credentials !== null && credentials.length > 0 && (
@@ -271,6 +274,7 @@ export const PasskeySettingsSection = ({ state }: Readonly<{ state: SignInMethod
       {isAdding && methods !== undefined && (
         <AddPasskeyForm
           proof={methods.registrationProof}
+          recoverySignIn={methods.recoverySignIn}
           onRecoveryExpired={() => void reload()}
           onAdded={async () => {
             setIsAdding(false);

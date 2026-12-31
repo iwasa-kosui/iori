@@ -38,7 +38,7 @@ const create = ({
     const activeGrant = RecoveryRegistrationGrant.isActiveFor(grant, { sessionId, userId }, Instant.now())
       ? grant
       : undefined;
-    return RA.ok({ ...AccountAuthentication.describe(account, activeGrant), recoveryCodes });
+    return RA.ok({ ...AccountAuthentication.describe(account, activeGrant, recoveryCodes.remaining), recoveryCodes });
   },
 });
 

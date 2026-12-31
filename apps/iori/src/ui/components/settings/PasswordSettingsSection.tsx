@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'hono/jsx';
 
+import { PasskeyInterruptedError } from '../../api/passkeyCeremony.ts';
 import { isPasskeyApiError } from '../../api/passkeyClient.ts';
 import {
   confirmRecoveryCodes,
@@ -8,9 +9,14 @@ import {
   reissueRecoveryCodes,
   removePassword,
   restorePassword,
+  type SignInMethods,
 } from '../../api/passwordClient.ts';
 import { resubscribeThisDevice } from '../../api/pushResubscribe.ts';
-import { formatPasskeyTimestamp, passwordOperationFailureMessage } from '../../pages/passkeyUi.ts';
+import {
+  formatPasskeyTimestamp,
+  passwordOperationFailureMessage,
+  withRecoverySignInGuide,
+} from '../../pages/passkeyUi.ts';
 import { Loading, Notice } from '../Notice.tsx';
 import { dangerButtonClass, inputClass, primaryButtonClass, secondaryButtonClass, textButtonClass } from '../styles.ts';
 import { showToast } from '../toast.ts';
@@ -21,7 +27,13 @@ import { rowPaddingClass, sectionActionClass, SettingRow } from './SettingRow.ts
 import { SettingsSection } from './SettingsSection.tsx';
 import type { SignInMethodsState } from './useSignInMethods.ts';
 
-const NewPasswordForm = ({ onSaved, onCancel }: Readonly<{ onSaved: () => void; onCancel: () => void }>) => {
+type NewPasswordFormProps = Readonly<{
+  recoverySignIn: SignInMethods['recoverySignIn'];
+  onSaved: () => void;
+  onCancel: () => void;
+}>;
+
+const NewPasswordForm = ({ recoverySignIn, onSaved, onCancel }: NewPasswordFormProps) => {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [errorText, setErrorText] = useState('');
@@ -38,7 +50,8 @@ const NewPasswordForm = ({ onSaved, onCancel }: Readonly<{ onSaved: () => void; 
       await restorePassword(password, await proveWithPasskey('restorePassword'));
       onSaved();
     } catch (error) {
-      setErrorText(passwordOperationFailureMessage(error, 'パスワードを設定できませんでした') ?? '');
+      const message = passwordOperationFailureMessage(error, 'パスワードを設定できませんでした');
+      setErrorText(withRecoverySignInGuide(message, error, recoverySignIn) ?? '');
     } finally {
       setBusy(false);
     }
@@ -92,6 +105,7 @@ export const PasswordSettingsSection = ({ state }: Readonly<{ state: SignInMetho
     setBusy(true);
     setErrorText('');
     let issued: IssuedRecoveryCodes | undefined;
+    let responseLost = false;
     try {
       issued = operation === 'remove'
         ? await removePassword(await proveWithPasskey('removePassword'))
@@ -102,13 +116,18 @@ export const PasswordSettingsSection = ({ state }: Readonly<{ state: SignInMetho
         ? 'パスワードを削除できませんでした'
         : '復旧コードを再発行できませんでした';
       // サーバーの応答が無い場合は、実行されたかどうかが分からない
-      const fallback = isPasskeyApiError(error)
-        ? refused
-        : '処理の結果を受け取れませんでした。表示中の状態を確認してください';
-      setErrorText(passwordOperationFailureMessage(error, fallback) ?? '');
+      responseLost = !isPasskeyApiError(error) && !(error instanceof PasskeyInterruptedError);
+      const fallback = responseLost
+        ? '処理の結果を受け取れませんでした。表示中の状態を確認してください'
+        : refused;
+      const message = passwordOperationFailureMessage(error, fallback);
+      setErrorText(withRecoverySignInGuide(message, error, methods?.recoverySignIn ?? 'unavailable') ?? '');
     }
     const latest = await reload();
-    if (operation === 'remove' && (issued !== undefined || latest?.password === 'unset')) await keepPushSubscription();
+    const executedWithoutResponse = operation === 'remove'
+      ? latest?.password === 'unset'
+      : responseLost && latest?.recoveryCodesConfirmation === 'unconfirmed';
+    if (issued !== undefined || executedWithoutResponse) await keepPushSubscription();
     setBusy(false);
   };
 
@@ -170,6 +189,7 @@ export const PasswordSettingsSection = ({ state }: Readonly<{ state: SignInMetho
           </SettingRow>
           {methods.password === 'unset' && isSetting && (
             <NewPasswordForm
+              recoverySignIn={methods.recoverySignIn}
               onSaved={async () => {
                 setIsSetting(false);
                 showToast('パスワードを設定しました');
@@ -234,7 +254,7 @@ export const PasswordSettingsSection = ({ state }: Readonly<{ state: SignInMetho
           onConfirm={() => void issue('reissue')}
           onCancel={() => setDialog('closed')}
         >
-          発行済みの復旧コードはすべて使えなくなります。
+          発行済みの復旧コードはすべて使えなくなります。ほかの端末のログインを終了します。連携しているアプリも再ログインが必要です。
         </ConfirmDialog>
       )}
     </SettingsSection>
