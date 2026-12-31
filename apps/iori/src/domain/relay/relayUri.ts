@@ -16,8 +16,3 @@ export const RelayFollowUriSym = Symbol('RelayFollowUri');
 const followUriType = z.url().brand(RelayFollowUriSym).describe('RelayFollowUri');
 export type RelayFollowUri = z.output<typeof followUriType>;
 export const RelayFollowUri = Schema.create<RelayFollowUri, string>(followUriType);
-
-export const RelayKeyUriSym = Symbol('RelayKeyUri');
-const keyUriType = z.url().brand(RelayKeyUriSym).describe('RelayKeyUri');
-export type RelayKeyUri = z.output<typeof keyUriType>;
-export const RelayKeyUri = Schema.create<RelayKeyUri, string>(keyUriType);

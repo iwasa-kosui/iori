@@ -20,7 +20,6 @@ const forwardingDeps = (followed = true, acceptedRelays: unknown[] = []) => ({
   acceptedRelaysResolver: {
     resolve: vi.fn<AcceptedRelaysResolver['resolve']>(async () => RA.ok(acceptedRelays as never)),
   },
-  isForwardedByUnsubscribedRelay: vi.fn(async () => false),
   remotePostUpserter: {
     resolve: vi.fn<RemotePostUpserter['resolve']>(async () => RA.ok({ postId: 'post-1', actorId: 'actor-1' } as never)),
   },
@@ -226,17 +225,6 @@ describe('createOnCreate', () => {
       expect(addRemotePostUseCase.run).not.toHaveBeenCalled();
       expect(remotePostUpserter.resolve).toHaveBeenCalledOnce();
       expect(federatedTimelineItemCreatedStore.store).toHaveBeenCalledOnce();
-    });
-
-    it('解除したリレーが署名して転送した Create は、別のリレーが承認済みでも取り込まない', async () => {
-      const { listener, create, isForwardedByUnsubscribedRelay, federatedTimelineItemCreatedStore } = setup(false, [
-        { relayId: 'relay-2' },
-      ]);
-      isForwardedByUnsubscribedRelay.mockResolvedValue(true);
-
-      await listener(createCtx(), create(createNote()));
-
-      expect(federatedTimelineItemCreatedStore.store).not.toHaveBeenCalled();
     });
 
     it('saves an unlisted Create to the federated timeline when exactly one relay is accepted', async () => {

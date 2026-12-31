@@ -102,7 +102,6 @@ type CloudflareInboxListenerConfig = Readonly<{
   vapidPublicKey?: string;
   vapidPrivateKey?: string;
   blockedInboxDomains: readonly string[];
-  isForwardedByUnsubscribedRelay: () => Promise<boolean>;
 }>;
 
 export const createCloudflareInboxListener = (db: IoriD1Db, config: CloudflareInboxListenerConfig) => {
@@ -256,7 +255,6 @@ export const createCloudflareInboxListener = (db: IoriD1Db, config: CloudflareIn
       inboxActorResolver,
       followedByLocalActorResolverByActorUri: createD1FollowedByLocalActorResolverByActorUri(db),
       acceptedRelaysResolver: createD1AcceptedRelaysResolver(db),
-      isForwardedByUnsubscribedRelay: config.isForwardedByUnsubscribedRelay,
       remotePostUpserter,
       actorResolverByUri,
       federatedTimelineItemResolverByPostId: createD1FederatedTimelineItemResolverByPostId(db),
@@ -352,7 +350,6 @@ export const createCloudflareInboxListener = (db: IoriD1Db, config: CloudflareIn
       relayResolverByActorUri: createD1RelayResolverByActorUri(db),
       followedByLocalActorResolverByActorUri: createD1FollowedByLocalActorResolverByActorUri(db),
       acceptedRelaysResolver: createD1AcceptedRelaysResolver(db),
-      isForwardedByUnsubscribedRelay: config.isForwardedByUnsubscribedRelay,
       inboxActorResolver,
       addReceivedRepostUseCase,
       remotePostUpserter,

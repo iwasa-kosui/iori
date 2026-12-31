@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { addRelay, fetchRelays, relayHost, removeRelay } from './relays.ts';
+import { addRelay, fetchRelays, relayHost, unsubscribeRelay } from './relays.ts';
 
 const stubFetch = (response: Response | Error) =>
   vi.stubGlobal('fetch', vi.fn(() => response instanceof Error ? Promise.reject(response) : Promise.resolve(response)));
@@ -24,22 +24,31 @@ describe('addRelay', () => {
       message: 'リレーを追加できませんでした',
     });
   });
+
+  it('ほかの操作で解除されて Follow を送らなかったときは、成功にしない', async () => {
+    stubFetch(Response.json({ success: true, relay: { status: 'unsubscribed' } }));
+
+    expect(await addRelay('https://relay.example/actor')).toMatchObject({ ok: false });
+  });
 });
 
-describe('removeRelay', () => {
-  it.each([
-    [403, 'リレーを解除する権限がありません'],
-    [500, 'リレーを解除できませんでした'],
-  ])('%i のときは理由を返す', async (status, message) => {
-    stubFetch(new Response('{}', { status }));
+describe('unsubscribeRelay', () => {
+  it('解除できてもリレーへの通知に失敗したときは、再送を促す', async () => {
+    stubFetch(Response.json({ success: true, undoFollow: 'failed' }));
 
-    expect(await removeRelay('r1')).toEqual({ ok: false, message });
+    expect(await unsubscribeRelay('r1')).toEqual({
+      ok: false,
+      message: '解除しましたが、リレーへの通知に失敗しました。再送してください',
+    });
   });
 
   it('通信に失敗したときは、例外にせず理由を返す', async () => {
     stubFetch(new Error('offline'));
 
-    expect(await removeRelay('r1')).toEqual({ ok: false, message: '通信に失敗しました。もう一度お試しください' });
+    expect(await unsubscribeRelay('r1')).toEqual({
+      ok: false,
+      message: '通信に失敗しました。もう一度お試しください',
+    });
   });
 });
 

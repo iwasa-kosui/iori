@@ -143,12 +143,7 @@ export default {
     const response = await createIoriApp({
       federationMiddleware: async (c, next) => {
         if (c.req.path === '/inbox' && c.req.method === 'GET') return c.json({ error: 'Method Not Allowed' }, 405);
-        return federationWithObjectNotFound(
-          runtime.federation,
-          () => undefined,
-          runtime.blockedInboxDomains,
-          runtime.isFromUnsubscribedRelay,
-        )(c, next);
+        return federationWithObjectNotFound(runtime.federation, () => undefined, runtime.blockedInboxDomains)(c, next);
       },
       registerRoutes: (app) => {
         app.get('/readyz', async (c) => {
@@ -341,6 +336,7 @@ export default {
             ...runtime.socialActions,
             subscribeRelayUseCase: runtime.mutesRelays.subscribeRelayUseCase,
             unsubscribeRelayUseCase: runtime.mutesRelays.unsubscribeRelayUseCase,
+            deleteRelayUseCase: runtime.mutesRelays.deleteRelayUseCase,
             subscribePushUseCase: runtime.core.subscribePushUseCase,
             allRelaysResolver: runtime.mutesRelays.allRelaysResolver,
             isInstanceAdmin: runtime.mutesRelays.isInstanceAdmin,

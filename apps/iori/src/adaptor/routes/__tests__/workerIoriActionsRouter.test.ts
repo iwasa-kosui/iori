@@ -511,48 +511,54 @@ describe('GET と POST /api/iori/v1/relays', () => {
   });
 });
 
-describe('DELETE /api/iori/v1/relays/:relayId', () => {
-  const remove = (
-    t: Awaited<ReturnType<typeof seedReactions>>,
-    relayId: string,
-    headers: Record<string, string>,
-  ) => t.request(`/api/iori/v1/relays/${relayId}`, { method: 'DELETE', headers });
+describe('リレーの解除と削除の API', () => {
+  const unsubscribePath = (relayId: string) => `/api/iori/v1/relays/${relayId}/unsubscribe`;
+  const deletePath = (relayId: string) => `/api/iori/v1/relays/${relayId}`;
 
-  it('解除すると一覧から消え、もう一度呼ぶと解除済みとして成功する', async () => {
+  it('解除したリレーは一覧に残り、削除すると一覧から消える', async () => {
     const t = await seedReactions('read write');
     const relayId = t.seed.addRelay();
+    const list = async () => (await t.request('/api/iori/v1/relays', { headers: t.me.bearer })).json();
 
-    const first = await remove(t, relayId, t.me.bearer);
-    const second = await remove(t, relayId, t.me.bearer);
+    const early = await t.request(deletePath(relayId), { method: 'DELETE', headers: t.me.bearer });
+    expect(early.status).toBe(409);
 
-    expect(first.status).toBe(200);
-    expect(await first.json()).toEqual({ success: true, alreadyUnsubscribed: false });
-    expect(await second.json()).toEqual({ success: true, alreadyUnsubscribed: true });
-    expect(t.federation.sendActivity).toHaveBeenCalledTimes(1);
-    const listed = await t.request('/api/iori/v1/relays', { headers: t.me.bearer });
-    expect(await listed.json()).toEqual({ relays: [] });
+    const unsubscribed = await t.request(unsubscribePath(relayId), { method: 'POST', headers: t.me.bearer });
+    expect(await unsubscribed.json()).toEqual({ success: true, undoFollow: 'queued' });
+    expect(await list()).toMatchObject({ relays: [{ relayId, status: 'unsubscribed' }] });
+
+    const deleted = await t.request(deletePath(relayId), { method: 'DELETE', headers: t.me.bearer });
+    expect(deleted.status).toBe(200);
+    expect(await list()).toEqual({ relays: [] });
   });
 
-  it('管理者でないユーザーは 403 にし、解除しない', async () => {
+  it('Undo を Queue に投入できないと、解除したうえで失敗を返す', async () => {
+    const t = await seedReactions('read write');
+    const relayId = t.seed.addRelay();
+    t.federation.sendActivity.mockRejectedValueOnce(new Error('queue down'));
+
+    const response = await t.request(unsubscribePath(relayId), { method: 'POST', headers: t.me.bearer });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true, undoFollow: 'failed' });
+  });
+
+  it.each(
+    [
+      ['解除', unsubscribePath, 'POST'],
+      ['削除', deletePath, 'DELETE'],
+    ] as const,
+  )('%sは、管理者でないユーザーには 403、登録のないリレーには 404 を返す', async (_name, path, method) => {
     const t = await seedReactions('read write');
     const relayId = t.seed.addRelay();
     const other = await t.issueUserToken('write');
     t.seed.addLocalActor('other', other.userId);
 
-    const response = await remove(t, relayId, { Authorization: `Bearer ${other.token}` });
+    const forbidden = await t.request(path(relayId), { method, headers: { Authorization: `Bearer ${other.token}` } });
+    const missing = await t.request(path(crypto.randomUUID()), { method, headers: t.me.bearer });
 
-    expect(response.status).toBe(403);
+    expect([forbidden.status, missing.status]).toEqual([403, 404]);
     expect(t.federation.sendActivity).not.toHaveBeenCalled();
-    const listed = await t.request('/api/iori/v1/relays', { headers: t.me.bearer });
-    expect(await listed.json()).toMatchObject({ relays: [{ relayId }] });
-  });
-
-  it.each(['00000000-0000-4000-8000-000000000000', 'not-a-uuid'])('登録のない %s は 404 にする', async (relayId) => {
-    const t = await seedReactions('write');
-
-    const response = await remove(t, relayId, t.me.bearer);
-
-    expect(response.status).toBe(404);
   });
 });
 

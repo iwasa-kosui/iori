@@ -52,6 +52,7 @@ import { DeleteBookmarkUseCase } from '../../../../useCase/deleteBookmark.ts';
 import { DeleteMuteUseCase } from '../../../../useCase/deleteMute.ts';
 import { DeleteOwnBlueskyPostUseCase } from '../../../../useCase/deleteOwnBlueskyPost.ts';
 import { DeletePostUseCase } from '../../../../useCase/deletePost.ts';
+import { DeleteRelayUseCase } from '../../../../useCase/deleteRelay.ts';
 import { DismissNotificationUseCase } from '../../../../useCase/dismissNotification.ts';
 import { EditDigestTopicUseCase } from '../../../../useCase/editDigestTopic.ts';
 import { FetchRemoteContextUseCase } from '../../../../useCase/fetchRemoteContext.ts';
@@ -244,13 +245,11 @@ import { createD1RegistrationModeChangedStore } from '../../../d1/registration/r
 import { createD1RegistrationModeResolver } from '../../../d1/registration/registrationModeResolver.ts';
 import { createD1AcceptedRelaysResolver } from '../../../d1/relay/acceptedRelaysResolver.ts';
 import { createD1AllRelaysResolver } from '../../../d1/relay/allRelaysResolver.ts';
-import { createD1RelayFollowRenewedStore } from '../../../d1/relay/relayFollowRenewedStore.ts';
+import { createD1RelayDeletedStore } from '../../../d1/relay/relayDeletedStore.ts';
 import { createD1RelayResolver } from '../../../d1/relay/relayResolver.ts';
 import { createD1RelayResolverByActorUri } from '../../../d1/relay/relayResolverByActorUri.ts';
 import { createD1RelayResolverByInboxUrl } from '../../../d1/relay/relayResolverByInboxUrl.ts';
 import { createD1RelaySubscriptionRequestedStore } from '../../../d1/relay/relaySubscriptionRequestedStore.ts';
-import { createD1RelayUndoFollowFailedStore } from '../../../d1/relay/relayUndoFollowFailedStore.ts';
-import { createD1RelayUndoFollowSentStore } from '../../../d1/relay/relayUndoFollowSentStore.ts';
 import { createD1RelayUnsubscribedStore } from '../../../d1/relay/relayUnsubscribedStore.ts';
 import { createD1ReportSubmittedStore } from '../../../d1/report/reportSubmittedStore.ts';
 import { createD1RepostCreatedStore } from '../../../d1/repost/repostCreatedStore.ts';
@@ -1117,15 +1116,16 @@ export const setupReadApi = (
           }),
           subscribeRelayUseCase: SubscribeRelayUseCase.create({
             relayResolverByActorUri: createD1RelayResolverByActorUri(db),
-            relaySubscriptionRequestedStore: createD1RelaySubscriptionRequestedStore(db),
             relayResolverByInboxUrl: createD1RelayResolverByInboxUrl(db),
-            relayFollowRenewedStore: createD1RelayFollowRenewedStore(db),
+            relaySubscriptionRequestedStore: createD1RelaySubscriptionRequestedStore(db),
           }),
           unsubscribeRelayUseCase: UnsubscribeRelayUseCase.create({
             relayResolver: createD1RelayResolver(db),
             relayUnsubscribedStore: createD1RelayUnsubscribedStore(db),
-            relayUndoFollowSentStore: createD1RelayUndoFollowSentStore(db),
-            relayUndoFollowFailedStore: createD1RelayUndoFollowFailedStore(db),
+          }),
+          deleteRelayUseCase: DeleteRelayUseCase.create({
+            relayResolver: createD1RelayResolver(db),
+            relayDeletedStore: createD1RelayDeletedStore(db),
           }),
           subscribePushUseCase: SubscribePushUseCase.create({
             sessionResolver,

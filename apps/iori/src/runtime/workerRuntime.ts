@@ -173,13 +173,11 @@ import { createD1RegistrationModeChangedStore } from '../adaptor/d1/registration
 import { createD1RegistrationModeResolver } from '../adaptor/d1/registration/registrationModeResolver.ts';
 import { createD1AcceptedRelaysResolver } from '../adaptor/d1/relay/acceptedRelaysResolver.ts';
 import { createD1AllRelaysResolver } from '../adaptor/d1/relay/allRelaysResolver.ts';
-import { createD1RelayFollowRenewedStore } from '../adaptor/d1/relay/relayFollowRenewedStore.ts';
+import { createD1RelayDeletedStore } from '../adaptor/d1/relay/relayDeletedStore.ts';
 import { createD1RelayResolver } from '../adaptor/d1/relay/relayResolver.ts';
 import { createD1RelayResolverByActorUri } from '../adaptor/d1/relay/relayResolverByActorUri.ts';
 import { createD1RelayResolverByInboxUrl } from '../adaptor/d1/relay/relayResolverByInboxUrl.ts';
 import { createD1RelaySubscriptionRequestedStore } from '../adaptor/d1/relay/relaySubscriptionRequestedStore.ts';
-import { createD1RelayUndoFollowFailedStore } from '../adaptor/d1/relay/relayUndoFollowFailedStore.ts';
-import { createD1RelayUndoFollowSentStore } from '../adaptor/d1/relay/relayUndoFollowSentStore.ts';
 import { createD1RelayUnsubscribedStore } from '../adaptor/d1/relay/relayUnsubscribedStore.ts';
 import { createD1ReportSubmittedStore } from '../adaptor/d1/report/reportSubmittedStore.ts';
 import { createD1RepostCreatedStore } from '../adaptor/d1/repost/repostCreatedStore.ts';
@@ -248,6 +246,7 @@ import { DeleteBookmarkUseCase } from '../useCase/deleteBookmark.ts';
 import { DeleteMuteUseCase } from '../useCase/deleteMute.ts';
 import { DeletePasskeyUseCase } from '../useCase/deletePasskey.ts';
 import { DeletePostUseCase } from '../useCase/deletePost.ts';
+import { DeleteRelayUseCase } from '../useCase/deleteRelay.ts';
 import { DismissNotificationUseCase } from '../useCase/dismissNotification.ts';
 import { EditArticleUseCase } from '../useCase/editArticle.ts';
 import { EditDigestTopicUseCase } from '../useCase/editDigestTopic.ts';
@@ -340,7 +339,7 @@ export const createWorkerRuntimePorts = async (
   waitUntil: WaitUntil,
 ): Promise<WorkerRuntimePorts> => {
   const federationRuntime = await createCloudflareFederationRuntime(env, waitUntil);
-  const { blockedInboxDomains, isFromUnsubscribedRelay } = federationRuntime;
+  const { blockedInboxDomains } = federationRuntime;
   const blueskyCrosspost = createBlueskyCrosspostUseCases(env, waitUntil);
   const db = createD1Db(env.DB);
   const blueskyAccounts = createBlueskyAccounts(
@@ -1046,15 +1045,16 @@ export const createWorkerRuntimePorts = async (
       }),
       subscribeRelayUseCase: SubscribeRelayUseCase.create({
         relayResolverByActorUri: createD1RelayResolverByActorUri(db),
-        relaySubscriptionRequestedStore: createD1RelaySubscriptionRequestedStore(db),
         relayResolverByInboxUrl: createD1RelayResolverByInboxUrl(db),
-        relayFollowRenewedStore: createD1RelayFollowRenewedStore(db),
+        relaySubscriptionRequestedStore: createD1RelaySubscriptionRequestedStore(db),
       }),
       unsubscribeRelayUseCase: UnsubscribeRelayUseCase.create({
         relayResolver: createD1RelayResolver(db),
         relayUnsubscribedStore: createD1RelayUnsubscribedStore(db),
-        relayUndoFollowSentStore: createD1RelayUndoFollowSentStore(db),
-        relayUndoFollowFailedStore: createD1RelayUndoFollowFailedStore(db),
+      }),
+      deleteRelayUseCase: DeleteRelayUseCase.create({
+        relayResolver: createD1RelayResolver(db),
+        relayDeletedStore: createD1RelayDeletedStore(db),
       }),
       allRelaysResolver: createD1AllRelaysResolver(db),
       isInstanceAdmin,
@@ -1177,7 +1177,6 @@ export const createWorkerRuntimePorts = async (
     uploads,
     federation: federationRuntime.federation,
     blockedInboxDomains,
-    isFromUnsubscribedRelay,
     textGenerator,
     textEmbedder: workersAi === undefined ? undefined : createWorkersAiEmbedder(workersAi),
   };

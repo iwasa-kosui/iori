@@ -271,8 +271,6 @@ describe('CreatePostUseCase', () => {
       createdAt: 1,
       acceptedAt: 2,
       followUri: null,
-      lastUnsubscribedAt: null,
-      keyUri: null,
     });
     const alice = {
       id: 'https://remote.example/users/alice',

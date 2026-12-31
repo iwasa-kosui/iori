@@ -40,7 +40,6 @@ export const federationWithObjectNotFound = <TContextData>(
   federation: Federation<TContextData>,
   contextDataFactory: (c: Context) => TContextData | Promise<TContextData>,
   blockedInboxDomains: readonly string[],
-  isFromUnsubscribedRelay: (request: Request) => Promise<boolean> = async () => false,
 ): MiddlewareHandler =>
 async (c, next) => {
   // Fedify 2 は POST のとき Accept を判定せずに actor のハンドラへ進むため、inbox 以外の POST を渡さない
@@ -56,16 +55,6 @@ async (c, next) => {
       });
       await c.req.raw.body?.cancel();
       // 4xx だと relay が配送の失敗として再送しうるので、受け付けたことにして捨てる
-      return new Response(null, { status: 202 });
-    }
-    // 受信済みの投稿の削除と編集を反映するため、Create と Announce だけを捨てる
-    const activityType = activityTypeOf(activity);
-    if ((activityType === 'Create' || activityType === 'Announce') && await isFromUnsubscribedRelay(c.req.raw)) {
-      console.info('iori inbox: dropped an activity from an unsubscribed relay.', {
-        activityType,
-        path: c.req.path,
-      });
-      await c.req.raw.body?.cancel();
       return new Response(null, { status: 202 });
     }
   }

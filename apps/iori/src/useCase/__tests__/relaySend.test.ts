@@ -65,7 +65,6 @@ const createRelay = () =>
     actorUri: RelayActorUri.orThrow(RELAY_ACTOR_URI),
     createdAt: Instant.now(),
     followUri: RelayFollowUri.orThrow(FOLLOW_URI),
-    keyUri: null,
   }, Instant.now()).aggregateState;
 
 const sha256Base64 = async (body: string) =>
@@ -126,8 +125,7 @@ describe('relay への送信', { timeout: 30_000 }, () => {
     const useCase = SubscribeRelayUseCase.create({
       relayResolverByActorUri: { resolve: vi.fn(async () => RA.ok(createRelay())) } as never,
       relayResolverByInboxUrl: { resolve: vi.fn() } as never,
-      relaySubscriptionRequestedStore: { store: vi.fn() } as never,
-      relayFollowRenewedStore: { store: vi.fn(async () => RA.ok(undefined)) } as never,
+      relaySubscriptionRequestedStore: { store: vi.fn(async () => RA.ok(undefined)) } as never,
     });
 
     await useCase.run({ relayActorUri: RELAY_ACTOR_URI, ctx });
@@ -150,74 +148,23 @@ describe('relay への送信', { timeout: 30_000 }, () => {
     await expectSignaturesCover(sent, keyCache);
   });
 
-  it('解除は、購読のときと同じ id と object の Follow を Undo し、proof と署名が送った JSON を覆う', async () => {
+  it('Undo は送った Follow と同じ id と object を持ち、proof と署名が送った JSON を覆う', async () => {
     const { ctx, keyCache } = await setup();
-    let relay: Relay | undefined;
-    const subscribe = SubscribeRelayUseCase.create({
-      relayResolverByActorUri: { resolve: vi.fn(async () => RA.ok(relay)) } as never,
-      relaySubscriptionRequestedStore: {
-        store: vi.fn(async (event: { aggregateState: Relay }) => {
-          relay = event.aggregateState;
-          return RA.ok(undefined);
-        }),
-      } as never,
-      relayResolverByInboxUrl: { resolve: vi.fn(async () => RA.ok(undefined)) } as never,
-      relayFollowRenewedStore: { store: vi.fn() } as never,
-    });
-    vi.spyOn(ctx, 'getDocumentLoader').mockReturnValue(
-      (async () => ({ document: { id: RELAY_ACTOR_URI, inbox: RELAY_INBOX_URL } })) as never,
-    );
-    await subscribe.run({ relayActorUri: RELAY_ACTOR_URI, ctx });
-    const follow = (await sentRequest()).json;
-    fetchMock.mockClear();
-    const unsubscribe = UnsubscribeRelayUseCase.create({
+    const relay = createRelay();
+    const useCase = UnsubscribeRelayUseCase.create({
       relayResolver: { resolve: vi.fn(async () => RA.ok(relay)) } as never,
-      relayUnsubscribedStore: { store: vi.fn(async () => RA.ok({ type: 'unsubscribed' })) } as never,
-      relayUndoFollowSentStore: { store: vi.fn() } as never,
-      relayUndoFollowFailedStore: { store: vi.fn() } as never,
+      relayUnsubscribedStore: { store: vi.fn(async () => RA.ok(undefined)) } as never,
     });
 
-    await unsubscribe.run({ relayId: relay!.relayId, ctx });
+    await useCase.run({ relayId: relay.relayId, ctx });
 
     const sent = await sentRequest();
-    expect(sent.request.url).toBe(RELAY_INBOX_URL);
     expect(sent.json).toMatchObject({
       type: 'Undo',
       actor: `${ORIGIN}/users/${INSTANCE_ACTOR_IDENTIFIER}`,
+      object: { id: FOLLOW_URI, type: 'Follow', object: PUBLIC_IRI },
+      to: RELAY_ACTOR_URI,
     });
-    expect(sent.json.id).toMatch(new RegExp(`^${ORIGIN}/#RelayUndoFollow/[0-9a-f-]{36}$`));
-    const undone = sent.json.object as Record<string, unknown>;
-    expect({
-      id: undone.id,
-      type: undone.type,
-      actor: undone.actor,
-      object: undone.object,
-      to: undone.to,
-    }).toEqual({ id: follow.id, type: 'Follow', actor: follow.actor, object: PUBLIC_IRI, to: PUBLIC_IRI });
     await expectSignaturesCover(sent, keyCache);
-  });
-
-  it.each([
-    ['リレーがエラーを返す', async () => new Response('gone', { status: 410 })],
-    ['リレーに接続できない', async () => {
-      throw new TypeError('fetch failed');
-    }],
-  ])('%sときも、解除は成功する', async (_name, respond) => {
-    const { ctx } = await setup();
-    fetchMock.mockImplementation(respond);
-    const relay = createRelay();
-    const store = vi.fn(async () => RA.ok({ type: 'unsubscribed' }));
-    const useCase = UnsubscribeRelayUseCase.create({
-      relayResolver: { resolve: vi.fn(async () => RA.ok(relay)) } as never,
-      relayUnsubscribedStore: { store } as never,
-      relayUndoFollowSentStore: { store: vi.fn() } as never,
-      relayUndoFollowFailedStore: { store: vi.fn(async () => RA.ok(undefined)) } as never,
-    });
-
-    const result = await useCase.run({ relayId: relay.relayId, ctx });
-
-    expect(result).toMatchObject({ ok: true, val: { type: 'unsubscribed' } });
-    expect(fetchMock).toHaveBeenCalled();
-    expect(store).toHaveBeenCalledOnce();
   });
 });

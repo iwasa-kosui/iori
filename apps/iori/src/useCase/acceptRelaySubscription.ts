@@ -3,22 +3,23 @@ import { RA } from '@iwasa-kosui/result';
 import { Instant } from '../domain/instant/instant.ts';
 import {
   Relay,
+  type RelayChangedError,
   type RelayNotAwaitingAcceptanceError,
   RelayNotFoundError,
   type RelayResolverByActorUri,
   type RelaySubscriptionAcceptedStore,
 } from '../domain/relay/relay.ts';
-import type { RelayActorUri, RelayFollowUri } from '../domain/relay/relayUri.ts';
+import type { RelayFollowUri } from '../domain/relay/relayUri.ts';
 import type { UseCase } from './useCase.ts';
 
 type Input = Readonly<{
-  relayActorUri: RelayActorUri;
+  relayActorUri: string;
   followUri?: RelayFollowUri;
 }>;
 
 type Ok = Relay;
 
-type Err = RelayNotFoundError | RelayNotAwaitingAcceptanceError;
+type Err = RelayNotFoundError | RelayNotAwaitingAcceptanceError | RelayChangedError;
 
 export type AcceptRelaySubscriptionUseCase = UseCase<Input, Ok, Err>;
 
@@ -37,20 +38,13 @@ const create = ({
     RA.flow(
       RA.ok(input),
       RA.andBind('existingRelay', ({ relayActorUri }) => relayResolverByActorUri.resolve({ actorUri: relayActorUri })),
-      RA.andThen(({ existingRelay, relayActorUri }) =>
+      RA.andBind('relay', ({ existingRelay, relayActorUri }) =>
         existingRelay
           ? RA.ok(existingRelay)
-          : RA.err(RelayNotFoundError.create({ actorUri: relayActorUri }))
-      ),
-      RA.andThen((relay) => Promise.resolve(Relay.awaitingAcceptance(relay, input.followUri))),
-      RA.andBind('acceptedRelay', (relay) => {
-        const event = Relay.acceptSubscription(relay, now);
-        return RA.flow(
-          relaySubscriptionAcceptedStore.store(event),
-          RA.map(() => event.aggregateState),
-        );
-      }),
-      RA.map(({ acceptedRelay }) => acceptedRelay),
+          : RA.err(RelayNotFoundError.create({ actorUri: relayActorUri }))),
+      RA.andBind('event', async ({ relay, followUri }) => Relay.acceptSubscription(relay, followUri, now)),
+      RA.andThrough(({ relay, event }) => relaySubscriptionAcceptedStore.store(event, relay)),
+      RA.map(({ event }) => event.aggregateState),
     );
 
   return { run };

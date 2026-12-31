@@ -39,7 +39,6 @@ import { createD1AllBlockedInboxDomainsResolver } from './adaptor/d1/blockedInbo
 import { createD1Db } from './adaptor/d1/client.ts';
 import { createD1FederatedTimelineItemCreatedStore } from './adaptor/d1/federatedTimeline/federatedTimelineItemCreatedStore.ts';
 import { createD1FederatedTimelineItemResolverByPostId } from './adaptor/d1/federatedTimeline/federatedTimelineItemResolverByPostId.ts';
-import { createD1FollowedByLocalActorResolverByActorUri } from './adaptor/d1/follow/followedByLocalActorResolverByActorUri.ts';
 import { createD1PostImageCreatedStore } from './adaptor/d1/image/postImageCreatedStore.ts';
 import { createD1PostImagesResolverByPostId } from './adaptor/d1/image/postImagesResolver.ts';
 import { createD1InstanceStatsResolver } from './adaptor/d1/instance/instanceStatsResolver.ts';
@@ -56,7 +55,6 @@ import { createD1ThreadResolver } from './adaptor/d1/post/threadResolver.ts';
 import { createD1RegistrationModeResolver } from './adaptor/d1/registration/registrationModeResolver.ts';
 import { createD1RelayResolver } from './adaptor/d1/relay/relayResolver.ts';
 import { createD1RelayResolverByActorUri } from './adaptor/d1/relay/relayResolverByActorUri.ts';
-import { createD1RelayResolverByKeyUri } from './adaptor/d1/relay/relayResolverByKeyUri.ts';
 import { createD1UserResolverByUsername } from './adaptor/d1/user/userResolverByUsername.ts';
 import { createActorDispatcher } from './adaptor/fedify/actorDispatcherFactory.ts';
 import { createFollowersCounter, createFollowersDispatcher } from './adaptor/fedify/followersDispatcherFactory.ts';
@@ -65,13 +63,6 @@ import {
   PLUGIN_INBOX_DELIVERY_TIMEOUT_MS,
   withPluginInboxDelivery,
 } from './adaptor/fedify/inboxListener/withPluginInboxDelivery.ts';
-import {
-  attachInboxSigner,
-  createInboxSigner,
-  type InboxSigner,
-  readInboxSigner,
-  signerKeyUriOf,
-} from './adaptor/fedify/inboxSigner.ts';
 import { FedifyKeyGenerator } from './adaptor/fedify/keyGenerator.ts';
 import { createKeyPairsDispatcher } from './adaptor/fedify/keyPairsDispatcherFactory.ts';
 import { createObjectDispatcher } from './adaptor/fedify/objectDispatcherFactory.ts';
@@ -79,7 +70,6 @@ import { createOutboxDispatcher } from './adaptor/fedify/outboxDispatcherFactory
 import { createOnRequestFinished } from './adaptor/fedify/relayForwardedCreate/onRequestFinished.ts';
 import { defineRefetchRelayForwardedNoteTask } from './adaptor/fedify/relayForwardedCreate/refetchRelayForwardedNote.ts';
 import { SharedKeyDispatcher } from './adaptor/fedify/sharedKeyDispatcher.ts';
-import { createIsUnsubscribedRelayKey } from './adaptor/fedify/unsubscribedRelayRequest.ts';
 import { createCachedInstanceStatsResolver } from './adaptor/instance/cachedInstanceStatsResolver.ts';
 import { createKvInstanceStatsSnapshotStore } from './adaptor/instance/kvInstanceStatsSnapshotStore.ts';
 import { IORI_VERSION } from './adaptor/mastodon/ioriVersion.ts';
@@ -174,11 +164,9 @@ const splitIntoBatches = (messages: readonly Message[]): Message[][] => {
 const createWorkersMessageQueue = (
   env: Pick<IoriWorkerEnv, 'FEDIFY_QUEUE'>,
   waitUntil: WaitUntil,
-  inboxSigner: InboxSigner,
 ): MessageQueue & Pick<WorkersMessageQueue, 'processMessage'> => {
   const queue = new WorkersMessageQueue(env.FEDIFY_QUEUE);
-  const enqueue = async (received: Message, options?: MessageQueueEnqueueOptions): Promise<void> => {
-    const message = attachInboxSigner(received, inboxSigner.get());
+  const enqueue = async (message: Message, options?: MessageQueueEnqueueOptions): Promise<void> => {
     if (dropIfTooLarge(message, estimateMessageBytes(message))) return;
     await queue.enqueue(message, options);
   };
@@ -210,8 +198,7 @@ export const createCloudflareFederationRuntime = async (
   env: IoriWorkerEnv,
   waitUntil: WaitUntil,
 ) => {
-  const inboxSigner = createInboxSigner();
-  const queue = createWorkersMessageQueue(env, waitUntil, inboxSigner);
+  const queue = createWorkersMessageQueue(env, waitUntil);
   const db = createD1Db(env.DB);
   const blockedInboxDomains = (await createD1AllBlockedInboxDomainsResolver(db).resolve()).val.map(
     (blocked) => blocked.domain,
@@ -265,24 +252,14 @@ export const createCloudflareFederationRuntime = async (
   );
   federationBuilder.setObjectDispatcher(Note, '/users/{identifier}/posts/{id}', objectDispatcher.ofNote);
   federationBuilder.setObjectDispatcher(Article, '/users/{identifier}/articles/{id}', objectDispatcher.ofArticle);
-  const relayResolverByActorUri = createD1RelayResolverByActorUri(db);
-  const isUnsubscribedRelayKey = createIsUnsubscribedRelayKey({
-    relayResolverByKeyUri: createD1RelayResolverByKeyUri(db),
-    relayResolverByActorUri,
-    followedByLocalActorResolverByActorUri: createD1FollowedByLocalActorResolverByActorUri(db),
-  });
-  const isForwardedByUnsubscribedRelay = async (): Promise<boolean> => {
-    const keyUri = inboxSigner.get();
-    return keyUri !== undefined && await isUnsubscribedRelayKey(keyUri);
-  };
   const inboxListener = createCloudflareInboxListener(db, {
     origin: env.ORIGIN,
     vapidSubject: env.VAPID_SUBJECT,
     vapidPublicKey: env.VAPID_PUBLIC_KEY,
     vapidPrivateKey: env.VAPID_PRIVATE_KEY,
     blockedInboxDomains,
-    isForwardedByUnsubscribedRelay,
   });
+  const relayResolverByActorUri = createD1RelayResolverByActorUri(db);
   const refetchRelayForwardedNoteTask = defineRefetchRelayForwardedNoteTask(federationBuilder, {
     origin: env.ORIGIN,
     relayResolver: createD1RelayResolver(db),
@@ -347,11 +324,6 @@ export const createCloudflareFederationRuntime = async (
     federation,
     queue,
     blockedInboxDomains,
-    inboxSigner,
-    isFromUnsubscribedRelay: (request: Request): Promise<boolean> => {
-      inboxSigner.set(signerKeyUriOf(request.headers));
-      return isForwardedByUnsubscribedRelay();
-    },
   } as const;
 };
 
@@ -368,7 +340,6 @@ export const processCloudflareFedifyQueueBatch = async (
       // orderingKv を渡していないので、shouldProcess は常に true で release も返らない
       const { message } = await runtime.queue.processMessage(body);
       recordMessageType(message?.type);
-      runtime.inboxSigner.set(readInboxSigner(message));
       await runtime.federation.processQueuedTask(undefined, message);
     },
   );

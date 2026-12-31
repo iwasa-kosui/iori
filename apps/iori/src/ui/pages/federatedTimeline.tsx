@@ -40,7 +40,7 @@ const FederatedTimelinePage = () => {
         const page = await fetchPublicTimeline('remote');
         setFirstPage(page);
 
-        setRelays(await fetchRelays());
+        setRelays((await fetchRelays()).filter((relay) => relay.status !== 'unsubscribed'));
       } catch (fetchError) {
         if (isUnauthorizedError(fetchError)) {
           clearAllCache();

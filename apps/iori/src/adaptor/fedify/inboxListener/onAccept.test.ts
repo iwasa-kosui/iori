@@ -58,6 +58,15 @@ describe('createOnAccept', () => {
     expect(getObject).not.toHaveBeenCalled();
   });
 
+  it('解除済みのリレーからの Accept は、object を取得せずに終える', async () => {
+    const { deps } = createDeps({ ...pendingRelay, status: Relay.Status.Unsubscribed });
+    const { accept, getObject } = createAcceptWithObjectId(`${ORIGIN}/#RelayFollow/0b0a3d2e`);
+
+    await expect(createOnAccept(deps)(createCtx(), accept)).resolves.toBeUndefined();
+
+    expect(getObject).not.toHaveBeenCalled();
+  });
+
   it('does not treat an Accept as a relay Accept when the object id is not on the iori origin', async () => {
     const { deps, acceptRelaySubscriptionUseCase } = createDeps(pendingRelay);
     const { accept, getObject } = createAcceptWithObjectId('https://other.example/#RelayFollow/0b0a3d2e');
@@ -172,17 +181,5 @@ describe('createOnAccept', () => {
     await createOnAccept(deps)(createCtx(), accept as Accept);
 
     expect(followAcceptedStore.store).toHaveBeenCalledOnce();
-  });
-});
-
-describe('createOnAccept と解除したリレー', () => {
-  it('解除したリレーから遅れて届いた Accept は、承認の処理に回さない', async () => {
-    const { deps, acceptRelaySubscriptionUseCase } = createDeps({ ...pendingRelay, status: 'unsubscribed' });
-    const { accept, getObject } = createAcceptWithObjectId(`${ORIGIN}/#RelayFollow/0b0a3d2e`);
-
-    await createOnAccept(deps)(createCtx(), accept);
-
-    expect(acceptRelaySubscriptionUseCase.run).not.toHaveBeenCalled();
-    expect(getObject).not.toHaveBeenCalled();
   });
 });

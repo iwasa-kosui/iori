@@ -12,7 +12,7 @@ import type {
 import type { FollowedByLocalActorResolverByActorUri } from '../../../domain/follow/follow.ts';
 import type { RemotePostUpserter } from '../../../domain/post/post.ts';
 import { Visibility } from '../../../domain/post/visibility.ts';
-import { type AcceptedRelaysResolver } from '../../../domain/relay/relay.ts';
+import type { AcceptedRelaysResolver } from '../../../domain/relay/relay.ts';
 import type { AddRemotePostUseCase } from '../../../useCase/addRemotePost.ts';
 import type { FetchReplyNotesRecursiveUseCase } from '../../../useCase/fetchReplyNotesRecursive.ts';
 import {
@@ -39,7 +39,6 @@ export type OnCreateDeps = Readonly<{
   origin: string;
   followedByLocalActorResolverByActorUri: FollowedByLocalActorResolverByActorUri;
   acceptedRelaysResolver: AcceptedRelaysResolver;
-  isForwardedByUnsubscribedRelay: () => Promise<boolean>;
   inboxActorResolver: InboxActorResolver;
   remotePostUpserter: RemotePostUpserter;
   actorResolverByUri: ActorResolverByUri;
@@ -79,10 +78,6 @@ const saveForwardedCreate = async (
     return;
   }
   const [relay] = relaysResult.val;
-  if (await deps.isForwardedByUnsubscribedRelay()) {
-    getLogger().info(`Skipping a Create forwarded by an unsubscribed relay: ${note.id?.href}`);
-    return;
-  }
   if (note.attributionId?.href !== actorId.href) {
     getLogger().warn(
       `Skipping a forwarded Create whose Note author differs from the Create actor: ${note.id?.href} author=${note.attributionId?.href} actor=${actorId.href}`,

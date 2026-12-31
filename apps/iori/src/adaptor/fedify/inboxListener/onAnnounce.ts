@@ -14,8 +14,7 @@ import type {
 import type { FollowedByLocalActorResolverByActorUri } from '../../../domain/follow/follow.ts';
 import type { RemotePostAttachment, RemotePostUpserter } from '../../../domain/post/post.ts';
 import { PostId } from '../../../domain/post/postId.ts';
-import { type AcceptedRelaysResolver, Relay, type RelayResolverByActorUri } from '../../../domain/relay/relay.ts';
-import { RelayActorUri } from '../../../domain/relay/relayUri.ts';
+import type { AcceptedRelaysResolver, RelayResolverByActorUri } from '../../../domain/relay/relay.ts';
 import type { AddReceivedRepostUseCase } from '../../../useCase/addReceivedRepost.ts';
 import { isBlockedRemoteObject } from '../../../useCase/helper/isBlockedRemoteObject.ts';
 import {
@@ -42,7 +41,6 @@ export type OnAnnounceDeps = Readonly<{
   relayResolverByActorUri: RelayResolverByActorUri;
   followedByLocalActorResolverByActorUri: FollowedByLocalActorResolverByActorUri;
   acceptedRelaysResolver: AcceptedRelaysResolver;
-  isForwardedByUnsubscribedRelay: () => Promise<boolean>;
   inboxActorResolver: InboxActorResolver;
   addReceivedRepostUseCase: AddReceivedRepostUseCase;
   articleResolver: ArticleResolver;
@@ -78,10 +76,6 @@ const saveForwardedAnnounce = async (
     return;
   }
   const [relay] = relaysResult.val;
-  if (await deps.isForwardedByUnsubscribedRelay()) {
-    getLogger().info(`Skipping a Announce forwarded by an unsubscribed relay: ${activity.id?.href}`);
-    return;
-  }
 
   const documentLoader = await getSignedDocumentLoader(ctx);
   let note;
@@ -113,14 +107,12 @@ export const createOnAnnounce = (deps: OnAnnounceDeps) => async (ctx: InboxConte
   }
 
   // Check if this is from a relay server
-  const relayResult = await deps.relayResolverByActorUri.resolve({ actorUri: RelayActorUri.orThrow(actorId.href) });
-  const relay = relayResult.ok ? relayResult.val : undefined;
-  if (relay && Relay.isAccepted(relay)) {
+  const relayResult = await deps.relayResolverByActorUri.resolve({ actorUri: actorId.href });
+  if (relayResult.ok && relayResult.val && relayResult.val.status === 'accepted') {
     // This is from a relay server - process as federated timeline item
-    await processRelayAnnounce(deps, ctx, activity, relay);
+    await processRelayAnnounce(deps, ctx, activity, relayResult.val);
     return;
   }
-  const fromUnsubscribedRelay = relay !== undefined && !Relay.isSubscribed(relay);
 
   const objectId = activity.objectId;
   if (!objectId) {
@@ -135,7 +127,7 @@ export const createOnAnnounce = (deps: OnAnnounceDeps) => async (ctx: InboxConte
     ? parsed
     : undefined;
 
-  if (!localObject || fromUnsubscribedRelay) {
+  if (!localObject) {
     const followedResult = await deps.followedByLocalActorResolverByActorUri.resolve({ actorUri: actorId.href });
     if (!followedResult.ok) {
       getLogger().warn(
@@ -146,10 +138,6 @@ export const createOnAnnounce = (deps: OnAnnounceDeps) => async (ctx: InboxConte
       throw new Error(`Failed to determine whether a local actor follows ${actorId.href}`);
     }
     if (!followedResult.val) {
-      if (fromUnsubscribedRelay) {
-        getLogger().info(`Ignoring an Announce from an unsubscribed relay: ${actorId.href} (${activity.id?.href})`);
-        return;
-      }
       getLogger().info(
         `Not creating a repost for an Announce from an actor no local actor follows; trying to save it to the federated timeline as a relay-forwarded boost: ${actorId.href} (${activity.id?.href})`,
       );
@@ -305,6 +293,8 @@ export const createOnAnnounce = (deps: OnAnnounceDeps) => async (ctx: InboxConte
  * Process an Announce activity from a relay server.
  * This creates a FederatedTimelineItem for the post.
  */
+import type { Relay } from '../../../domain/relay/relay.ts';
+
 const processRelayAnnounce = async (
   deps: OnAnnounceDeps,
   ctx: InboxContext<unknown>,
