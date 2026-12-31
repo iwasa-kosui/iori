@@ -360,6 +360,7 @@ export const ArticlesScreen = () => {
                 id='article-post-id'
                 type='text'
                 value={newArticlePostId}
+                readOnly={isCreating}
                 onInput={(e) => setNewArticlePostId((e.target as HTMLInputElement).value)}
                 aria-describedby='article-post-id-hint'
                 class={inputClass}
@@ -375,6 +376,7 @@ export const ArticlesScreen = () => {
                 id='article-title'
                 type='text'
                 value={newArticleTitle}
+                readOnly={isCreating}
                 onInput={(e) => setNewArticleTitle((e.target as HTMLInputElement).value)}
                 maxLength={200}
                 class={inputClass}

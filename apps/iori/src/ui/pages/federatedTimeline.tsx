@@ -171,6 +171,7 @@ export const FederatedTimelineScreen = () => {
                 id='federated-relay-uri'
                 type='url'
                 value={relayUri}
+                readOnly={isSubscribing}
                 onInput={(e) => setRelayUri((e.target as HTMLInputElement).value)}
                 placeholder='https://relay.example.com/actor'
                 required
