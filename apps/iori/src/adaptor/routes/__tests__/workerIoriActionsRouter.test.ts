@@ -471,6 +471,19 @@ describe('GET と POST /api/iori/v1/relays', () => {
     expect(await response.json()).toMatchObject({ success: true, relay: { status: 'pending' }, follow: 'failed' });
   });
 
+  it('POST は、同じ inbox のリレーが登録済みだと、その種類のエラーを返す', async () => {
+    const t = await seedReactions('read write');
+    const relayId = t.seed.addRelay();
+    t.federation.getDocumentLoader.mockResolvedValue(
+      async () => ({ document: { id: relayActor, inbox: `https://relay.example/${relayId}/inbox` } }),
+    );
+
+    const response = await subscribe(t, t.me.bearer, { url: relayActor });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ type: 'RelayAlreadyExistsError' });
+  });
+
   it('POST はリレーのアクターを取得できないと 400 にする', async () => {
     const t = await seedReactions('write');
 

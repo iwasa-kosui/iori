@@ -36,22 +36,11 @@ describe('Relay.acceptSubscription', () => {
 });
 
 describe('Relay.resubscribe', () => {
-  it('承認済みのリレーは、承認済みのまま inbox だけを変える', () => {
+  it('承認済みのリレーは、承認済みのまま inbox と Follow の id を変える', () => {
     const accepted = relay('accepted');
 
-    expect(Relay.resubscribe(accepted, { actorUri, inboxUrl, followUri: nextFollowUri }, at(9)).aggregateState).toEqual(
-      {
-        ...accepted,
-        inboxUrl,
-      },
-    );
-  });
-
-  it('Follow の id を保存していない承認済みのリレーには、新しい id を保存する', () => {
-    const accepted = relay('accepted', { followUri: null });
-
     expect(Relay.resubscribe(accepted, { actorUri, inboxUrl, followUri: nextFollowUri }, at(9)).aggregateState)
-      .toMatchObject({ status: 'accepted', followUri: nextFollowUri });
+      .toEqual({ ...accepted, inboxUrl, followUri: nextFollowUri });
   });
 
   it('承認済みでも actor が変わったリレーは、承認待ちになる', () => {

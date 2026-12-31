@@ -25,6 +25,15 @@ describe('addRelay', () => {
     });
   });
 
+  it('同じ宛先のリレーが登録済みのときは、その旨を返す', async () => {
+    stubFetch(Response.json({ error: 'Failed', type: 'RelayAlreadyExistsError' }, { status: 400 }));
+
+    expect(await addRelay('https://relay.example/actor')).toEqual({
+      ok: false,
+      message: '同じ宛先のリレーがすでに登録されています',
+    });
+  });
+
   it.each([
     ['failed', '購読の申請をリレーに送信できませんでした。再送してください'],
     ['skipped', 'ほかの操作でリレーの状態が変わりました。もう一度お試しください'],

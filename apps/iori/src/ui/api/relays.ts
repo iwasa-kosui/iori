@@ -37,6 +37,8 @@ export const addRelay = async (url: string): Promise<RelayOutcome> => {
         ? { ok: false, message: CHANGED_MESSAGE }
         : { ok: true };
     }
+    const { type } = await response.json().catch(() => ({}));
+    if (type === 'RelayAlreadyExistsError') return { ok: false, message: '同じ宛先のリレーがすでに登録されています' };
     return {
       ok: false,
       message: response.status === 422 ? 'URL の形式が正しくありません' : 'リレーを追加できませんでした',

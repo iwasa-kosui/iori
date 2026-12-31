@@ -181,15 +181,16 @@ describe('リレーの再購読', () => {
     expect(t.rows()).toMatchObject([{ status: 'pending', followUri: second.followUri }]);
   });
 
-  it('承認済みのリレーには、保存してある id の Follow をもう一度送る', async () => {
+  it('承認済みのリレーは、承認済みのまま、保存した新しい id の Follow を送る', async () => {
     const t = setup();
     const first = await t.subscribe();
     await t.receiveAccept(first.followUri);
 
-    await t.subscribe();
+    const second = await t.subscribe();
 
-    expect(t.sent().map((follow) => follow.id?.href)).toEqual([first.followUri, first.followUri]);
-    expect(t.rows()).toMatchObject([{ status: 'accepted', followUri: first.followUri }]);
+    expect(second.followUri).not.toBe(first.followUri);
+    expect(t.sent().at(-1)?.id?.href).toBe(second.followUri);
+    expect(t.rows()).toMatchObject([{ status: 'accepted', followUri: second.followUri }]);
   });
 
   it('Follow を投入できないと、承認待ちにして失敗を返し、追加し直すと送り直す', async () => {
@@ -233,6 +234,42 @@ describe('リレーの再購読', () => {
     expect(t.sendActivity).not.toHaveBeenCalled();
   });
 
+  it('入力した URL と別の origin の id を持つ actor は受け付けず、その id のリレーを変えない', async () => {
+    const t = setup();
+    await t.subscribe();
+    const before = t.rows();
+    t.sendActivity.mockClear();
+    t.actorDocument.inbox = 'https://attacker.example/inbox';
+
+    expect(await t.request({ relayActorUri: 'https://attacker.example/actor' })).toMatchObject({
+      ok: false,
+      err: { type: 'RelayActorLookupError' },
+    });
+
+    expect(t.rows()).toEqual(before);
+    expect(t.sendActivity).not.toHaveBeenCalled();
+  });
+
+  it.each(['pending', 'accepted', 'rejected'])(
+    'inbox だけが %s のリレーと一致する actor は登録済みのエラーにし、既存の行を変えない',
+    async (status) => {
+      const t = setup();
+      await t.subscribe();
+      t.sqlite.prepare('UPDATE relays SET status = ?').run(status);
+      const before = t.rows();
+      t.sendActivity.mockClear();
+      t.actorDocument.id = 'https://relay.example/new-actor';
+
+      expect(await t.request({ relayActorUri: t.actorDocument.id })).toMatchObject({
+        ok: false,
+        err: { type: 'RelayAlreadyExistsError' },
+      });
+
+      expect(t.rows()).toEqual(before);
+      expect(t.sendActivity).not.toHaveBeenCalled();
+    },
+  );
+
   it('新しい inbox を別のリレーが使っていると、どちらの行も変えずにエラーを返す', async () => {
     const t = setup();
     await t.subscribe();
@@ -252,7 +289,7 @@ describe('リレーの再購読', () => {
     expect(t.sendActivity).not.toHaveBeenCalled();
   });
 
-  it('actor の URI が変わっても inbox が同じリレーは、既存の行を再購読する', async () => {
+  it('actor の URI が変わっても inbox が同じ解除済みのリレーは、既存の行を再購読する', async () => {
     const t = setup();
     const first = await t.subscribe();
     await t.unsubscribe(first.relayId);

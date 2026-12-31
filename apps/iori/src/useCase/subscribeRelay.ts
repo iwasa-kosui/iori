@@ -71,6 +71,10 @@ const lookupRelayActor = (
     if (!actorData.inbox || !actorData.id) {
       throw new Error('Missing inbox or id');
     }
+    // 別のサーバーの文書で、既存のリレーの宛先を書き換えさせない
+    if (new URL(actorData.id).origin !== new URL(relayActorUri).origin) {
+      throw new Error('The actor id is on another origin');
+    }
     return {
       inboxUrl: RelayInboxUrl.orThrow(actorData.inbox),
       actorUri: RelayActorUri.orThrow(actorData.id),
@@ -91,7 +95,7 @@ const create = ({
     const sameInbox = (await relayResolverByInboxUrl.resolve({ inboxUrl: actor.inboxUrl })).val;
     const from = (await relayResolverByActorUri.resolve({ actorUri: actor.actorUri })).val
       ?? (await relayResolverByActorUri.resolve({ actorUri: relayActorUri })).val
-      ?? sameInbox;
+      ?? (sameInbox !== undefined && !Relay.isSubscribed(sameInbox) ? sameInbox : undefined);
     if (sameInbox !== undefined && sameInbox.relayId !== from?.relayId) {
       return Result.err(RelayAlreadyExistsError.create({ actorUri: sameInbox.actorUri }));
     }

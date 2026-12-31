@@ -382,7 +382,10 @@ export const createWorkerIoriActionsRouter = ({
       });
       return subscribed.ok
         ? c.json({ success: true, relay: subscribed.val.relay, follow: subscribed.val.follow })
-        : c.json({ error: `Failed to subscribe to relay: ${JSON.stringify(subscribed.err)}` }, 400);
+        : c.json({
+          error: `Failed to subscribe to relay: ${JSON.stringify(subscribed.err)}`,
+          type: subscribed.err.type,
+        }, 400);
     })
     .post('/iori/v1/relays/:relayId/unsubscribe', authn.requireUser(write), async (c) => {
       if (!await isAdmin(c)) return c.json(forbidden, 403);

@@ -95,7 +95,7 @@ const resubscribe = (
 ): RelaySubscriptionRequested =>
   requested(
     relay.status === RelayStatus.Accepted && relay.actorUri === actorUri
-      ? { ...relay, inboxUrl, followUri: relay.followUri ?? followUri }
+      ? { ...relay, inboxUrl, followUri }
       : { ...relay, actorUri, inboxUrl, followUri, status: RelayStatus.Pending, acceptedAt: null },
     now,
   );
