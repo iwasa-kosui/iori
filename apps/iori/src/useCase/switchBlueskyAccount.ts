@@ -22,13 +22,13 @@ import type { BlueskyCredentialVerifier } from '../ports/blueskyCredentialVerifi
 import { resolveCurrentBlueskyAccount } from './helper/resolveCurrentBlueskyAccount.ts';
 import type { BlueskyCredentialKeyMissing, BlueskyLoginFailed } from './registerBlueskyCredential.ts';
 import type { UseCase } from './useCase.ts';
-import type { InvalidCurrentPassword, VerifyCurrentPasswordUseCase } from './verifyCurrentPassword.ts';
+import type { IdentityNotVerified, IdentityProof, VerifyIdentityUseCase } from './verifyIdentity.ts';
 
 type Input = Readonly<{
   userId: UserId;
   identifier: string;
   appPassword: string;
-  currentPassword: string;
+  proof: IdentityProof;
   fromDid: string;
   toDid: string;
 }>;
@@ -36,7 +36,7 @@ type Input = Readonly<{
 export type SwitchBlueskyAccountError =
   | BlueskyAccountLinkedElsewhere
   | BlueskyCredentialKeyMissing
-  | InvalidCurrentPassword
+  | IdentityNotVerified
   | BlueskyLoginFailed
   | BlueskyDidChanged
   | BlueskyAccountSwitchInProgress;
@@ -45,7 +45,7 @@ export type SwitchBlueskyAccountUseCase = UseCase<Input, BlueskyAccountSwitchVie
 
 type Deps = Readonly<{
   cipherFor: BlueskyCredentialCipherFactory | undefined;
-  verifyCurrentPassword: VerifyCurrentPasswordUseCase;
+  verifyIdentity: VerifyIdentityUseCase;
   verifier: BlueskyCredentialVerifier;
   storedResolver: BlueskyStoredCredentialResolver;
   linkedUserIdResolver: BlueskyCredentialUserIdResolverByDid;
@@ -57,7 +57,7 @@ type Deps = Readonly<{
 
 const create = ({
   cipherFor,
-  verifyCurrentPassword,
+  verifyIdentity,
   verifier,
   storedResolver,
   linkedUserIdResolver,
@@ -74,7 +74,11 @@ const create = ({
     if (cipherFor === undefined) {
       return RA.err({ type: 'BlueskyCredentialKeyMissing', message: 'Credential key is not configured.' });
     }
-    const verified = await verifyCurrentPassword.run({ userId: input.userId, password: input.currentPassword });
+    const verified = await verifyIdentity.run({
+      userId: input.userId,
+      purpose: 'switchBlueskyAccount',
+      proof: input.proof,
+    });
     if (!verified.ok) return RA.err(verified.err);
     const switching = await accountSwitchResolver.resolve();
     if (switching.ok && switching.val !== undefined) return RA.err(BlueskyAccountSwitchInProgress.create());

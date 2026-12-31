@@ -26,6 +26,7 @@ import type { BlueskyCredentialVerifier } from '../ports/blueskyCredentialVerifi
 import { createBlueskyCredentialRegisteredStore } from '../runtime/blueskyCredential.ts';
 import { RegisterBlueskyCredentialUseCase } from './registerBlueskyCredential.ts';
 import { VerifyCurrentPasswordUseCase } from './verifyCurrentPassword.ts';
+import { VerifyIdentityUseCase } from './verifyIdentity.ts';
 
 const USER_ID = UserId.orThrow('00000000-0000-4000-8000-000000000001');
 const OTHER_USER_ID = UserId.orThrow('00000000-0000-4000-8000-000000000002');
@@ -95,9 +96,12 @@ const setup = async (options: {
   const storedResolver = createD1BlueskyStoredCredentialResolver(db, USER_ID);
   const useCase = RegisterBlueskyCredentialUseCase.create({
     cipherFor,
-    verifyCurrentPassword: VerifyCurrentPasswordUseCase.create({
-      userPasswordResolver: createD1UserPasswordResolver(db),
-      argon2idDerive: fakeDerive,
+    verifyIdentity: VerifyIdentityUseCase.create({
+      verifyCurrentPassword: VerifyCurrentPasswordUseCase.create({
+        userPasswordResolver: createD1UserPasswordResolver(db),
+        argon2idDerive: fakeDerive,
+      }),
+      verifyPasskeyReauthentication: { run: () => Promise.reject(new Error('unexpected passkey proof')) },
     }),
     verifier,
     storedResolver,
@@ -111,7 +115,7 @@ const setup = async (options: {
     userId: USER_ID,
     identifier: 'alice.bsky.social',
     appPassword: 'abcd-efgh-ijkl-mnop',
-    currentPassword: PASSWORD,
+    proof: { kind: 'password' as const, password: PASSWORD },
   };
   const credentialRows = () => sqlite.prepare('SELECT * FROM bluesky_credentials').all();
   const sessionRows = () => sqlite.prepare('SELECT * FROM bluesky_sessions').all();
@@ -154,7 +158,7 @@ describe('RegisterBlueskyCredentialUseCase', () => {
   it('iori のパスワードが違うと、Bluesky を呼ばず保存しない', async () => {
     const t = await setup();
 
-    const result = await t.useCase.run({ ...t.input, currentPassword: 'wrong-password-value' });
+    const result = await t.useCase.run({ ...t.input, proof: { kind: 'password', password: 'wrong-password-value' } });
 
     expect(result).toMatchObject({ ok: false, err: { type: 'InvalidCurrentPassword' } });
     expect(t.verifier.login).not.toHaveBeenCalled();
@@ -164,7 +168,7 @@ describe('RegisterBlueskyCredentialUseCase', () => {
   it('16 文字に満たないパスワードも違うものとして扱う', async () => {
     const t = await setup();
 
-    expect(await t.useCase.run({ ...t.input, currentPassword: 'short' })).toMatchObject({
+    expect(await t.useCase.run({ ...t.input, proof: { kind: 'password', password: 'short' } })).toMatchObject({
       ok: false,
       err: { type: 'InvalidCurrentPassword' },
     });
@@ -206,7 +210,7 @@ describe('RegisterBlueskyCredentialUseCase', () => {
     const t = await setup();
     insertBlueskyAccountSwitch(t.sqlite, USER_ID);
 
-    const wrong = await t.useCase.run({ ...t.input, currentPassword: 'wrong-password-value' });
+    const wrong = await t.useCase.run({ ...t.input, proof: { kind: 'password', password: 'wrong-password-value' } });
     const result = await t.useCase.run(t.input);
 
     expect(wrong).toMatchObject({ ok: false, err: { type: 'InvalidCurrentPassword' } });

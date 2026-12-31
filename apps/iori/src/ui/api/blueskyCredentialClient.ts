@@ -1,6 +1,7 @@
 import z from 'zod/v4';
 
 import { isMastodonApiError, toApiError } from './mastodonClient.ts';
+import type { PasskeyAssertionBody } from './passwordClient.ts';
 
 const CREDENTIAL_PATH = '/api/iori/v1/bluesky/credential';
 const ACCOUNT_SWITCH_PATH = '/api/iori/v1/bluesky/account-switch';
@@ -55,21 +56,15 @@ const accountSwitchStateZodType = z.discriminatedUnion('state', [
 
 export type BlueskyAccountSwitchState = z.infer<typeof accountSwitchStateZodType>;
 
-export type BlueskyAccountSwitchInput = Readonly<{
-  identifier: string;
-  appPassword: string;
-  currentPassword: string;
-  fromDid: string;
-  toDid: string;
-}>;
+/** パスワードがある利用者は currentPassword、無い利用者は passkey を送る */
+export type BlueskyIdentityProof = Readonly<{ currentPassword?: string; passkey?: PasskeyAssertionBody }>;
 
-export type BlueskyCredentialInput = Readonly<{
-  identifier: string;
-  appPassword: string;
-  currentPassword: string;
-}>;
+export type BlueskyCredentialInput = Readonly<{ identifier: string; appPassword: string }> & BlueskyIdentityProof;
+
+export type BlueskyAccountSwitchInput = BlueskyCredentialInput & Readonly<{ fromDid: string; toDid: string }>;
 
 const SAVE_FAILED_MESSAGE = '保存できませんでした。';
+const INVALID_PASSKEY_MESSAGE = 'パスキーで本人確認ができませんでした。';
 const KEY_MISSING_MESSAGE = '登録するにはサーバーの設定が必要です。';
 const SWITCH_IN_PROGRESS_MESSAGE = 'アカウントの切り替え中です。完了するまでお待ちください。';
 const SWITCH_FAILED_MESSAGE = '切り替えられませんでした。';
@@ -78,6 +73,7 @@ const LINKED_ELSEWHERE_MESSAGE = 'この Bluesky アカウントは、ほかの�
 
 const SAVE_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   invalid_password: 'iori のパスワードが違います。',
+  invalid_passkey: INVALID_PASSKEY_MESSAGE,
   bluesky_login_failed: 'Bluesky にログインできませんでした。ハンドルとアプリパスワードを確認してください。',
   switch_in_progress: SWITCH_IN_PROGRESS_MESSAGE,
   credential_key_missing: KEY_MISSING_MESSAGE,
@@ -99,6 +95,7 @@ export const blueskyCredentialDeleteFailureMessage = (error: unknown): string =>
 
 const SWITCH_FAILURE_MESSAGES: Readonly<Record<string, string>> = {
   invalid_password: 'iori のパスワードが違います。',
+  invalid_passkey: INVALID_PASSKEY_MESSAGE,
   bluesky_login_failed: 'Bluesky にログインできませんでした。ハンドルとアプリパスワードを確認してください。',
   did_changed: 'アカウントの状態が変わりました。もう一度やり直してください。',
   switch_in_progress: SWITCH_IN_PROGRESS_MESSAGE,
@@ -200,6 +197,7 @@ export const saveBlueskyCredential = (input: BlueskyCredentialInput): Promise<Bl
     identifier: input.identifier,
     appPassword: input.appPassword,
     currentPassword: input.currentPassword,
+    passkey: input.passkey,
   });
 
 export const deleteBlueskyCredential = (): Promise<BlueskyCredentialStatus> => send('DELETE');
@@ -216,6 +214,7 @@ export const startBlueskyAccountSwitch = async (input: BlueskyAccountSwitchInput
       identifier: input.identifier,
       appPassword: input.appPassword,
       currentPassword: input.currentPassword,
+      passkey: input.passkey,
       fromDid: input.fromDid,
       toDid: input.toDid,
     }),

@@ -1,20 +1,10 @@
 import { useEffect, useState } from 'hono/jsx';
 
+import { subscribeThisDevice, syncThisDevice } from '../api/pushResubscribe.ts';
 import { focusTitleIfLost } from './settings/focus.ts';
 import { rowPaddingClass, SettingRow } from './settings/SettingRow.tsx';
 import { secondaryButtonClass } from './styles.ts';
 import { showToast } from './toast.ts';
-
-const urlBase64ToUint8Array = (base64String: string) => {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; ++i) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
-};
 
 const isIOS = () => {
   return /iPad|iPhone|iPod/.test(navigator.userAgent)
@@ -48,10 +38,7 @@ export const PushSubscriptionSection = () => {
       }
 
       try {
-        // ready は Service Worker を登録するまで解決しないので、登録済みのものだけを調べる
-        const registration = await navigator.serviceWorker.getRegistration();
-        const subscription = await registration?.pushManager.getSubscription();
-        setPushStatus(subscription ? 'subscribed' : 'available');
+        setPushStatus(await syncThisDevice() === 'subscribed' ? 'subscribed' : 'available');
       } catch {
         setPushStatus('available');
       }
@@ -62,21 +49,7 @@ export const PushSubscriptionSection = () => {
   const handleSubscribe = async () => {
     setIsSubscribing(true);
     try {
-      const registration = await navigator.serviceWorker.register('/sw.js');
-      const response = await fetch('/api/v1/push/vapid-public-key');
-      const { publicKey } = await response.json();
-
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
-      });
-
-      await fetch('/api/iori/v1/push/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(subscription.toJSON()),
-      });
-
+      await subscribeThisDevice();
       setPushStatus('subscribed');
       showToast('保存しました');
       focusTitleIfLost();

@@ -97,8 +97,18 @@ const verifyPassword =
     return equalBytes(expected, actual);
   };
 
+const UNMATCHABLE: HashedPassword = { ...CONFIG, nonceHex: '0'.repeat(32), tagHex: '0'.repeat(128) };
+
+// パスワードの有無が処理時間から分からないように、無いときも同じ設定で導出する
+const verifyStoredPassword =
+  (derive: Argon2idDerive) => async (stored: HashedPassword | undefined, password: Password): Promise<boolean> => {
+    const matched = await verifyPassword(derive)(stored ?? UNMATCHABLE, password);
+    return stored !== undefined && matched;
+  };
+
 export const Password = {
   ...schema,
   hashPassword,
   verifyPassword,
+  verifyStoredPassword,
 } as const;

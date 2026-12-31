@@ -30,6 +30,16 @@ import { createD1ArticleWithDependentsDeletedStore } from '../adaptor/d1/article
 import { createD1PublishedArticlesWithAuthorResolver } from '../adaptor/d1/article/publishedArticlesWithAuthorResolver.ts';
 import { createD1ArticleBodyResolver } from '../adaptor/d1/articleBody/articleBodyResolver.ts';
 import { createD1ArticleBodyWrittenStore } from '../adaptor/d1/articleBody/articleBodyWrittenStore.ts';
+import { createD1AccountAuthenticationResolver } from '../adaptor/d1/authentication/accountAuthenticationResolver.ts';
+import { createD1PasswordRemovedStore } from '../adaptor/d1/authentication/passwordRemovedStore.ts';
+import { createD1PasswordRestoredStore } from '../adaptor/d1/authentication/passwordRestoredStore.ts';
+import { createD1PasswordSessionStartedStore } from '../adaptor/d1/authentication/passwordSessionStartedStore.ts';
+import { createD1RecoveryAttemptReserver } from '../adaptor/d1/authentication/recoveryAttemptReserver.ts';
+import { createD1RecoveryCodesConfirmedStore } from '../adaptor/d1/authentication/recoveryCodesConfirmedStore.ts';
+import { createD1RecoveryCodesReissuedStore } from '../adaptor/d1/authentication/recoveryCodesReissuedStore.ts';
+import { createD1RecoveryCodeStatusResolver } from '../adaptor/d1/authentication/recoveryCodeStatusResolver.ts';
+import { createD1RecoveryRegistrationGrantResolver } from '../adaptor/d1/authentication/recoveryRegistrationGrantResolver.ts';
+import { createD1RecoverySignInStore } from '../adaptor/d1/authentication/recoverySignInStore.ts';
 import { createD1BlockCreatedStore } from '../adaptor/d1/block/blockCreatedStore.ts';
 import { createD1BlockDeletedStore } from '../adaptor/d1/block/blockDeletedStore.ts';
 import { createD1BlockedActorsResolverByUserIdWithPagination } from '../adaptor/d1/block/blockedActorsResolverByUserIdWithPagination.ts';
@@ -232,6 +242,7 @@ import { ChangeDigestTopicMaterialWindowUseCase } from '../useCase/changeDigestT
 import { ChangeFeedSourceEnabledUseCase } from '../useCase/changeFeedSourceEnabled.ts';
 import { ChangeRegistrationModeUseCase } from '../useCase/changeRegistrationMode.ts';
 import { ClearNotificationsUseCase } from '../useCase/clearNotifications.ts';
+import { ConfirmRecoveryCodesUseCase } from '../useCase/confirmRecoveryCodes.ts';
 import { CreateAccountByAdminUseCase } from '../useCase/createAccountByAdmin.ts';
 import { CreateArticleUseCase } from '../useCase/createArticle.ts';
 import { CreateArticleWithBodyUseCase } from '../useCase/createArticleWithBody.ts';
@@ -260,7 +271,9 @@ import { GetArticleWithThreadUseCase } from '../useCase/getArticleWithThread.ts'
 import { GetInstanceSettingsUseCase } from '../useCase/getInstanceSettings.ts';
 import { GetMediaUploadUseCase } from '../useCase/getMediaUpload.ts';
 import { GetPostInteractionsUseCase } from '../useCase/getPostInteractions.ts';
+import { GetPushRegistrationUseCase } from '../useCase/getPushRegistration.ts';
 import { GetRegistrationModeUseCase } from '../useCase/getRegistrationMode.ts';
+import { GetSignInMethodsUseCase } from '../useCase/getSignInMethods.ts';
 import { createGetTimelineUseCase } from '../useCase/getTimeline.ts';
 import { notifyMentions } from '../useCase/helper/notifyMentions.ts';
 import { IsInstanceAdmin } from '../useCase/isInstanceAdmin.ts';
@@ -273,9 +286,12 @@ import { ListRemoteActorFollowsUseCase } from '../useCase/listRemoteActorFollows
 import { PreviewDigestTopicsUseCase } from '../useCase/previewDigestTopics.ts';
 import { PublishArticleUseCase } from '../useCase/publishArticle.ts';
 import { RegisterOAuthApplicationUseCase } from '../useCase/registerOAuthApplication.ts';
+import { ReissueRecoveryCodesUseCase } from '../useCase/reissueRecoveryCodes.ts';
 import { RemoveBlockedInboxDomainUseCase } from '../useCase/removeBlockedInboxDomain.ts';
+import { RemovePasswordUseCase } from '../useCase/removePassword.ts';
 import { ResolveRemoteAccountUseCase } from '../useCase/resolveRemoteAccount.ts';
 import { ResolveRemotePostUseCase } from '../useCase/resolveRemotePost.ts';
+import { RestorePasswordUseCase } from '../useCase/restorePassword.ts';
 import { RevokeRegistrationInviteUseCase } from '../useCase/revokeRegistrationInvite.ts';
 import { RevokeTokenUseCase } from '../useCase/revokeToken.ts';
 import { SaveDigestSubscriptionUseCase } from '../useCase/saveDigestSubscription.ts';
@@ -287,9 +303,11 @@ import { SendLikeUseCase } from '../useCase/sendLike.ts';
 import { SendReplyUseCase } from '../useCase/sendReply.ts';
 import { SendRepostUseCase } from '../useCase/sendRepost.ts';
 import { createSignInUseCase } from '../useCase/signIn.ts';
+import { SignInWithRecoveryCodeUseCase } from '../useCase/signInWithRecoveryCode.ts';
 import { SignOutUseCase } from '../useCase/signOut.ts';
 import { createSignUpUseCase } from '../useCase/signUp.ts';
 import { StartPasskeyAuthenticationUseCase } from '../useCase/startPasskeyAuthentication.ts';
+import { StartPasskeyReauthenticationUseCase } from '../useCase/startPasskeyReauthentication.ts';
 import { StartPasskeyRegistrationUseCase } from '../useCase/startPasskeyRegistration.ts';
 import { SubscribePushUseCase } from '../useCase/subscribePush.ts';
 import { SubscribeRelayUseCase } from '../useCase/subscribeRelay.ts';
@@ -310,6 +328,8 @@ import { UpdateProfileUseCase } from '../useCase/updateProfile.ts';
 import { UploadMediaUseCase } from '../useCase/uploadMedia.ts';
 import { ValidateAuthorizationRequestUseCase } from '../useCase/validateAuthorizationRequest.ts';
 import { VerifyAccessTokenUseCase } from '../useCase/verifyAccessToken.ts';
+import { VerifyCurrentPasswordUseCase } from '../useCase/verifyCurrentPassword.ts';
+import { VerifyIdentityUseCase } from '../useCase/verifyIdentity.ts';
 import { VotePollUseCase } from '../useCase/votePoll.ts';
 import type { IoriWorkerEnv } from '../workerEnv.ts';
 import { resolveAiAgentBotRunner } from './aiAgentBot.ts';
@@ -323,6 +343,7 @@ import { createBlueskyCrosspostUseCases, resolveBlueskyCrosspostConfig } from '.
 import { createBlueskyModerationRuntimePorts } from './blueskyModeration.ts';
 import { createBlueskyProfileRuntimePorts } from './blueskyProfile.ts';
 import { createBlueskyTimelineRuntimePorts, resolveBlueskyTimelineConfig } from './blueskyTimeline.ts';
+import { createD1VerifyPasskeyReauthentication } from './passkeyReauthentication.ts';
 import type { WorkerRuntimePorts } from './ports.ts';
 import { createWorkerBlockActions, createWorkerFollowActions } from './workerCoreUseCases.ts';
 import { createWorkerReportAction } from './workerReportActions.ts';
@@ -354,6 +375,16 @@ export const createWorkerRuntimePorts = async (
   const passkeyCredentialResolverByCredentialId = createD1PasskeyCredentialResolverByCredentialId(db);
   const webAuthnChallengeIssuedStore = createD1WebAuthnChallengeIssuedStore(db);
   const webAuthnChallengeConsumer = createD1WebAuthnChallengeConsumer(db);
+  const accountAuthenticationResolver = createD1AccountAuthenticationResolver(db);
+  const recoveryRegistrationGrantResolver = createD1RecoveryRegistrationGrantResolver(db);
+  const verifyPasskeyReauthentication = createD1VerifyPasskeyReauthentication(db, env.ORIGIN);
+  const verifyIdentity = VerifyIdentityUseCase.create({
+    verifyCurrentPassword: VerifyCurrentPasswordUseCase.create({
+      userPasswordResolver: createD1UserPasswordResolver(db),
+      argon2idDerive: lazyWorkerArgon2idDerive,
+    }),
+    verifyPasskeyReauthentication,
+  });
   const actorResolverByUserId = createD1ActorResolverByUserId(db);
   const markersResolverByUserId = createD1MarkersResolverByUserId(db);
   const mutedActorIdsResolverByUserId = createD1MutedOrBlockedActorIdsResolverByUserId(db);
@@ -504,21 +535,59 @@ export const createWorkerRuntimePorts = async (
       signInUseCase: createSignInUseCase({
         userResolverByUsername: createD1UserResolverByUsername(db),
         userPasswordResolver: createD1UserPasswordResolver(db),
-        sessionStartedStore: createD1SessionStartedStore(db),
+        sessionStartedStore: createD1PasswordSessionStartedStore(db),
         argon2idDerive: lazyWorkerArgon2idDerive,
       }),
       signOutUseCase: SignOutUseCase.create({
         sessionResolver,
         sessionEndedStore: createD1SessionEndedStore(db),
       }),
+      signInWithRecoveryCodeUseCase: SignInWithRecoveryCodeUseCase.create({
+        userResolverByUsername: createD1UserResolverByUsername(db),
+        recoveryAttemptReserver: createD1RecoveryAttemptReserver(db),
+        recoverySignInStore: createD1RecoverySignInStore(db),
+        onAttemptsExceeded: (userId) =>
+          console.warn(JSON.stringify({ event: 'recovery_sign_in_attempts_exceeded', userId })),
+      }),
+    },
+    password: {
+      getSignInMethodsUseCase: GetSignInMethodsUseCase.create({
+        accountAuthenticationResolver,
+        recoveryCodeStatusResolver: createD1RecoveryCodeStatusResolver(db),
+        recoveryRegistrationGrantResolver,
+      }),
+      startPasskeyReauthenticationUseCase: StartPasskeyReauthenticationUseCase.create({
+        passkeyCredentialsResolverByUserId,
+        webAuthnChallengeIssuedStore,
+        rpId,
+      }),
+      removePasswordUseCase: RemovePasswordUseCase.create({
+        verifyPasskeyReauthentication,
+        accountAuthenticationResolver,
+        passwordRemovedStore: createD1PasswordRemovedStore(db),
+      }),
+      reissueRecoveryCodesUseCase: ReissueRecoveryCodesUseCase.create({
+        verifyPasskeyReauthentication,
+        accountAuthenticationResolver,
+        recoveryCodesReissuedStore: createD1RecoveryCodesReissuedStore(db),
+      }),
+      restorePasswordUseCase: RestorePasswordUseCase.create({
+        verifyPasskeyReauthentication,
+        accountAuthenticationResolver,
+        passwordRestoredStore: createD1PasswordRestoredStore(db),
+        argon2idDerive: lazyWorkerArgon2idDerive,
+      }),
+      confirmRecoveryCodesUseCase: ConfirmRecoveryCodesUseCase.create({
+        recoveryCodesConfirmedStore: createD1RecoveryCodesConfirmedStore(db),
+      }),
     },
     passkey: {
       startPasskeyRegistrationUseCase: StartPasskeyRegistrationUseCase.create({
         userResolver,
-        userPasswordResolver: createD1UserPasswordResolver(db),
+        verifyIdentity,
+        recoveryRegistrationGrantResolver,
         passkeyCredentialsResolverByUserId,
         webAuthnChallengeIssuedStore,
-        argon2idDerive: lazyWorkerArgon2idDerive,
         rpId,
       }),
       finishPasskeyRegistrationUseCase: FinishPasskeyRegistrationUseCase.create({
@@ -544,6 +613,7 @@ export const createWorkerRuntimePorts = async (
       deletePasskeyUseCase: DeletePasskeyUseCase.create({
         passkeyCredentialResolverByCredentialId,
         passkeyDeletedStore: createD1PasskeyDeletedStore(db),
+        accountAuthenticationResolver,
       }),
     },
     oauth: {
@@ -732,6 +802,7 @@ export const createWorkerRuntimePorts = async (
       forUser: async (userId) =>
         createBlueskyCredentialRuntimePorts(await blueskyAccounts.configFor(userId), db, {
           argon2idDerive: lazyWorkerArgon2idDerive,
+          origin: env.ORIGIN,
         }),
     },
     digest: {
@@ -1158,9 +1229,11 @@ export const createWorkerRuntimePorts = async (
       postVersionsResolver: createD1PostVersionsResolverByPostId(db),
       deletePostUseCase,
       subscribePushUseCase: SubscribePushUseCase.create({
-        sessionResolver,
         userResolver,
         pushSubscriptionCreatedStore: createD1PushSubscriptionCreatedStore(db),
+        pushSubscriptionResolverByEndpoint: createD1PushSubscriptionResolverByEndpoint(db),
+      }),
+      getPushRegistrationUseCase: GetPushRegistrationUseCase.create({
         pushSubscriptionResolverByEndpoint: createD1PushSubscriptionResolverByEndpoint(db),
       }),
       ...followActions,

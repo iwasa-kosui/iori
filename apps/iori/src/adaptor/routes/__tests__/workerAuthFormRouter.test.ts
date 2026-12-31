@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
 
 import { nobleArgon2idDerive } from '../../../domain/password/argon2idDerive.ts';
+import { RecoverySignInRejectedError } from '../../../domain/recoveryCode/recoverySignIn.ts';
 import { OwnerInviteCode } from '../../../domain/registration/ownerInviteCode.ts';
 import { InvalidInviteError } from '../../../domain/registration/registrationInvite.ts';
 import { SessionId } from '../../../domain/session/sessionId.ts';
@@ -389,5 +390,41 @@ describe('createWorkerAuthFormRouter', () => {
       expect(cookie).toContain('Path=/');
       expect(cookie).toContain('Secure');
     });
+  });
+});
+
+describe('POST /auth/recovery-sign-in', () => {
+  const fields = { username: 'kosui', code: '0000-0000-0000-0000' };
+
+  it('成功するとセッション Cookie を発行し、アカウントの設定へ移す', async () => {
+    const signInWithRecoveryCodeUseCase = { run: vi.fn(async () => RA.ok({ sessionId: SessionId.generate() })) };
+    const { app } = createApp({ signInWithRecoveryCodeUseCase } as never);
+
+    const response = await post(app, '/auth/recovery-sign-in', fields, { Origin: ORIGIN });
+
+    expect(response.headers.get('Location')).toBe('/settings/account');
+    expect(response.headers.getSetCookie().some((cookie) => cookie.startsWith('sessionId='))).toBe(true);
+  });
+
+  it('失敗すると理由を区別せずログイン画面へ戻し、Cookie を発行しない', async () => {
+    const signInWithRecoveryCodeUseCase = {
+      run: vi.fn(async () => RA.err(RecoverySignInRejectedError.create())),
+    };
+    const { app } = createApp({ signInWithRecoveryCodeUseCase } as never);
+
+    const response = await post(app, '/auth/recovery-sign-in', fields, { Origin: ORIGIN });
+
+    expect(response.headers.get('Location')).toBe('/sign-in?error=invalid_recovery_code');
+    expect(response.headers.getSetCookie()).toEqual([]);
+  });
+
+  it('別のオリジンからは 403 にする', async () => {
+    const signInWithRecoveryCodeUseCase = { run: vi.fn() };
+    const { app } = createApp({ signInWithRecoveryCodeUseCase } as never);
+
+    const response = await post(app, '/auth/recovery-sign-in', fields, { Origin: 'https://evil.example' });
+
+    expect(response.status).toBe(403);
+    expect(signInWithRecoveryCodeUseCase.run).not.toHaveBeenCalled();
   });
 });

@@ -31,6 +31,7 @@ import { UserId } from '../src/domain/user/userId.ts';
 import { createBlueskyCredentialRegisteredStore } from '../src/runtime/blueskyCredential.ts';
 import { RegisterBlueskyCredentialUseCase } from '../src/useCase/registerBlueskyCredential.ts';
 import { VerifyCurrentPasswordUseCase } from '../src/useCase/verifyCurrentPassword.ts';
+import { VerifyIdentityUseCase } from '../src/useCase/verifyIdentity.ts';
 
 const db = createD1Db(env.DB);
 const userId = UserId.orThrow(crypto.randomUUID());
@@ -177,9 +178,12 @@ describe('アプリパスワードの登録', () => {
       cipherFor,
       useCase: RegisterBlueskyCredentialUseCase.create({
         cipherFor,
-        verifyCurrentPassword: VerifyCurrentPasswordUseCase.create({
-          userPasswordResolver: createD1UserPasswordResolver(db),
-          argon2idDerive: fakeDerive,
+        verifyIdentity: VerifyIdentityUseCase.create({
+          verifyCurrentPassword: VerifyCurrentPasswordUseCase.create({
+            userPasswordResolver: createD1UserPasswordResolver(db),
+            argon2idDerive: fakeDerive,
+          }),
+          verifyPasskeyReauthentication: { run: () => Promise.reject(new Error('unexpected passkey proof')) },
         }),
         verifier: { login, probeChat: async () => false, logout: async () => undefined },
         storedResolver: createD1BlueskyStoredCredentialResolver(db, userId),
@@ -195,7 +199,7 @@ describe('アプリパスワードの登録', () => {
     userId,
     identifier: 'alice.bsky.social',
     appPassword: 'abcd-efgh-ijkl-mnop',
-    currentPassword: PASSWORD,
+    proof: { kind: 'password' as const, password: PASSWORD },
   };
 
   it('成功すると、暗号化した行を保存し、bluesky_sessions を上書きし、bluesky_login_failures を消す', async () => {

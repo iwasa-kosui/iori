@@ -1,9 +1,12 @@
+import type { RA } from '@iwasa-kosui/result';
 import z from 'zod/v4';
 
 import { Schema } from '../../helper/schema.ts';
 import { AggregateEvent, type DomainEvent } from '../aggregate/event.ts';
 import type { Agg } from '../aggregate/index.ts';
 import type { Instant } from '../instant/instant.ts';
+import type { AccessTokenId } from '../oauth/ids.ts';
+import type { SessionId } from '../session/sessionId.ts';
 import { UserId } from '../user/userId.ts';
 import { PushSubscriptionId } from './pushSubscriptionId.ts';
 
@@ -87,13 +90,41 @@ const deleteSubscription = (
   );
 };
 
-export type PushSubscriptionCreatedStore = Agg.SingleEventStore<PushSubscriptionCreated>;
+/** 購読を要求した認証 */
+export type PushSubscriptionCredential =
+  | Readonly<{ kind: 'session'; sessionId: SessionId }>
+  | Readonly<{ kind: 'accessToken'; accessTokenId: AccessTokenId }>;
+
+export type PushSubscriptionCredentialRevokedError = Readonly<{
+  type: 'PushSubscriptionCredentialRevokedError';
+  message: string;
+}>;
+export const PushSubscriptionCredentialRevokedError = {
+  create: (): PushSubscriptionCredentialRevokedError => ({
+    type: 'PushSubscriptionCredentialRevokedError',
+    message: 'The session or access token has been revoked.',
+  }),
+} as const;
+
+/** 購読の途中で失効した認証の購読は保存しない */
+export type PushSubscriptionCreatedStore = Readonly<{
+  store: (
+    creation: Readonly<{ created: PushSubscriptionCreated; credential: PushSubscriptionCredential }>,
+  ) => RA<void, PushSubscriptionCredentialRevokedError>;
+}>;
 export type PushSubscriptionsResolverByUserId = Agg.Resolver<UserId, PushSubscription[]>;
 export type PushSubscriptionResolverByEndpoint = Agg.Resolver<string, PushSubscription | undefined>;
+
+/** ほかの利用者の購読は、無いものとして扱う */
+const registrationFor = (subscription: PushSubscription | undefined, userId: UserId) =>
+  subscription?.userId === userId ? 'registered' as const : 'absent' as const;
+
+export type PushRegistration = ReturnType<typeof registrationFor>;
 
 export const PushSubscription = {
   ...schema,
   createSubscription,
   deleteSubscription,
   toAggregateId,
+  registrationFor,
 } as const;

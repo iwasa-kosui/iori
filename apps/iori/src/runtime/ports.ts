@@ -76,6 +76,7 @@ import type { ChangeDigestTopicMaterialWindowUseCase } from '../useCase/changeDi
 import type { ChangeFeedSourceEnabledUseCase } from '../useCase/changeFeedSourceEnabled.ts';
 import type { ChangeRegistrationModeUseCase } from '../useCase/changeRegistrationMode.ts';
 import type { ClearNotificationsUseCase } from '../useCase/clearNotifications.ts';
+import type { ConfirmRecoveryCodesUseCase } from '../useCase/confirmRecoveryCodes.ts';
 import type { CreateAccountByAdminUseCase } from '../useCase/createAccountByAdmin.ts';
 import type { CreateArticleUseCase } from '../useCase/createArticle.ts';
 import type { CreateArticleWithBodyUseCase } from '../useCase/createArticleWithBody.ts';
@@ -101,7 +102,9 @@ import type { GetArticleWithThreadUseCase } from '../useCase/getArticleWithThrea
 import type { GetInstanceSettingsUseCase } from '../useCase/getInstanceSettings.ts';
 import type { GetMediaUploadUseCase } from '../useCase/getMediaUpload.ts';
 import type { GetPostInteractionsUseCase } from '../useCase/getPostInteractions.ts';
+import type { GetPushRegistrationUseCase } from '../useCase/getPushRegistration.ts';
 import type { GetRegistrationModeUseCase } from '../useCase/getRegistrationMode.ts';
+import type { GetSignInMethodsUseCase } from '../useCase/getSignInMethods.ts';
 import type { createGetTimelineUseCase } from '../useCase/getTimeline.ts';
 import type { IsInstanceAdmin } from '../useCase/isInstanceAdmin.ts';
 import type { IssueAuthorizationCodeUseCase } from '../useCase/issueAuthorizationCode.ts';
@@ -113,9 +116,12 @@ import type { ListRemoteActorFollowsUseCase } from '../useCase/listRemoteActorFo
 import type { PreviewDigestTopicsUseCase } from '../useCase/previewDigestTopics.ts';
 import type { PublishArticleUseCase } from '../useCase/publishArticle.ts';
 import type { RegisterOAuthApplicationUseCase } from '../useCase/registerOAuthApplication.ts';
+import type { ReissueRecoveryCodesUseCase } from '../useCase/reissueRecoveryCodes.ts';
 import type { RemoveBlockedInboxDomainUseCase } from '../useCase/removeBlockedInboxDomain.ts';
+import type { RemovePasswordUseCase } from '../useCase/removePassword.ts';
 import type { ResolveRemoteAccountUseCase } from '../useCase/resolveRemoteAccount.ts';
 import type { ResolveRemotePostUseCase } from '../useCase/resolveRemotePost.ts';
+import type { RestorePasswordUseCase } from '../useCase/restorePassword.ts';
 import type { RevokeRegistrationInviteUseCase } from '../useCase/revokeRegistrationInvite.ts';
 import type { RevokeTokenUseCase } from '../useCase/revokeToken.ts';
 import type { SaveDigestSubscriptionUseCase } from '../useCase/saveDigestSubscription.ts';
@@ -127,9 +133,11 @@ import type { SendLikeUseCase } from '../useCase/sendLike.ts';
 import type { SendReplyUseCase } from '../useCase/sendReply.ts';
 import type { SendRepostUseCase } from '../useCase/sendRepost.ts';
 import type { createSignInUseCase } from '../useCase/signIn.ts';
+import type { SignInWithRecoveryCodeUseCase } from '../useCase/signInWithRecoveryCode.ts';
 import type { SignOutUseCase } from '../useCase/signOut.ts';
 import type { createSignUpUseCase } from '../useCase/signUp.ts';
 import type { StartPasskeyAuthenticationUseCase } from '../useCase/startPasskeyAuthentication.ts';
+import type { StartPasskeyReauthenticationUseCase } from '../useCase/startPasskeyReauthentication.ts';
 import type { StartPasskeyRegistrationUseCase } from '../useCase/startPasskeyRegistration.ts';
 import type { SubscribePushUseCase } from '../useCase/subscribePush.ts';
 import type { SubscribeRelayUseCase } from '../useCase/subscribeRelay.ts';
@@ -170,7 +178,18 @@ export type UploadObjectStore = ReturnType<typeof createPostImageR2ObjectStore>;
 export type IoriAuthRuntimePorts = Readonly<{
   signInUseCase: ReturnType<typeof createSignInUseCase>;
   signOutUseCase: SignOutUseCase;
+  signInWithRecoveryCodeUseCase: SignInWithRecoveryCodeUseCase;
 }>;
+
+export type IoriPasswordRuntimePorts = Readonly<{
+  getSignInMethodsUseCase: GetSignInMethodsUseCase;
+  startPasskeyReauthenticationUseCase: StartPasskeyReauthenticationUseCase;
+  removePasswordUseCase: RemovePasswordUseCase;
+  reissueRecoveryCodesUseCase: ReissueRecoveryCodesUseCase;
+  restorePasswordUseCase: RestorePasswordUseCase;
+  confirmRecoveryCodesUseCase: ConfirmRecoveryCodesUseCase;
+}>;
+
 export type IoriPasskeyRuntimePorts = Readonly<{
   startPasskeyRegistrationUseCase: StartPasskeyRegistrationUseCase;
   finishPasskeyRegistrationUseCase: FinishPasskeyRegistrationUseCase;
@@ -350,6 +369,7 @@ export type IoriCoreRuntimePorts = Readonly<{
   postVersionsResolver: PostVersionsResolverByPostId;
   deletePostUseCase: DeletePostUseCase;
   subscribePushUseCase: SubscribePushUseCase;
+  getPushRegistrationUseCase: GetPushRegistrationUseCase;
   followActor: WorkerRemoteActorAction;
   unfollowActor: WorkerRemoteActorAction;
   reportRemoteActor: WorkerReportAction;
@@ -362,6 +382,7 @@ export type IoriRuntimePorts = Readonly<{
   db: IoriD1Db;
   auth: IoriAuthRuntimePorts;
   passkey: IoriPasskeyRuntimePorts;
+  password: IoriPasswordRuntimePorts;
   oauth: IoriOAuthRuntimePorts;
   mastodon: IoriMastodonRuntimePorts;
   digest: IoriDigestRuntimePorts;

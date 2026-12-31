@@ -42,6 +42,12 @@ describe('AccountSwitchConfirmView', () => {
   const submitButton = (html: string) => /<button type="submit"[^>]*>/.exec(html)?.[0] ?? '';
   const isDisabled = (tag: string) => /\sdisabled(?:=|\s|>)/.test(tag);
 
+  it('本人確認の方法が分かるまでは送信ボタンを無効にする', () => {
+    const html = confirmHtml({ confirmHandle: 'new.bsky.social', identityProof: 'unknown' });
+
+    expect(isDisabled(submitButton(html))).toBe(true);
+  });
+
   it('件数の読み込み中と失敗のあいだは、ハンドルが一致していても送信ボタンを無効にする', () => {
     const confirmHandle = 'new.bsky.social';
 

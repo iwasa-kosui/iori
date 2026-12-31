@@ -6,7 +6,7 @@ import {
   type AccessTokenResolverByTokenHash,
   type AccessTokenUsageRecorder,
 } from '../domain/oauth/accessToken.ts';
-import type { OAuthApplicationId } from '../domain/oauth/ids.ts';
+import type { AccessTokenId, OAuthApplicationId } from '../domain/oauth/ids.ts';
 import type { Scope } from '../domain/oauth/scope.ts';
 import { Secret } from '../domain/oauth/secret.ts';
 import type { UserId } from '../domain/user/userId.ts';
@@ -17,6 +17,7 @@ type Input = Readonly<{
 }>;
 
 type Ok = Readonly<{
+  accessTokenId: AccessTokenId;
   applicationId: OAuthApplicationId;
   userId: UserId | null;
   scopes: ReadonlyArray<Scope>;
@@ -59,6 +60,7 @@ const create = ({ accessTokenResolverByTokenHash, accessTokenUsageRecorder }: De
           : RA.ok(undefined)
       ),
       RA.map((accessToken): Ok => ({
+        accessTokenId: accessToken.id,
         applicationId: accessToken.applicationId,
         userId: accessToken.userId,
         scopes: accessToken.scopes,

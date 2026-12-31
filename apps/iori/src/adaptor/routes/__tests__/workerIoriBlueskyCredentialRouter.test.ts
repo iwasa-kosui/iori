@@ -92,7 +92,7 @@ const setup = async (
             credentialKey: env.BLUESKY_CREDENTIAL_KEY,
           },
           fixture.db,
-          { argon2idDerive: fakeDerive, fetch: fetchMock as unknown as typeof fetch },
+          { argon2idDerive: fakeDerive, origin: 'https://iori.test', fetch: fetchMock as unknown as typeof fetch },
         ),
     }),
   );
@@ -270,6 +270,28 @@ describe('PUT /api/iori/v1/bluesky/credential', () => {
 
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: 'invalid_password' });
+    expect(t.fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('認証できないパスキーは 403 invalid_passkey で、Bluesky にログインしない', async () => {
+    const t = await setup();
+    const passkey = {
+      challengeId: '00000000-0000-4000-8000-000000000009',
+      response: {
+        id: 'cred',
+        rawId: 'cred',
+        type: 'public-key',
+        clientExtensionResults: {},
+        response: { clientDataJSON: 'a', authenticatorData: 'b', signature: 'c' },
+      },
+    };
+
+    const response = await t.put({ ...t.validBody, currentPassword: undefined, passkey });
+    const both = await t.put({ ...t.validBody, passkey });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: 'invalid_passkey' });
+    expect(both.status).toBe(400);
     expect(t.fetchMock).not.toHaveBeenCalled();
   });
 

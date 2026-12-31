@@ -4,6 +4,7 @@ import { readTranslator } from '../../api/instanceSettings.ts';
 import { useBlueskyStatus } from '../../hooks/useBlueskyStatus.ts';
 import { BlueskyCredentialSection } from '../BlueskyCredentialSection.tsx';
 import { BlueskyStatusNotice } from '../BlueskyStatusNotice.tsx';
+import { Notice } from '../Notice.tsx';
 import { PushSubscriptionSection } from '../PushSubscriptionSection.tsx';
 import { secondaryButtonClass } from '../styles.ts';
 import { TabList, TabPanel, tabPanelProps, useTabParam } from '../Tabs.tsx';
@@ -19,12 +20,14 @@ import {
 } from './catalog.ts';
 import { DigestSettingsSection } from './DigestSettingsSection.tsx';
 import { PasskeySettingsSection } from './PasskeySettingsSection.tsx';
+import { PasswordSettingsSection } from './PasswordSettingsSection.tsx';
 import { PostingSettingsSection } from './PostingSettingsSection.tsx';
 import { ProfileSettingsSection } from './ProfileSettingsSection.tsx';
 import { RelaysSettingsSection } from './RelaysSettingsSection.tsx';
 import { rowPaddingClass, SettingRow } from './SettingRow.tsx';
 import { SETTINGS_CHANGED_EVENT } from './settingsChanged.ts';
 import { SettingsSection } from './SettingsSection.tsx';
+import { useSignInMethods } from './useSignInMethods.ts';
 
 export const ProfileSettingsPage = () => {
   const { status } = useBlueskyStatus();
@@ -62,7 +65,9 @@ export const ProfileSettingsPage = () => {
   );
 };
 
-const BlueskyConnectionSection = () => {
+const BlueskyConnectionSection = (
+  { identityProof }: Readonly<{ identityProof: 'password' | 'passkey' | 'unknown' }>,
+) => {
   const { status, reload } = useBlueskyStatus();
 
   useEffect(() => {
@@ -72,7 +77,7 @@ const BlueskyConnectionSection = () => {
 
   return (
     <SettingsSection id='bluesky' title='Bluesky'>
-      <BlueskyCredentialSection />
+      <BlueskyCredentialSection identityProof={identityProof} />
       <div class={rowPaddingClass}>
         <BlueskyStatusNotice status={status} page='home' clientLoadFailed={false} />
         <BlueskyStatusNotice status={status} page='notifications' clientLoadFailed={false} />
@@ -83,10 +88,26 @@ const BlueskyConnectionSection = () => {
 
 export const AccountSettingsPage = ({ facts }: Readonly<{ facts: SettingsFacts }>) => {
   const t = readTranslator(document);
+  const signInMethods = useSignInMethods();
   return (
     <>
-      {showsBlueskyConnection(facts.bluesky) && <BlueskyConnectionSection key='bluesky' />}
-      <PasskeySettingsSection key='passkeys' />
+      {signInMethods.failed && (
+        <SettingsSection key='sign-in-methods-failure' id='sign-in-methods-failure'>
+          <SettingRow label='ログイン方法'>
+            <button type='button' class={secondaryButtonClass} onClick={() => void signInMethods.reload()}>
+              再読み込み
+            </button>
+          </SettingRow>
+          <Notice tone='error' class={`pb-2 ${rowPaddingClass}`}>
+            ログイン方法を読み込めませんでした。再読み込みしてください
+          </Notice>
+        </SettingsSection>
+      )}
+      {showsBlueskyConnection(facts.bluesky) && (
+        <BlueskyConnectionSection key='bluesky' identityProof={signInMethods.methods?.identityProof ?? 'unknown'} />
+      )}
+      <PasswordSettingsSection key='password' state={signInMethods} />
+      <PasskeySettingsSection key='passkeys' state={signInMethods} />
       <SettingsSection key='sign-out' id='sign-out'>
         <SettingRow label='この端末'>
           <form method='post' action='/auth/sign-out'>

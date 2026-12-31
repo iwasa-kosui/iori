@@ -10,12 +10,14 @@ import type { PostsWithAuthorResolverByPostIds, PostWithAuthor } from '../../dom
 import { PostContent } from '../../domain/post/postContent.ts';
 import { PostId } from '../../domain/post/postId.ts';
 import type { Interactor } from '../../domain/postInteraction/postInteractions.ts';
+import type { PushSubscriptionCredential } from '../../domain/pushSubscription/pushSubscription.ts';
 import type { AllRelaysResolver } from '../../domain/relay/relay.ts';
 import { RelayId } from '../../domain/relay/relayId.ts';
 import type { UserId } from '../../domain/user/userId.ts';
 import type { FetchRemoteContextUseCase } from '../../useCase/fetchRemoteContext.ts';
 import type { FetchRemoteOutboxUseCase } from '../../useCase/fetchRemoteOutbox.ts';
 import type { GetPostInteractionsUseCase } from '../../useCase/getPostInteractions.ts';
+import type { GetPushRegistrationUseCase } from '../../useCase/getPushRegistration.ts';
 import type { IsInstanceAdmin } from '../../useCase/isInstanceAdmin.ts';
 import type { ListRemoteActorFollowsUseCase } from '../../useCase/listRemoteActorFollows.ts';
 import type { SendEmojiReactUseCase } from '../../useCase/sendEmojiReact.ts';
@@ -29,7 +31,12 @@ import { toSafeApiUrl } from '../mastodon/safeApiUrl.ts';
 import { type StatusAssembler, StatusAssemblyError } from '../mastodon/statusAssembler.ts';
 import { actorNotFound, handleInternalError, internalServerError } from './helper/mastodonErrors.ts';
 import { readRequestBody } from './helper/requestBody.ts';
-import { getMastodonPrincipal, type MastodonAuthEnv, type MastodonAuthn } from './mastodonAuthn.ts';
+import {
+  getMastodonPrincipal,
+  type MastodonAuthEnv,
+  type MastodonAuthn,
+  type MastodonPrincipal,
+} from './mastodonAuthn.ts';
 
 export type WorkerIoriActionsRouterDeps = Readonly<{
   authn: MastodonAuthn;
@@ -45,6 +52,7 @@ export type WorkerIoriActionsRouterDeps = Readonly<{
   subscribeRelayUseCase: SubscribeRelayUseCase;
   unsubscribeRelayUseCase: UnsubscribeRelayUseCase;
   subscribePushUseCase: SubscribePushUseCase;
+  getPushRegistrationUseCase: GetPushRegistrationUseCase;
   allRelaysResolver: AllRelaysResolver;
   isInstanceAdmin: IsInstanceAdmin;
   createContext: (request: Request) => RequestContext<unknown>;
@@ -74,6 +82,14 @@ export type IoriRemoteFollowsResponse = Readonly<{
 
 type ActingOnPost = Readonly<{ userId: UserId; viewerActorId: ActorId; post: PostWithAuthor; emoji: string }>;
 
+const pushSubscriptionCredentialOf = (
+  principal: MastodonPrincipal | undefined,
+): PushSubscriptionCredential | undefined => {
+  if (principal?.sessionId) return { kind: 'session', sessionId: principal.sessionId };
+  if (principal?.accessTokenId) return { kind: 'accessToken', accessTokenId: principal.accessTokenId };
+  return undefined;
+};
+
 const invalidToken = { error: 'The access token is invalid' } as const;
 const recordNotFound = { error: 'Record not found' } as const;
 const forbidden = { error: 'Forbidden' } as const;
@@ -91,6 +107,8 @@ const pushSubscriptionSchema = z.object({
   endpoint: z.url(),
   keys: z.object({ p256dh: z.string().min(1), auth: z.string().min(1) }),
 });
+
+const pushRegistrationSchema = pushSubscriptionSchema.pick({ endpoint: true });
 
 const toInteractionAccount = (interactor: Interactor): IoriInteractionAccount => ({
   id: interactor.actorId,
@@ -138,6 +156,7 @@ export const createWorkerIoriActionsRouter = ({
   subscribeRelayUseCase,
   unsubscribeRelayUseCase,
   subscribePushUseCase,
+  getPushRegistrationUseCase,
   allRelaysResolver,
   isInstanceAdmin,
   createContext,
@@ -398,9 +417,24 @@ export const createWorkerIoriActionsRouter = ({
         ? c.json(recordNotFound, 404)
         : c.json({ error: unsubscribed.err.message }, 409);
     })
-    .post('/iori/v1/push/subscribe', authn.requireUser(push), async (c) => {
+    .post('/iori/v1/push/registration', authn.requireUser(push), async (c) => {
       const userId = getMastodonPrincipal(c)?.userId;
       if (userId === null || userId === undefined) {
+        return c.json(invalidToken, 401);
+      }
+      const body = pushRegistrationSchema.safeParse(await readRequestBody(c));
+      if (!body.success) {
+        return c.json(validationFailed('endpoint'), 422);
+      }
+      const found = await getPushRegistrationUseCase.run({ userId, ...body.data });
+      if (found.val === undefined) throw new Error('unreachable');
+      return c.json({ ...found.val, userId });
+    })
+    .post('/iori/v1/push/subscribe', authn.requireUser(push), async (c) => {
+      const principal = getMastodonPrincipal(c);
+      const userId = principal?.userId;
+      const credential = pushSubscriptionCredentialOf(principal);
+      if (userId === null || userId === undefined || credential === undefined) {
         return c.json(invalidToken, 401);
       }
       const subscription = pushSubscriptionSchema.safeParse(await readRequestBody(c));
@@ -409,10 +443,14 @@ export const createWorkerIoriActionsRouter = ({
       }
       const subscribed = await subscribePushUseCase.run({
         userId,
+        credential,
         endpoint: subscription.data.endpoint,
         p256dhKey: subscription.data.keys.p256dh,
         authKey: subscription.data.keys.auth,
       });
-      return subscribed.ok ? c.json({ success: true }) : c.json({ error: subscribed.err.message }, 400);
+      if (subscribed.ok) return c.json({ success: true });
+      return subscribed.err.type === 'PushSubscriptionCredentialRevokedError'
+        ? c.json(invalidToken, 401)
+        : c.json({ error: subscribed.err.message }, 400);
     });
 };

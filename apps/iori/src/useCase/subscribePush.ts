@@ -4,21 +4,23 @@ import { Instant } from '../domain/instant/instant.ts';
 import {
   PushSubscription,
   type PushSubscriptionCreatedStore,
+  type PushSubscriptionCredential,
+  type PushSubscriptionCredentialRevokedError,
   type PushSubscriptionResolverByEndpoint,
 } from '../domain/pushSubscription/pushSubscription.ts';
 import { PushSubscriptionId } from '../domain/pushSubscription/pushSubscriptionId.ts';
-import type { SessionExpiredError, SessionResolver } from '../domain/session/session.ts';
 import type { UserNotFoundError, UserResolver } from '../domain/user/user.ts';
-import { type Requester, resolveRequesterUserWith } from './helper/resolve.ts';
+import type { UserId } from '../domain/user/userId.ts';
+import { resolveUserWith } from './helper/resolve.ts';
 import type { UseCase } from './useCase.ts';
 
-type Input =
-  & Requester
-  & Readonly<{
-    endpoint: string;
-    p256dhKey: string;
-    authKey: string;
-  }>;
+type Input = Readonly<{
+  userId: UserId;
+  credential: PushSubscriptionCredential;
+  endpoint: string;
+  p256dhKey: string;
+  authKey: string;
+}>;
 
 type Ok = Readonly<{
   subscription: PushSubscription;
@@ -36,12 +38,11 @@ export const AlreadySubscribedError = {
   }),
 } as const;
 
-type Err = SessionExpiredError | UserNotFoundError | AlreadySubscribedError;
+type Err = UserNotFoundError | AlreadySubscribedError | PushSubscriptionCredentialRevokedError;
 
 export type SubscribePushUseCase = UseCase<Input, Ok, Err>;
 
 type Deps = Readonly<{
-  sessionResolver: SessionResolver;
   userResolver: UserResolver;
   pushSubscriptionCreatedStore: PushSubscriptionCreatedStore;
   pushSubscriptionResolverByEndpoint: PushSubscriptionResolverByEndpoint;
@@ -49,12 +50,12 @@ type Deps = Readonly<{
 
 const create = (deps: Deps): SubscribePushUseCase => {
   const now = Instant.now();
-  const resolveRequesterUser = resolveRequesterUserWith(deps.sessionResolver, deps.userResolver, now);
+  const resolveUser = resolveUserWith(deps.userResolver);
 
   const run = async (input: Input) =>
     RA.flow(
       RA.ok(input),
-      RA.andBind('user', (input) => resolveRequesterUser(input)),
+      RA.andBind('user', ({ userId }) => resolveUser(userId)),
       RA.andBind('existing', ({ endpoint }) => deps.pushSubscriptionResolverByEndpoint.resolve(endpoint)),
       RA.andThen(({ existing, ...rest }) => {
         if (existing) {
@@ -62,7 +63,7 @@ const create = (deps: Deps): SubscribePushUseCase => {
         }
         return RA.ok(rest);
       }),
-      RA.andBind('subscription', ({ user, endpoint, p256dhKey, authKey }) => {
+      RA.bind('created', ({ user, endpoint, p256dhKey, authKey }) => {
         const subscription: PushSubscription = {
           subscriptionId: PushSubscriptionId.generate(),
           userId: user.id,
@@ -70,10 +71,10 @@ const create = (deps: Deps): SubscribePushUseCase => {
           p256dhKey,
           authKey,
         };
-        const event = PushSubscription.createSubscription(subscription, now);
-        return deps.pushSubscriptionCreatedStore.store(event).then(() => RA.ok(subscription));
+        return PushSubscription.createSubscription(subscription, now);
       }),
-      RA.map(({ subscription }) => ({ subscription })),
+      RA.andThrough(({ created, credential }) => deps.pushSubscriptionCreatedStore.store({ created, credential })),
+      RA.map(({ created }) => ({ subscription: created.aggregateState })),
     );
 
   return { run };

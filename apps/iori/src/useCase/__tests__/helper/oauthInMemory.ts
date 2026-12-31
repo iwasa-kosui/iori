@@ -6,7 +6,7 @@ import type { AccessToken } from '../../../domain/oauth/accessToken.ts';
 import type { AuthorizationCode } from '../../../domain/oauth/authorizationCode.ts';
 import type { OAuthApplication } from '../../../domain/oauth/oauthApplication.ts';
 import type { SecretHash } from '../../../domain/oauth/secret.ts';
-import type { Session } from '../../../domain/session/session.ts';
+import { type Session, SessionExpiredError } from '../../../domain/session/session.ts';
 import { SessionId } from '../../../domain/session/sessionId.ts';
 import { UserId } from '../../../domain/user/userId.ts';
 import { ExchangeTokenUseCase } from '../../exchangeToken.ts';
@@ -43,11 +43,12 @@ export const createOAuthInMemory = () => {
     resolve: (id: string) => ok(applications.get(id)),
   };
   const authorizationCodeIssuedStore = {
-    store: (...batch: Array<{ aggregateState: AuthorizationCode } & AnyDomainEvent>) => {
-      for (const event of batch) {
-        codes.set(event.aggregateState.codeHash, event.aggregateState);
-        events.push(event);
-      }
+    store: (
+      { issued, issuedBy }: { issued: { aggregateState: AuthorizationCode } & AnyDomainEvent; issuedBy: SessionId },
+    ) => {
+      if (!sessions.has(issuedBy)) return RA.err(SessionExpiredError.create(issuedBy));
+      codes.set(issued.aggregateState.codeHash, issued.aggregateState);
+      events.push(issued);
       return ok(undefined);
     },
   };
@@ -66,12 +67,12 @@ export const createOAuthInMemory = () => {
     resolve: (codeHash: SecretHash) => ok(codes.get(codeHash)),
   };
   const accessTokenIssuedStore = {
-    store: (...batch: Array<{ aggregateState: AccessToken } & AnyDomainEvent>) => {
-      for (const event of batch) {
-        tokens.set(event.aggregateState.id, event.aggregateState);
-        events.push(event);
-      }
-      return ok(undefined);
+    store: (event: { aggregateState: AccessToken } & AnyDomainEvent) => {
+      const { authorizationCodeHash } = event.aggregateState;
+      if (authorizationCodeHash !== null && !codes.has(authorizationCodeHash)) return ok(false);
+      tokens.set(event.aggregateState.id, event.aggregateState);
+      events.push(event);
+      return ok(true);
     },
   };
   const accessTokenRevokedStore = {

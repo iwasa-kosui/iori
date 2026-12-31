@@ -588,8 +588,68 @@ describe('POST /api/iori/v1/push/subscribe', () => {
   const stored = (t: Awaited<ReturnType<typeof seedReactions>>) =>
     t.sqlite.prepare('SELECT userId, endpoint, p256dhKey, authKey FROM push_subscriptions').all();
 
-  it('Bearer の利用者の購読を保存し、success を返す', async () => {
+  // 認証の読み取りはメモリ上で行うので、保存の条件が見る行を D1 側にも用意する
+  const seedSubscriber = async () => {
     const t = await seedReactions('push');
+    t.sqlite.prepare('INSERT INTO sessions(sessionId,userId,expires) VALUES (?,?,?)')
+      .run(t.me.sessionId, t.me.userId, Date.now() + 60_000);
+    t.sqlite.prepare(
+      'INSERT INTO oauth_applications(id,clientId,clientSecretHash,name,redirectUris,scopes,createdAt) VALUES (\'app\',\'client\',\'hash\',\'app\',\'[]\',\'push\',1)',
+    ).run();
+    for (const token of t.memory.tokens.values()) {
+      t.sqlite.prepare(
+        'INSERT INTO oauth_access_tokens(id,tokenHash,applicationId,userId,scopes,createdAt) VALUES (?,?,\'app\',?,\'push\',1)',
+      ).run(token.id, token.tokenHash, token.userId);
+    }
+    return t;
+  };
+  const cookie = (t: Awaited<ReturnType<typeof seedReactions>>) => ({
+    Origin: ORIGIN,
+    Cookie: `sessionId=${t.me.sessionId}`,
+  });
+  const createdEvents = (t: Awaited<ReturnType<typeof seedReactions>>) =>
+    t.sqlite.prepare('SELECT eventId FROM domain_events WHERE eventName = ?').all('pushSubscription.created');
+
+  it.each([
+    ['セッション', cookie, 'DELETE FROM oauth_access_tokens'],
+    ['アクセストークン', (t: Awaited<ReturnType<typeof seedReactions>>) => t.me.bearer, 'DELETE FROM sessions'],
+  ])('%sで認証した購読は、もう一方の認証が無くても保存する', async (_name, headers, removeOther) => {
+    const t = await seedSubscriber();
+    t.sqlite.prepare(removeOther).run();
+
+    const response = await subscribe(t, headers(t), subscription);
+
+    expect(response.status).toBe(200);
+    expect(stored(t)).toHaveLength(1);
+    expect(createdEvents(t)).toHaveLength(1);
+  });
+
+  it.each([
+    ['セッションが消えた', cookie, 'DELETE FROM sessions'],
+    [
+      'アクセストークンが消えた',
+      (t: Awaited<ReturnType<typeof seedReactions>>) => t.me.bearer,
+      'DELETE FROM oauth_access_tokens',
+    ],
+    [
+      'アクセストークンが失効した',
+      (t: Awaited<ReturnType<typeof seedReactions>>) => t.me.bearer,
+      'UPDATE oauth_access_tokens SET revokedAt = 1',
+    ],
+  ])('認証の後に%sら、購読もイベントも保存せず 401 にする', async (_name, headers, revoke) => {
+    const t = await seedSubscriber();
+    t.sqlite.prepare(revoke).run();
+
+    const response = await subscribe(t, headers(t), subscription);
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: 'The access token is invalid' });
+    expect(stored(t)).toEqual([]);
+    expect(createdEvents(t)).toEqual([]);
+  });
+
+  it('Bearer の利用者の購読を保存し、success を返す', async () => {
+    const t = await seedSubscriber();
 
     const response = await subscribe(t, t.me.bearer, subscription);
 
@@ -601,7 +661,7 @@ describe('POST /api/iori/v1/push/subscribe', () => {
   });
 
   it('購読済みの endpoint は 400 にして増やさない', async () => {
-    const t = await seedReactions('push');
+    const t = await seedSubscriber();
     await subscribe(t, t.me.bearer, subscription);
 
     const response = await subscribe(t, t.me.bearer, subscription);
@@ -618,7 +678,7 @@ describe('POST /api/iori/v1/push/subscribe', () => {
     ['p256dh が空', { endpoint, keys: { p256dh: '', auth: 'auth-key' } }],
     ['auth がない', { endpoint, keys: { p256dh: 'p256dh-key' } }],
   ])('%s と 422 にする', async (_name, body) => {
-    const t = await seedReactions('push');
+    const t = await seedSubscriber();
 
     const response = await subscribe(t, t.me.bearer, body);
 
@@ -918,5 +978,43 @@ describe('POST /api/iori/v1/accounts/:id/remote-statuses', () => {
     expect(responses.map((response) => response.status)).toEqual([404, 404]);
     expect(await responses[0]!.json()).toEqual(notFound);
     expect(t.federation.lookupObject).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/iori/v1/push/registration', () => {
+  const endpoint = 'https://push.example/endpoint/1';
+  const registration = (t: Awaited<ReturnType<typeof seedReactions>>, body: unknown) => {
+    const { path, init } = jsonPost('/api/iori/v1/push/registration', t.me.bearer, body);
+    return t.request(path, init);
+  };
+  const addSubscription = (t: Awaited<ReturnType<typeof seedReactions>>, userId: string) =>
+    t.sqlite.prepare(
+      'INSERT INTO push_subscriptions(subscriptionId,userId,endpoint,p256dhKey,authKey,createdAt) VALUES (?,?,?,\'k\',\'k\',1)',
+    ).run('00000000-0000-4000-8000-000000000001', userId, endpoint);
+
+  it('自分の購読があれば registered、無ければ absent と利用者の ID を返す', async () => {
+    const t = await seedReactions('push');
+
+    const before = await registration(t, { endpoint });
+    addSubscription(t, t.me.userId);
+    const after = await registration(t, { endpoint });
+
+    expect(await before.json()).toEqual({ registration: 'absent', userId: t.me.userId });
+    expect(await after.json()).toEqual({ registration: 'registered', userId: t.me.userId });
+  });
+
+  it('ほかの利用者の購読は absent にする', async () => {
+    const t = await seedReactions('push');
+    addSubscription(t, t.seed.addLocalActor('other').userId);
+
+    const response = await registration(t, { endpoint });
+
+    expect(await response.json()).toEqual({ registration: 'absent', userId: t.me.userId });
+  });
+
+  it('endpoint が URL でなければ 422 にする', async () => {
+    const t = await seedReactions('push');
+
+    expect((await registration(t, { endpoint: 'not a url' })).status).toBe(422);
   });
 });

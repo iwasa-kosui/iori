@@ -8,8 +8,10 @@ import { OAuthApplication } from '../../../domain/oauth/oauthApplication.ts';
 import { RedirectUri } from '../../../domain/oauth/redirectUri.ts';
 import { Scope } from '../../../domain/oauth/scope.ts';
 import { Secret } from '../../../domain/oauth/secret.ts';
+import { SessionId } from '../../../domain/session/sessionId.ts';
 import { UserId } from '../../../domain/user/userId.ts';
 import { ExchangeTokenUseCase } from '../../../useCase/exchangeToken.ts';
+import { IssueAuthorizationCodeUseCase } from '../../../useCase/issueAuthorizationCode.ts';
 import { RegisterOAuthApplicationUseCase } from '../../../useCase/registerOAuthApplication.ts';
 import { createD1AccessTokenIssuedStore } from '../oauth/accessTokenIssuedStore.ts';
 import {
@@ -25,6 +27,7 @@ import {
   createD1OAuthApplicationResolver,
   createD1OAuthApplicationResolverByClientId,
 } from '../oauth/oauthApplicationResolvers.ts';
+import { createD1SessionResolver } from '../session/sessionResolver.ts';
 import { createSqliteD1Fixture } from './sqliteFixture.ts';
 
 const fixtures: ReturnType<typeof createSqliteD1Fixture>[] = [];
@@ -38,6 +41,13 @@ const setup = () => {
   const userId = UserId.generate();
   fixture.sqlite.prepare('INSERT INTO users(userId,username) VALUES (?,?)').run(userId, 'kosui');
   return { ...fixture, userId, now: Instant.now() };
+};
+
+const addSession = (ctx: ReturnType<typeof setup>) => {
+  const sessionId = SessionId.generate();
+  ctx.sqlite.prepare('INSERT INTO sessions(sessionId,userId,expires) VALUES (?,?,?)')
+    .run(sessionId, ctx.userId, ctx.now + 60_000);
+  return sessionId;
 };
 
 const registerApplication = async (ctx: ReturnType<typeof setup>) => {
@@ -95,26 +105,27 @@ describe('D1 OAuth application adapters', () => {
   });
 });
 
-describe('D1 authorization code adapters', () => {
-  const issueCode = async (
-    ctx: ReturnType<typeof setup>,
-    applicationId: ReturnType<typeof OAuthApplication.orThrow>['id'],
-  ) => {
-    const codeHash = await Secret.hash(Secret.generate());
-    const issued = AuthorizationCode.issue(ctx.now)({
-      codeHash,
-      applicationId,
-      userId: ctx.userId,
-      redirectUri: RedirectUri.orThrow('https://app.example/cb'),
-      scopes: [Scope.orThrow('read')],
-      codeChallenge: null,
-      codeChallengeMethod: null,
-    });
-    if (!issued.ok) throw new Error('issue failed');
-    await createD1AuthorizationCodeIssuedStore(ctx.db).store(issued.val);
-    return issued.val;
-  };
+const issueCode = async (
+  ctx: ReturnType<typeof setup>,
+  applicationId: ReturnType<typeof OAuthApplication.orThrow>['id'],
+  code: string = Secret.generate(),
+) => {
+  const codeHash = await Secret.hash(code);
+  const issued = AuthorizationCode.issue(ctx.now)({
+    codeHash,
+    applicationId,
+    userId: ctx.userId,
+    redirectUri: RedirectUri.orThrow('https://app.example/cb'),
+    scopes: [Scope.orThrow('read')],
+    codeChallenge: null,
+    codeChallengeMethod: null,
+  });
+  if (!issued.ok) throw new Error('issue failed');
+  await createD1AuthorizationCodeIssuedStore(ctx.db).store({ issued: issued.val, issuedBy: addSession(ctx) });
+  return issued.val;
+};
 
+describe('D1 authorization code adapters', () => {
   it('使用済みにすると consumedAt を書き、2 回目の更新で上書きしない', async () => {
     const ctx = setup();
     const { aggregateState: application } = await registerApplication(ctx);
@@ -134,6 +145,52 @@ describe('D1 authorization code adapters', () => {
       'authorizationCode.consumed',
     );
     expect(consumedEvents).toHaveLength(1);
+  });
+});
+
+describe('D1 での認可コードの発行とセッションの失効の競合', () => {
+  const authorize = async (interrupt: (ctx: ReturnType<typeof setup>) => void) => {
+    const ctx = setup();
+    const { aggregateState: application } = await registerApplication(ctx);
+    const sessionId = addSession(ctx);
+    const authorizationCodeIssuedStore = createD1AuthorizationCodeIssuedStore(ctx.db);
+    const result = await IssueAuthorizationCodeUseCase.create({
+      sessionResolver: createD1SessionResolver(ctx.db),
+      oauthApplicationResolverByClientId: createD1OAuthApplicationResolverByClientId(ctx.db),
+      authorizationCodeIssuedStore: {
+        store: (...issuance) => {
+          interrupt(ctx);
+          return authorizationCodeIssuedStore.store(...issuance);
+        },
+      },
+    }).run({
+      sessionId,
+      clientId: application.clientId,
+      redirectUri: 'https://app.example/cb',
+      scope: 'read',
+      codeChallenge: undefined,
+      codeChallengeMethod: undefined,
+    });
+    const codes = ctx.sqlite.prepare('SELECT userId FROM oauth_authorization_codes').all();
+    const events = ctx.sqlite.prepare('SELECT eventId FROM domain_events WHERE eventName = ?')
+      .all('authorizationCode.issued');
+    return { ctx, result, codes, events };
+  };
+
+  it('認可したセッションが残っていれば、コードとイベントを保存する', async () => {
+    const { ctx, result, codes, events } = await authorize(() => {});
+
+    expect(result.ok).toBe(true);
+    expect(codes).toEqual([{ userId: ctx.userId }]);
+    expect(events).toHaveLength(1);
+  });
+
+  it('保存の前にセッションが消えたら、コードもイベントも保存しない', async () => {
+    const { result, codes, events } = await authorize((ctx) => ctx.sqlite.prepare('DELETE FROM sessions').run());
+
+    expect(result).toMatchObject({ ok: false, err: { type: 'SessionExpiredError' } });
+    expect(codes).toEqual([]);
+    expect(events).toEqual([]);
   });
 });
 
@@ -193,7 +250,7 @@ describe('D1 access token adapters', () => {
   it('認可コードのハッシュで発行済みのトークンを引ける', async () => {
     const ctx = setup();
     const { aggregateState: application } = await registerApplication(ctx);
-    const codeHash = await Secret.hash('code');
+    const { codeHash } = (await issueCode(ctx, application.id)).aggregateState;
     await issueToken(ctx, application.id, { authorizationCodeHash: codeHash });
     await issueToken(ctx, application.id, { authorizationCodeHash: codeHash });
     await issueToken(ctx, application.id);
@@ -204,43 +261,46 @@ describe('D1 access token adapters', () => {
   });
 });
 
-describe('D1 での認可コードの並行交換', () => {
-  it('同じコードを同時に交換しても、トークンは 1 本だけ発行する', async () => {
-    const ctx = setup();
-    const registered = await RegisterOAuthApplicationUseCase.create({
-      oauthApplicationRegisteredStore: createD1OAuthApplicationRegisteredStore(ctx.db),
-    }).run({ clientName: 'Test App', redirectUris: 'https://app.example/cb', scopes: 'read', website: undefined });
-    if (!registered.ok) throw new Error(registered.err.message);
-    const { application, clientId, clientSecret } = registered.val;
-    const code = 'concurrent-code';
-    const issued = AuthorizationCode.issue(ctx.now)({
-      codeHash: await Secret.hash(code),
-      applicationId: application.id,
-      userId: ctx.userId,
-      redirectUri: RedirectUri.orThrow('https://app.example/cb'),
-      scopes: [Scope.orThrow('read')],
-      codeChallenge: null,
-      codeChallengeMethod: null,
-    });
-    if (!issued.ok) throw new Error('issue failed');
-    await createD1AuthorizationCodeIssuedStore(ctx.db).store(issued.val);
-    const exchangeToken = ExchangeTokenUseCase.create({
+const setupExchange = async (code: string) => {
+  const ctx = setup();
+  const registered = await RegisterOAuthApplicationUseCase.create({
+    oauthApplicationRegisteredStore: createD1OAuthApplicationRegisteredStore(ctx.db),
+  }).run({ clientName: 'Test App', redirectUris: 'https://app.example/cb', scopes: 'read', website: undefined });
+  if (!registered.ok) throw new Error(registered.err.message);
+  const { application, clientId, clientSecret } = registered.val;
+  await issueCode(ctx, application.id, code);
+  const accessTokenIssuedStore = createD1AccessTokenIssuedStore(ctx.db);
+  const exchangeInterruptedBy = (interrupt: () => void) =>
+    ExchangeTokenUseCase.create({
       oauthApplicationResolverByClientId: createD1OAuthApplicationResolverByClientId(ctx.db),
       authorizationCodeResolverByCodeHash: createD1AuthorizationCodeResolverByCodeHash(ctx.db),
       authorizationCodeConsumedStore: createD1AuthorizationCodeConsumedStore(ctx.db),
-      accessTokenIssuedStore: createD1AccessTokenIssuedStore(ctx.db),
+      accessTokenIssuedStore: {
+        store: (event) => {
+          interrupt();
+          return accessTokenIssuedStore.store(event);
+        },
+      },
       accessTokenRevokedStore: createD1AccessTokenRevokedStore(ctx.db),
       accessTokensResolverByAuthorizationCodeHash: createD1AccessTokensResolverByAuthorizationCodeHash(ctx.db),
     });
-    const input = {
-      grantType: 'authorization_code',
-      clientId,
-      clientSecret,
-      code,
-      redirectUri: 'https://app.example/cb',
-      codeVerifier: undefined,
-      scope: undefined,
-    };
+  const input = {
+    grantType: 'authorization_code',
+    clientId,
+    clientSecret,
+    code,
+    redirectUri: 'https://app.example/cb',
+    codeVerifier: undefined,
+    scope: undefined,
+  };
+  return { ...ctx, exchangeInterruptedBy, input };
+};
+
+describe('D1 での認可コードの並行交換', () => {
+  it('同じコードを同時に交換しても、トークンは 1 本だけ発行する', async () => {
+    const ctx = await setupExchange('concurrent-code');
+    const exchangeToken = ctx.exchangeInterruptedBy(() => {});
+    const { input } = ctx;
 
     const results = await Promise.all([exchangeToken.run(input), exchangeToken.run(input)]);
 
@@ -254,5 +314,33 @@ describe('D1 での認可コードの並行交換', () => {
       'authorizationCode.consumed',
     );
     expect(consumedEvents).toHaveLength(1);
+  });
+
+  it('コードを使用済みにした後にコードが消されたら、トークンもイベントも保存しない', async () => {
+    const ctx = await setupExchange('removed-code');
+    const exchangeToken = ctx.exchangeInterruptedBy(() =>
+      ctx.sqlite.prepare('DELETE FROM oauth_authorization_codes').run()
+    );
+
+    const result = await exchangeToken.run(ctx.input);
+
+    expect(result).toMatchObject({ ok: false, err: { error: 'invalid_grant' } });
+    expect(ctx.sqlite.prepare('SELECT id FROM oauth_access_tokens').all()).toEqual([]);
+    expect(ctx.sqlite.prepare('SELECT eventId FROM domain_events WHERE eventName = ?').all('accessToken.issued'))
+      .toEqual([]);
+  });
+
+  it('client_credentials のトークンは、認可コードが無くても発行する', async () => {
+    const ctx = await setupExchange('unused-code');
+    const exchangeToken = ctx.exchangeInterruptedBy(() =>
+      ctx.sqlite.prepare('DELETE FROM oauth_authorization_codes').run()
+    );
+
+    const result = await exchangeToken.run({ ...ctx.input, grantType: 'client_credentials', scope: 'read' });
+
+    expect(result.ok).toBe(true);
+    expect(ctx.sqlite.prepare('SELECT userId FROM oauth_access_tokens').all()).toEqual([{ userId: null }]);
+    expect(ctx.sqlite.prepare('SELECT eventId FROM domain_events WHERE eventName = ?').all('accessToken.issued'))
+      .toHaveLength(1);
   });
 });

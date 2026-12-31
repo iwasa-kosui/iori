@@ -2,6 +2,7 @@ import { RA } from '@iwasa-kosui/result';
 import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
 
+import { LastPasskeyError } from '../../../domain/authentication/accountAuthentication.ts';
 import { PasskeyCredential, PasskeyCredentialNotFoundError } from '../../../domain/passkey/passkeyCredential.ts';
 import { PasskeyCredentialId } from '../../../domain/passkey/passkeyCredentialId.ts';
 import { WebAuthnChallengeInvalidError } from '../../../domain/passkey/webAuthnChallenge.ts';
@@ -185,7 +186,11 @@ describe('createWorkerPasskeyRouter', () => {
       expect(cookie).toContain('SameSite=Strict');
       expect(cookie).toContain('Path=/auth/passkey');
       expect(cookie).toContain('Max-Age=300');
-      expect(h.deps.startPasskeyRegistrationUseCase.run).toHaveBeenCalledWith({ userId: h.userId, password: PASSWORD });
+      expect(h.deps.startPasskeyRegistrationUseCase.run).toHaveBeenCalledWith({
+        userId: h.userId,
+        sessionId: h.sessionId,
+        proof: { kind: 'password', password: PASSWORD },
+      });
     });
 
     it('パスワードが違うと 400 invalid_password にし、Cookie を付けない', async () => {
@@ -242,7 +247,12 @@ describe('createWorkerPasskeyRouter', () => {
       });
       expect(challengeCookie(response)).toContain('Max-Age=0');
       expect(h.deps.finishPasskeyRegistrationUseCase.run).toHaveBeenCalledWith(
-        expect.objectContaining({ userId: h.userId, challengeId: h.challengeId, name: 'MacBook' }),
+        expect.objectContaining({
+          userId: h.userId,
+          sessionId: h.sessionId,
+          challengeId: h.challengeId,
+          name: 'MacBook',
+        }),
       );
     });
 
@@ -352,6 +362,16 @@ describe('createWorkerPasskeyRouter', () => {
   });
 
   describe('DELETE /auth/passkey/credentials/:credentialId', () => {
+    it('最後のパスキーの削除の拒否は 409 last_passkey にする', async () => {
+      const h = createApp();
+      h.deps.deletePasskeyUseCase.run.mockResolvedValueOnce(RA.err(LastPasskeyError.create()) as never);
+
+      const response = await request(h, 'DELETE', '/credentials/cred');
+
+      expect(response.status).toBe(409);
+      await expect(response.json()).resolves.toEqual({ error: 'last_passkey' });
+    });
+
     it('204 を返す', async () => {
       const h = createApp();
 

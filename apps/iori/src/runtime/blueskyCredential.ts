@@ -40,7 +40,9 @@ import { RegisterBlueskyCredentialUseCase } from '../useCase/registerBlueskyCred
 import { ResolveBlueskyCredentialUseCase } from '../useCase/resolveBlueskyCredential.ts';
 import { SwitchBlueskyAccountUseCase } from '../useCase/switchBlueskyAccount.ts';
 import { VerifyCurrentPasswordUseCase } from '../useCase/verifyCurrentPassword.ts';
+import { VerifyIdentityUseCase } from '../useCase/verifyIdentity.ts';
 import type { IoriWorkerEnv } from '../workerEnv.ts';
+import { createD1VerifyPasskeyReauthentication } from './passkeyReauthentication.ts';
 
 export const BLUESKY_CREDENTIAL_LOGIN_FAILURE_SCOPE = 'timeline';
 
@@ -151,7 +153,7 @@ export const createEnvBlueskyCredentialImporter = (
 ): RegisterBlueskyCredentialUseCase =>
   RegisterBlueskyCredentialUseCase.create({
     cipherFor: createCipherFor(account.credentialKey),
-    verifyCurrentPassword: { run: async () => RA.ok(undefined) },
+    verifyIdentity: { run: async () => RA.ok(undefined) },
     verifier: createBlueskyCredentialVerifier({ fetch: deps.fetch, now: Instant.now }),
     storedResolver: createD1BlueskyStoredCredentialResolver(db, account.userId),
     linkedUserIdResolver: createD1BlueskyCredentialUserIdResolverByDid(db),
@@ -177,7 +179,7 @@ export type BlueskyCredentialRuntimePorts = Readonly<{
 export const createBlueskyCredentialRuntimePorts = (
   account: BlueskyAccountConfig,
   db: IoriD1Db,
-  deps: Readonly<{ argon2idDerive: Argon2idDerive; fetch?: typeof fetch }>,
+  deps: Readonly<{ argon2idDerive: Argon2idDerive; origin: string; fetch?: typeof fetch }>,
 ): BlueskyCredentialRuntimePorts => {
   const { userId } = account;
   const cipherFor = createCipherFor(account.credentialKey);
@@ -186,9 +188,12 @@ export const createBlueskyCredentialRuntimePorts = (
   const linkedUserIdResolver = createD1BlueskyCredentialUserIdResolverByDid(db);
   const accountSwitchResolver = createD1BlueskyAccountSwitchResolver(db, userId);
   const verifier = createBlueskyCredentialVerifier({ fetch: deps.fetch, now: Instant.now });
-  const verifyCurrentPassword = VerifyCurrentPasswordUseCase.create({
-    userPasswordResolver: createD1UserPasswordResolver(db),
-    argon2idDerive: deps.argon2idDerive,
+  const verifyIdentity = VerifyIdentityUseCase.create({
+    verifyCurrentPassword: VerifyCurrentPasswordUseCase.create({
+      userPasswordResolver: createD1UserPasswordResolver(db),
+      argon2idDerive: deps.argon2idDerive,
+    }),
+    verifyPasskeyReauthentication: createD1VerifyPasskeyReauthentication(db, deps.origin),
   });
   const getCredential = GetBlueskyCredentialUseCase.create({
     resolveCredential: createResolveCredential(account, db),
@@ -198,7 +203,7 @@ export const createBlueskyCredentialRuntimePorts = (
     getBlueskyCredentialUseCase: getCredential,
     registerBlueskyCredentialUseCase: RegisterBlueskyCredentialUseCase.create({
       cipherFor,
-      verifyCurrentPassword,
+      verifyIdentity,
       verifier,
       storedResolver,
       linkedUserIdResolver,
@@ -214,7 +219,7 @@ export const createBlueskyCredentialRuntimePorts = (
     }),
     switchBlueskyAccountUseCase: SwitchBlueskyAccountUseCase.create({
       cipherFor,
-      verifyCurrentPassword,
+      verifyIdentity,
       verifier,
       storedResolver,
       linkedUserIdResolver,

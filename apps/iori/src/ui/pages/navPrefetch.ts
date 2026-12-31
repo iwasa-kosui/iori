@@ -1,6 +1,7 @@
 import { fetchVerifyCredentials } from '../api/mastodonClient.ts';
 import { createPrefetcher, pathnameOfNavLink, readIsLoggedIn, readSaveData } from '../api/navPrefetch.ts';
 import { readMeCache, writeMeCache } from '../api/pageCache.ts';
+import { syncThisDevice } from '../api/pushResubscribe.ts';
 import { clearAllCache } from '../api/responseCache.ts';
 import { applySidebarAccount } from '../api/sidebarAccount.ts';
 
@@ -12,6 +13,8 @@ if (globalThis.window) {
     if (cached !== undefined) {
       applySidebarAccount(document, cached);
     } else {
+      // 利用者の情報はログインし直すまで保存されるので、購読の確認はログイン後の最初の表示だけで行う
+      syncThisDevice().catch(() => undefined);
       fetchVerifyCredentials().then((me) => {
         writeMeCache(me);
         applySidebarAccount(document, me);

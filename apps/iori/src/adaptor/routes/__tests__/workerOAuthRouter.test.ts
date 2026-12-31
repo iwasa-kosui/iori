@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { RA } from '@iwasa-kosui/result';
+import { describe, expect, it, vi } from 'vitest';
 
+import { SessionExpiredError } from '../../../domain/session/session.ts';
+import { SessionId } from '../../../domain/session/sessionId.ts';
 import { createOAuthHarness, form, ORIGIN, REDIRECT_URI } from './helper/oauthHarness.ts';
 
 const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
@@ -187,6 +190,17 @@ describe('POST /oauth/authorize', () => {
     const body = await token.json() as { access_token: string };
     const principal = await h.request('/api/v1/user', { headers: { Authorization: `Bearer ${body.access_token}` } });
     expect(await principal.json()).toMatchObject({ userId, scopes: ['read', 'write'] });
+  });
+
+  it('処理の途中でセッションが消えたら、セッション切れの 401 の画面にする', async () => {
+    const { h, fields, sessionId } = await setupConsent();
+    vi.spyOn(h.memory.deps.authorizationCodeIssuedStore, 'store')
+      .mockResolvedValueOnce(await RA.err(SessionExpiredError.create(SessionId.orThrow(sessionId))));
+
+    const response = await postAuthorize(h, sessionId, fields, 'approve');
+
+    expect(response.status).toBe(401);
+    expect(await response.text()).toContain('Your session has expired. Sign in again.');
   });
 
   it('カスタムスキームの redirect_uri へ code を付けて 302 にする', async () => {
