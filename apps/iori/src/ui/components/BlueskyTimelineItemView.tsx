@@ -89,7 +89,9 @@ const BlueskyMedia = ({ media, bskyHref }: Readonly<{ media: MediaEmbed; bskyHre
           rel='noopener noreferrer'
           class={`mt-2.5 ${quoteBoxClass} hover:bg-field`}
         >
-          {thumb !== undefined && <img src={thumb} alt='' class='w-full max-h-64 object-cover' loading='lazy' />}
+          {thumb !== undefined && (
+            <img src={thumb} alt='' class='w-full max-h-64 object-cover [aspect-ratio:auto_1.91/1]' loading='lazy' />
+          )}
           <div class='p-3'>
             <h4 class='text-sm font-medium text-ink line-clamp-2'>{media.title || uri}</h4>
             {media.description && <p class={`text-xs ${mutedClass} line-clamp-2 mt-1`}>{media.description}</p>}

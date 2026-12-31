@@ -1,11 +1,11 @@
 import type { InstanceLocale } from './domain/instanceSettings/instanceSettings.ts';
 import { createTranslator } from './i18n/translator.ts';
-import { layoutStyle, tailwindConfigScript } from './layoutAssets.ts';
+import { stylesheetLinkTag } from './stylesheet.ts';
 
 const escapeHtml = (value: string): string =>
   value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
-export const renderErrorPage = (siteName: string, locale: InstanceLocale): string => {
+export const renderErrorPage = (siteName: string, locale: InstanceLocale, stylesheetHref: string): string => {
   const t = createTranslator(locale);
   return `<!doctype html>
 <html lang="${locale}">
@@ -15,9 +15,7 @@ export const renderErrorPage = (siteName: string, locale: InstanceLocale): strin
     <meta name="color-scheme" content="light dark">
     <title>${t('errorPage.title')} | ${escapeHtml(siteName)}</title>
     <meta name="robots" content="noindex">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <style>${layoutStyle}</style>
-    <script>${tailwindConfigScript}</script>
+    ${stylesheetLinkTag(stylesheetHref)}
   </head>
   <body>
     <main class="mx-auto max-w-[440px] px-3 py-12">
