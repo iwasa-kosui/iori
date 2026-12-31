@@ -401,6 +401,33 @@ describe('パスワードの再設定', () => {
     expect(event).toMatchObject({ aggregateState: null, eventPayload: JSON.stringify({ userId: user.userId }) });
   });
 
+  it('再設定の前に発行した登録のチャレンジは使えなくし、ほかの利用者のものは残す', async () => {
+    const h = setup();
+    const user = await h.createPasswordlessUser();
+    const other = await h.createUser();
+    const signedIn = await h.signInWithRecoveryCode.run({ username: user.username, code: user.recoveryCodes[0]! });
+    if (!signedIn.ok) throw new Error('unexpected');
+    await h.startRegistration.run({
+      userId: user.userId,
+      sessionId: signedIn.val.sessionId,
+      proof: { kind: 'recovery' },
+    });
+    await h.startRegistration.run({
+      userId: other.userId,
+      sessionId: await h.startSession(other.userId),
+      proof: { kind: 'password', password: HARNESS_PASSWORD },
+    });
+
+    const restored = await h.restorePassword.run({
+      userId: user.userId,
+      password: 'brand-new-password-value' as never,
+      assertion: await h.prove(user.authenticator, user.userId, 'restorePassword'),
+    });
+
+    expect(restored.ok).toBe(true);
+    expect(h.rows('webauthn_challenges').map(({ userId }) => userId)).toEqual([other.userId]);
+  });
+
   it('パスワードがある利用者のパスワードは置き換えない', async () => {
     const h = setup();
     const user = await h.createUser();

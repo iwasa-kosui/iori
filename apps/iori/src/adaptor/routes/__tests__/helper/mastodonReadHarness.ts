@@ -59,6 +59,7 @@ import { FetchRemoteOutboxUseCase } from '../../../../useCase/fetchRemoteOutbox.
 import { FetchReplyNotesRecursiveUseCase } from '../../../../useCase/fetchReplyNotesRecursive.ts';
 import { GetInstanceSettingsUseCase } from '../../../../useCase/getInstanceSettings.ts';
 import { GetPostInteractionsUseCase } from '../../../../useCase/getPostInteractions.ts';
+import { GetPushRegistrationUseCase } from '../../../../useCase/getPushRegistration.ts';
 import { GetRegistrationModeUseCase } from '../../../../useCase/getRegistrationMode.ts';
 import { notifyMentions } from '../../../../useCase/helper/notifyMentions.ts';
 import { IsInstanceAdmin } from '../../../../useCase/isInstanceAdmin.ts';
@@ -1115,6 +1116,9 @@ export const setupReadApi = (
           subscribePushUseCase: SubscribePushUseCase.create({
             userResolver,
             pushSubscriptionCreatedStore: createD1PushSubscriptionCreatedStore(db),
+            pushSubscriptionResolverByEndpoint: createD1PushSubscriptionResolverByEndpoint(db),
+          }),
+          getPushRegistrationUseCase: GetPushRegistrationUseCase.create({
             pushSubscriptionResolverByEndpoint: createD1PushSubscriptionResolverByEndpoint(db),
           }),
           fetchRemoteContextUseCase: FetchRemoteContextUseCase.create({

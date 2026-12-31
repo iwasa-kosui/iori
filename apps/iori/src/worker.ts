@@ -340,6 +340,7 @@ export default {
             ...runtime.socialActions,
             subscribeRelayUseCase: runtime.mutesRelays.subscribeRelayUseCase,
             subscribePushUseCase: runtime.core.subscribePushUseCase,
+            getPushRegistrationUseCase: runtime.core.getPushRegistrationUseCase,
             allRelaysResolver: runtime.mutesRelays.allRelaysResolver,
             isInstanceAdmin: runtime.mutesRelays.isInstanceAdmin,
             authn,

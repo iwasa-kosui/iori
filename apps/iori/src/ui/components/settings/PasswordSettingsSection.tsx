@@ -11,10 +11,11 @@ import {
   restorePassword,
   type SignInMethods,
 } from '../../api/passwordClient.ts';
-import { resubscribeThisDevice } from '../../api/pushResubscribe.ts';
+import { syncThisDevice } from '../../api/pushResubscribe.ts';
 import {
   formatPasskeyTimestamp,
   passwordOperationFailureMessage,
+  RESULT_UNKNOWN_MESSAGE,
   withRecoverySignInGuide,
 } from '../../pages/passkeyUi.ts';
 import { Loading, Notice } from '../Notice.tsx';
@@ -92,9 +93,14 @@ export const PasswordSettingsSection = ({ state }: Readonly<{ state: SignInMetho
   const [busy, setBusy] = useState(false);
   const [errorText, setErrorText] = useState('');
 
+  // サーバーが購読を消した後では、だれが購読した端末かを確認できない
+  useEffect(() => {
+    syncThisDevice().catch(() => undefined);
+  }, []);
+
   const keepPushSubscription = async () => {
     try {
-      await resubscribeThisDevice();
+      await syncThisDevice();
     } catch {
       showToast('この端末のプッシュ通知を登録し直せませんでした', 'error');
     }
@@ -118,7 +124,7 @@ export const PasswordSettingsSection = ({ state }: Readonly<{ state: SignInMetho
       // サーバーの応答が無い場合は、実行されたかどうかが分からない
       responseLost = !isPasskeyApiError(error) && !(error instanceof PasskeyInterruptedError);
       const fallback = responseLost
-        ? '処理の結果を受け取れませんでした。表示中の状態を確認してください'
+        ? RESULT_UNKNOWN_MESSAGE
         : refused;
       const message = passwordOperationFailureMessage(error, fallback);
       setErrorText(withRecoverySignInGuide(message, error, methods?.recoverySignIn ?? 'unavailable') ?? '');

@@ -268,6 +268,7 @@ import { GetArticleWithThreadUseCase } from '../useCase/getArticleWithThread.ts'
 import { GetInstanceSettingsUseCase } from '../useCase/getInstanceSettings.ts';
 import { GetMediaUploadUseCase } from '../useCase/getMediaUpload.ts';
 import { GetPostInteractionsUseCase } from '../useCase/getPostInteractions.ts';
+import { GetPushRegistrationUseCase } from '../useCase/getPushRegistration.ts';
 import { GetRegistrationModeUseCase } from '../useCase/getRegistrationMode.ts';
 import { GetSignInMethodsUseCase } from '../useCase/getSignInMethods.ts';
 import { createGetTimelineUseCase } from '../useCase/getTimeline.ts';
@@ -1221,6 +1222,9 @@ export const createWorkerRuntimePorts = async (
       subscribePushUseCase: SubscribePushUseCase.create({
         userResolver,
         pushSubscriptionCreatedStore: createD1PushSubscriptionCreatedStore(db),
+        pushSubscriptionResolverByEndpoint: createD1PushSubscriptionResolverByEndpoint(db),
+      }),
+      getPushRegistrationUseCase: GetPushRegistrationUseCase.create({
         pushSubscriptionResolverByEndpoint: createD1PushSubscriptionResolverByEndpoint(db),
       }),
       ...followActions,

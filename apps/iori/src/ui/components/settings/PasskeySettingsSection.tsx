@@ -20,6 +20,7 @@ import {
   PASSKEY_LOAD_FAILED_MESSAGE,
   passkeyRegistrationFailureMessage,
   recoveredMessage,
+  RESULT_UNKNOWN_MESSAGE,
   withRecoverySignInGuide,
 } from '../../pages/passkeyUi.ts';
 import { Loading, Notice } from '../Notice.tsx';
@@ -40,6 +41,7 @@ const valueOf = (event: Event): string => (event.target as HTMLInputElement).val
 type AddPasskeyFormProps = Readonly<{
   proof: SignInMethods['registrationProof'];
   recoverySignIn: SignInMethods['recoverySignIn'];
+  findRegistered: (credentialId: string) => Promise<'registered' | 'notRegistered' | 'unknown'>;
   onAdded: () => void;
   onCancel: () => void;
   onRecoveryExpired: () => void;
@@ -68,7 +70,9 @@ const PREPARE_LABELS: Readonly<Record<SignInMethods['registrationProof'], string
 type RegistrationOptions = Awaited<ReturnType<typeof fetchRegistrationOptions>>;
 
 // Safari はユーザー操作から時間が経つと WebAuthn を拒むので、本人確認と登録を別の押下にする
-const AddPasskeyForm = ({ proof, recoverySignIn, onAdded, onCancel, onRecoveryExpired }: AddPasskeyFormProps) => {
+export const AddPasskeyForm = (
+  { proof, recoverySignIn, findRegistered, onAdded, onCancel, onRecoveryExpired }: AddPasskeyFormProps,
+) => {
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [options, setOptions] = useState<RegistrationOptions | undefined>(undefined);
@@ -97,12 +101,22 @@ const AddPasskeyForm = ({ proof, recoverySignIn, onAdded, onCancel, onRecoveryEx
     try {
       const response = await performPasskeyCeremony(() => startRegistration({ optionsJSON }));
       const trimmedName = name.trim();
-      await registerPasskey(response, trimmedName === '' ? undefined : trimmedName);
-      onAdded();
+      try {
+        await registerPasskey(response, trimmedName === '' ? undefined : trimmedName);
+        onAdded();
+      } catch (error) {
+        // 使用済みのチャレンジでもう一度登録すると、保存済みのパスキーが端末側で上書きされる
+        setOptions(undefined);
+        const found = await findRegistered(response.id);
+        if (found === 'registered') {
+          onAdded();
+          return;
+        }
+        const failure = passkeyRegistrationFailureMessage(error) ?? '';
+        setErrorText(found === 'unknown' ? RESULT_UNKNOWN_MESSAGE : failure);
+      }
     } catch (error) {
       setErrorText(passkeyRegistrationFailureMessage(error) ?? '');
-      // サーバーがチャレンジを消費した後は、取得し直す
-      if (isPasskeyApiError(error)) setOptions(undefined);
     } finally {
       setIsRegistering(false);
     }
@@ -180,15 +194,24 @@ export const PasskeySettingsSection = ({ state }: Readonly<{ state: SignInMethod
 
   const loadCredentials = async () => {
     try {
-      setCredentials(await fetchPasskeyCredentials());
+      const fetched = await fetchPasskeyCredentials();
+      setCredentials(fetched);
       setLoadError('');
+      return fetched;
     } catch (error) {
       if (isPasskeyApiError(error) && error.status === 401) {
         redirectToSignIn();
-        return;
+        return undefined;
       }
       setLoadError(PASSKEY_LOAD_FAILED_MESSAGE);
+      return undefined;
     }
+  };
+
+  const findRegistered = async (credentialId: string) => {
+    const [latest] = await Promise.all([loadCredentials(), reload()]);
+    if (latest === undefined) return 'unknown';
+    return latest.some((credential) => credential.credentialId === credentialId) ? 'registered' : 'notRegistered';
   };
 
   useEffect(() => {
@@ -275,6 +298,7 @@ export const PasskeySettingsSection = ({ state }: Readonly<{ state: SignInMethod
         <AddPasskeyForm
           proof={methods.registrationProof}
           recoverySignIn={methods.recoverySignIn}
+          findRegistered={findRegistered}
           onRecoveryExpired={() => void reload()}
           onAdded={async () => {
             setIsAdding(false);

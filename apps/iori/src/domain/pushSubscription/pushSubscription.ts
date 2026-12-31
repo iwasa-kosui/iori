@@ -115,9 +115,16 @@ export type PushSubscriptionCreatedStore = Readonly<{
 export type PushSubscriptionsResolverByUserId = Agg.Resolver<UserId, PushSubscription[]>;
 export type PushSubscriptionResolverByEndpoint = Agg.Resolver<string, PushSubscription | undefined>;
 
+/** ほかの利用者の購読は、無いものとして扱う */
+const registrationFor = (subscription: PushSubscription | undefined, userId: UserId) =>
+  subscription?.userId === userId ? 'registered' as const : 'absent' as const;
+
+export type PushRegistration = ReturnType<typeof registrationFor>;
+
 export const PushSubscription = {
   ...schema,
   createSubscription,
   deleteSubscription,
   toAggregateId,
+  registrationFor,
 } as const;

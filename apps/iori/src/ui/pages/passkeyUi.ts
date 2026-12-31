@@ -13,6 +13,7 @@ export const PASSKEY_BLOCKED_MESSAGE = 'ブラウザがパスキーの操作を�
 export const PASSKEY_PROOF_FAILED_MESSAGE = 'パスキーで本人確認ができませんでした';
 export const PASSKEY_LAST_ONE_MESSAGE = 'パスワードが未設定のため、最後のパスキーは削除できません';
 
+export const RESULT_UNKNOWN_MESSAGE = '処理の結果を受け取れませんでした。表示中の状態を確認してください';
 export const RECOVERY_SIGN_IN_GUIDE = 'パスキーが使えない場合は、ログアウトして別の復旧コードでログインしてください';
 
 export const recoveredMessage = (remaining: number): string =>

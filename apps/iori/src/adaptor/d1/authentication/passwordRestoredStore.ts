@@ -14,6 +14,7 @@ import {
   recoveryCodesTable,
   recoveryRegistrationGrantsTable,
   userPasswordsTable,
+  webauthnChallengesTable,
 } from '../schema.ts';
 import { passkeyOwnedBy, passwordExists } from './signInMethodGuards.ts';
 
@@ -25,6 +26,11 @@ export const createD1PasswordRestoredStore = (db: IoriD1Db): PasswordRestoredSto
       db.delete(recoveryCodesTable).where(and(eq(recoveryCodesTable.userId, userId), guard)),
       db.delete(recoveryRegistrationGrantsTable)
         .where(and(eq(recoveryRegistrationGrantsTable.userId, userId), guard)),
+      db.delete(webauthnChallengesTable).where(and(
+        eq(webauthnChallengesTable.userId, userId),
+        eq(webauthnChallengesTable.purpose, 'registration'),
+        guard,
+      )),
       guardedInsert(db, domainEventsTable, toD1DomainEventRow(restored), guard),
       guardedInsert(db, userPasswordsTable, { userId, ...hashedPassword }, guard),
     ]);

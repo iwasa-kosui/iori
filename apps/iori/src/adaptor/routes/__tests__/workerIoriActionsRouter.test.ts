@@ -913,3 +913,41 @@ describe('POST /api/iori/v1/accounts/:id/remote-statuses', () => {
     expect(t.federation.lookupObject).not.toHaveBeenCalled();
   });
 });
+
+describe('POST /api/iori/v1/push/registration', () => {
+  const endpoint = 'https://push.example/endpoint/1';
+  const registration = (t: Awaited<ReturnType<typeof seedReactions>>, body: unknown) => {
+    const { path, init } = jsonPost('/api/iori/v1/push/registration', t.me.bearer, body);
+    return t.request(path, init);
+  };
+  const addSubscription = (t: Awaited<ReturnType<typeof seedReactions>>, userId: string) =>
+    t.sqlite.prepare(
+      'INSERT INTO push_subscriptions(subscriptionId,userId,endpoint,p256dhKey,authKey,createdAt) VALUES (?,?,?,\'k\',\'k\',1)',
+    ).run('00000000-0000-4000-8000-000000000001', userId, endpoint);
+
+  it('自分の購読があれば registered、無ければ absent と利用者の ID を返す', async () => {
+    const t = await seedReactions('push');
+
+    const before = await registration(t, { endpoint });
+    addSubscription(t, t.me.userId);
+    const after = await registration(t, { endpoint });
+
+    expect(await before.json()).toEqual({ registration: 'absent', userId: t.me.userId });
+    expect(await after.json()).toEqual({ registration: 'registered', userId: t.me.userId });
+  });
+
+  it('ほかの利用者の購読は absent にする', async () => {
+    const t = await seedReactions('push');
+    addSubscription(t, t.seed.addLocalActor('other').userId);
+
+    const response = await registration(t, { endpoint });
+
+    expect(await response.json()).toEqual({ registration: 'absent', userId: t.me.userId });
+  });
+
+  it('endpoint が URL でなければ 422 にする', async () => {
+    const t = await seedReactions('push');
+
+    expect((await registration(t, { endpoint: 'not a url' })).status).toBe(422);
+  });
+});

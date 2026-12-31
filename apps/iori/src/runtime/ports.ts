@@ -102,6 +102,7 @@ import type { GetArticleWithThreadUseCase } from '../useCase/getArticleWithThrea
 import type { GetInstanceSettingsUseCase } from '../useCase/getInstanceSettings.ts';
 import type { GetMediaUploadUseCase } from '../useCase/getMediaUpload.ts';
 import type { GetPostInteractionsUseCase } from '../useCase/getPostInteractions.ts';
+import type { GetPushRegistrationUseCase } from '../useCase/getPushRegistration.ts';
 import type { GetRegistrationModeUseCase } from '../useCase/getRegistrationMode.ts';
 import type { GetSignInMethodsUseCase } from '../useCase/getSignInMethods.ts';
 import type { createGetTimelineUseCase } from '../useCase/getTimeline.ts';
@@ -366,6 +367,7 @@ export type IoriCoreRuntimePorts = Readonly<{
   postVersionsResolver: PostVersionsResolverByPostId;
   deletePostUseCase: DeletePostUseCase;
   subscribePushUseCase: SubscribePushUseCase;
+  getPushRegistrationUseCase: GetPushRegistrationUseCase;
   followActor: WorkerRemoteActorAction;
   unfollowActor: WorkerRemoteActorAction;
   reportRemoteActor: WorkerReportAction;

@@ -16,6 +16,7 @@ import type { UserId } from '../../domain/user/userId.ts';
 import type { FetchRemoteContextUseCase } from '../../useCase/fetchRemoteContext.ts';
 import type { FetchRemoteOutboxUseCase } from '../../useCase/fetchRemoteOutbox.ts';
 import type { GetPostInteractionsUseCase } from '../../useCase/getPostInteractions.ts';
+import type { GetPushRegistrationUseCase } from '../../useCase/getPushRegistration.ts';
 import type { IsInstanceAdmin } from '../../useCase/isInstanceAdmin.ts';
 import type { ListRemoteActorFollowsUseCase } from '../../useCase/listRemoteActorFollows.ts';
 import type { SendEmojiReactUseCase } from '../../useCase/sendEmojiReact.ts';
@@ -48,6 +49,7 @@ export type WorkerIoriActionsRouterDeps = Readonly<{
   listRemoteActorFollowsUseCase: ListRemoteActorFollowsUseCase;
   subscribeRelayUseCase: SubscribeRelayUseCase;
   subscribePushUseCase: SubscribePushUseCase;
+  getPushRegistrationUseCase: GetPushRegistrationUseCase;
   allRelaysResolver: AllRelaysResolver;
   isInstanceAdmin: IsInstanceAdmin;
   createContext: (request: Request) => RequestContext<unknown>;
@@ -103,6 +105,8 @@ const pushSubscriptionSchema = z.object({
   keys: z.object({ p256dh: z.string().min(1), auth: z.string().min(1) }),
 });
 
+const pushRegistrationSchema = pushSubscriptionSchema.pick({ endpoint: true });
+
 const toInteractionAccount = (interactor: Interactor): IoriInteractionAccount => ({
   id: interactor.actorId,
   local: interactor.isLocal,
@@ -148,6 +152,7 @@ export const createWorkerIoriActionsRouter = ({
   listRemoteActorFollowsUseCase,
   subscribeRelayUseCase,
   subscribePushUseCase,
+  getPushRegistrationUseCase,
   allRelaysResolver,
   isInstanceAdmin,
   createContext,
@@ -393,6 +398,19 @@ export const createWorkerIoriActionsRouter = ({
       return subscribed.ok
         ? c.json({ success: true, relay: subscribed.val })
         : c.json({ error: `Failed to subscribe to relay: ${JSON.stringify(subscribed.err)}` }, 400);
+    })
+    .post('/iori/v1/push/registration', authn.requireUser(push), async (c) => {
+      const userId = getMastodonPrincipal(c)?.userId;
+      if (userId === null || userId === undefined) {
+        return c.json(invalidToken, 401);
+      }
+      const body = pushRegistrationSchema.safeParse(await readRequestBody(c));
+      if (!body.success) {
+        return c.json(validationFailed('endpoint'), 422);
+      }
+      const found = await getPushRegistrationUseCase.run({ userId, ...body.data });
+      if (found.val === undefined) throw new Error('unreachable');
+      return c.json({ ...found.val, userId });
     })
     .post('/iori/v1/push/subscribe', authn.requireUser(push), async (c) => {
       const principal = getMastodonPrincipal(c);
