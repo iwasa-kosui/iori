@@ -7,6 +7,7 @@ import type {
   IoriFediverseConversationsResponse,
 } from '../../adaptor/routes/workerIoriFediverseConversationsRouter.ts';
 import { safeUrl } from '../../helper/safeUrl.ts';
+import { isConversationUnavailable } from '../api/blueskyChatClient.ts';
 import {
   fetchFediverseConversation,
   fetchFediverseConversations,
@@ -22,6 +23,8 @@ import { FediverseNewConversation } from '../components/FediverseNewConversation
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
 import { listCardClass, secondaryButtonClass } from '../components/styles.ts';
+import { showToast } from '../components/toast.ts';
+import { CHAT_REFRESH_FAILED_MESSAGE } from '../hooks/blueskyChat.ts';
 import { ChatLog } from '../hooks/chatLog.ts';
 import {
   FEDIVERSE_ENCRYPTION_NOTICE,
@@ -90,6 +93,7 @@ export const FediverseConversationSection = () => {
         setList((prev) => refreshedList(prev, page));
       } catch (cause) {
         console.error('Failed to load Fediverse conversations:', cause);
+        if (isConversationUnavailable(cause)) setList(null);
         setError(fediverseErrorMessageOf(cause));
       }
     };
@@ -235,7 +239,9 @@ export const FediverseConversationPage = ({ conversationKey }: Readonly<{ conver
         if (conversation.unreadCount > 0) void markRead();
       } catch (cause) {
         console.error('Failed to load the Fediverse conversation:', cause);
-        if (!hadChat) setLoadError(fediverseErrorMessageOf(cause));
+        if (isConversationUnavailable(cause)) setChat(null);
+        if (!hadChat || isConversationUnavailable(cause)) setLoadError(fediverseErrorMessageOf(cause));
+        else if (isShown()) showToast(CHAT_REFRESH_FAILED_MESSAGE, 'error');
       }
     };
     void load();
@@ -255,6 +261,9 @@ export const FediverseConversationPage = ({ conversationKey }: Readonly<{ conver
         if (hasIncomingFediverseMessage(added, current.viewerAccountId)) void markRead();
       } catch (cause) {
         console.error('Failed to refresh the Fediverse conversation:', cause);
+        if (!isConversationUnavailable(cause)) return;
+        setChat(null);
+        setLoadError(fediverseErrorMessageOf(cause));
       }
     };
     const timer = window.setInterval(() => void poll(), POLL_INTERVAL_MS);

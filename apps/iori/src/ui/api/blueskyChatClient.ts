@@ -18,6 +18,12 @@ export type BlueskyChatApiError =
 export const isBlueskyChatApiError = (error: unknown): error is BlueskyChatApiError =>
   error instanceof Error && typeof (error as { status?: unknown }).status === 'number';
 
+/** 会話が無いか、見る権限が無い。400 は会話のキーが正しくないとき、409 は Bluesky の連携が無いとき */
+const UNAVAILABLE_STATUSES: readonly number[] = [400, 401, 403, 404, 409];
+
+export const isConversationUnavailable = (error: unknown): boolean =>
+  isBlueskyChatApiError(error) && UNAVAILABLE_STATUSES.includes(error.status);
+
 export const toBlueskyChatApiError = async (res: Response): Promise<BlueskyChatApiError> => {
   const body: unknown = await res.json().catch(() => undefined);
   const record = typeof body === 'object' && body !== null ? body as Readonly<Record<string, unknown>> : {};

@@ -44,7 +44,7 @@ import { savedKind } from '../router/screenStore.ts';
 import { pushScreenUrl, replaceScreenUrl } from '../router/screenUrl.ts';
 import { leaveForSignIn } from '../router/shownData.ts';
 import { useScreenState } from '../router/useScreenState.ts';
-import { isRemoteImportFailure, type RemoteImportResult, remoteSearchUrl } from './searchRemoteUrl.ts';
+import { isRemoteImportFailure, type RemoteImportResult, remoteSearchUrl, unimportedUrl } from './searchRemoteUrl.ts';
 import {
   parseSearchSource,
   SEARCH_SOURCE_TABS,
@@ -208,9 +208,14 @@ export const SearchScreen = () => {
   };
 
   useEffect(() => {
-    if (source === 'iori' && shouldRerunIoriSearch(submitted.q, lastIoriQueryRef.current ?? undefined)) {
+    if (source !== 'iori') return;
+    if (shouldRerunIoriSearch(submitted.q, lastIoriQueryRef.current ?? undefined)) {
       void runSearch(submitted.q);
+      return;
     }
+    if (isSearching || isLoadingRemote) return;
+    const url = unimportedUrl(searchedQuery, remoteImportResult, window.location.host);
+    if (url !== undefined) void loadRemoteStatuses(url);
   }, [source]);
 
   const handleSubmit = (event: Event) => {

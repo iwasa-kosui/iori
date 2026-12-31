@@ -11,6 +11,7 @@ import {
   fetchBlueskyChatConvo,
   fetchBlueskyChatConvos,
   fetchBlueskyChatMessages,
+  isConversationUnavailable,
   markBlueskyChatRead,
   sendBlueskyChatMessage,
 } from '../api/blueskyChatClient.ts';
@@ -29,8 +30,10 @@ import {
   sectionHeadingClass,
 } from '../components/styles.ts';
 import { TabList, tabPanelProps, useTabParam } from '../components/Tabs.tsx';
+import { showToast } from '../components/toast.ts';
 import { appendUniqueById } from '../hooks/appendUnique.ts';
 import {
+  CHAT_REFRESH_FAILED_MESSAGE,
   chatErrorMessageOf,
   chatRouteOfPath,
   convoTitle,
@@ -114,6 +117,7 @@ const BlueskyConvoSection = () => {
         setList((prev) => refreshedList(prev, page));
       } catch (cause) {
         console.error('Failed to load Bluesky conversations:', cause);
+        if (isConversationUnavailable(cause)) setList(null);
         setError(chatErrorMessageOf(cause));
       }
     };
@@ -315,7 +319,9 @@ const ConvoPage = ({ convoId }: Readonly<{ convoId: string }>) => {
         if (convo.unreadCount > 0) void markRead(page.messages);
       } catch (cause) {
         console.error('Failed to load the Bluesky conversation:', cause);
-        if (!hadChat) setLoadError(chatErrorMessageOf(cause));
+        if (isConversationUnavailable(cause)) setChat(null);
+        if (!hadChat || isConversationUnavailable(cause)) setLoadError(chatErrorMessageOf(cause));
+        else if (isShown()) showToast(CHAT_REFRESH_FAILED_MESSAGE, 'error');
       }
     };
     void load();
@@ -335,6 +341,9 @@ const ConvoPage = ({ convoId }: Readonly<{ convoId: string }>) => {
         if (merged.addedCount > 0) void markRead(merged.messages);
       } catch (cause) {
         console.error('Failed to refresh the Bluesky conversation:', cause);
+        if (!isConversationUnavailable(cause)) return;
+        setChat(null);
+        setLoadError(chatErrorMessageOf(cause));
       }
     };
     const timer = window.setInterval(() => void poll(), POLL_INTERVAL_MS);

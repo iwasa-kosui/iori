@@ -40,10 +40,10 @@ export const ProfilePosts = {
       ),
 } as const;
 
-export const savedProfileKind = <T extends Profile>() =>
+export const savedProfileKind = <T extends Profile>(changeProfile: (profile: T, change: PostChange) => T) =>
   savedKind<T | null>({
     scope: 'path',
     countOf: (profile) => profile?.posts.items.length ?? 0,
     toSaved: (profile) => profile ?? undefined,
-    withPostChange: (profile, change) => profile === null ? null : ProfilePosts.changePosts(profile, change),
+    withPostChange: (profile, change) => profile === null ? null : changeProfile(profile, change),
   });

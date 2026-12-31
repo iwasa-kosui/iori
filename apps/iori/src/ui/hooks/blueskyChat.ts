@@ -12,6 +12,8 @@ export const CHAT_DISABLED_MESSAGE = 'Bluesky の連携が無効です';
 export const CHAT_RECIPIENT_REJECTED_MESSAGE = 'この相手は、いまメッセージを受け付けていません。';
 export const CHAT_RETRY_MESSAGE = 'メッセージの処理に失敗しました。しばらくしてからもう一度お試しください。';
 
+export const CHAT_REFRESH_FAILED_MESSAGE = '最新のメッセージを読み込めませんでした';
+
 export type ChatFailure = Readonly<
   { status: number | undefined; code: string | undefined; reason: string | undefined }
 >;

@@ -21,6 +21,8 @@ export type ShownThread = Readonly<{
   descendants: readonly Status[];
   /** 前後の返信を取得したか。一覧にあった投稿だけを先に出している間は false */
   hasContext: boolean;
+  /** 相手のサーバーからの取り込みを終えたか */
+  hasRemoteContext: boolean;
 }>;
 
 const ofPost = (currentPost: Status): ShownThread => ({
@@ -28,6 +30,7 @@ const ofPost = (currentPost: Status): ShownThread => ({
   ancestors: [],
   descendants: [],
   hasContext: false,
+  hasRemoteContext: false,
 });
 
 const mapStatuses = (
@@ -52,9 +55,16 @@ export const ShownThread = {
   ): ShownThread =>
     contextFailed && shown !== null
       ? { ...shown, currentPost }
-      : { currentPost, ancestors, descendants, hasContext: !contextFailed },
+      : {
+        currentPost,
+        ancestors,
+        descendants,
+        hasContext: !contextFailed,
+        hasRemoteContext: shown?.hasRemoteContext === true,
+      },
   withContext: (shown: ShownThread | null, { ancestors, descendants }: StatusContext): ShownThread | null =>
     shown === null ? null : { ...shown, ancestors, descendants, hasContext: true },
+  withRemoteContext: (shown: ShownThread | null): ShownThread | null => shown && { ...shown, hasRemoteContext: true },
   /** ミュートやブロックをしても、開いている投稿そのものは残す */
   changePosts: (shown: ShownThread | null, change: PostChange): ShownThread | null => {
     if (shown === null) return null;

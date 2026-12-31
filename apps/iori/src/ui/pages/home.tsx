@@ -563,7 +563,6 @@ const HomePage = () => {
   const isTimelineReady = timeline.state.status === 'success';
   const { refresh } = timeline;
   const navigation = useScreenNavigation();
-  useListShortcuts('posts');
 
   useEffect(() => {
     if (!isTimelineReady) return;
@@ -616,11 +615,13 @@ const HomePage = () => {
   );
 };
 
-export const HomeScreen = () =>
-  readIsLoggedIn(document)
+export const HomeScreen = () => {
+  useListShortcuts('posts');
+  return readIsLoggedIn(document)
     ? (
       <TimelineProvider>
         <HomePage />
       </TimelineProvider>
     )
     : <ServerTimeline />;
+};

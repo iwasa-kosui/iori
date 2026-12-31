@@ -20,6 +20,7 @@ type Held = Readonly<{ call: Call; release: (response?: Response) => void }>;
 let calls: Call[];
 let held: Held[];
 let holds: (call: Call) => boolean;
+let failure: Response | undefined;
 let root: ReturnType<typeof createRoot>;
 let visits = 0;
 
@@ -43,7 +44,10 @@ const sentBodies: Readonly<Record<string, unknown>> = {
 const respond = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const call = { method: init?.method ?? 'GET', pathname: new URL(String(input), 'https://iori.test').pathname };
   calls.push(call);
-  const answer = () => call.method === 'POST' ? Response.json({}) : respondToScreen(input);
+  const answer = () => {
+    if (failure !== undefined && /conversations|chat\/convos/.test(call.pathname)) return failure.clone();
+    return call.method === 'POST' ? Response.json({}) : respondToScreen(input);
+  };
   if (!holds(call)) return answer();
   return await new Promise((resolve) => held.push({ call, release: (response) => resolve(response ?? answer()) }));
 };
@@ -75,6 +79,11 @@ const write = async (value: string) => {
 const pressSend = () =>
   composer().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
 
+const fail = (status: number, error: string) => {
+  failure = Response.json({ error }, { status });
+};
+const isToastShown = () => document.querySelector<HTMLElement>('.toast')?.hidden === false;
+
 describe('メッセージの画面', () => {
   const scrollTo = vi.fn();
 
@@ -85,6 +94,7 @@ describe('メッセージの画面', () => {
     calls = [];
     held = [];
     holds = () => false;
+    failure = undefined;
     scrollTo.mockClear();
     document.body.innerHTML = '<main><div id="root" data-is-logged-in="true" data-user-id="user-1"></div></main>';
     root = createRoot(document.getElementById('root')!);
@@ -187,6 +197,112 @@ describe('メッセージの画面', () => {
       expect(composer().readOnly).toBe(false);
       expect(document.querySelector('.toast')).not.toBeNull();
     });
+
+    it('残した会話の更新に失敗したら、会話を残して1回だけ知らせる', async () => {
+      open(MessagesScreen, url);
+      await settle();
+      leave();
+      await settle();
+      fail(502, 'x');
+      open(MessagesScreen, url);
+      await settle();
+      expect(text()).toContain(loadedText);
+      expect(isToastShown()).toBe(true);
+      await settle(6_000);
+      expect(isToastShown()).toBe(false);
+      calls = [];
+
+      const shownAgain: boolean[] = [];
+      for (let polls = 0; polls < 4; polls += 1) {
+        await settle(9_000);
+        shownAgain.push(isToastShown());
+      }
+
+      expect(calls.filter(({ pathname }) => pathname.endsWith('/messages')).length).toBeGreaterThanOrEqual(2);
+      expect(shownAgain).toEqual([false, false, false, false]);
+      expect(text()).toContain(loadedText);
+    });
+
+    it('更新の失敗が離れた後に届いたら、移った先では知らせない', async () => {
+      open(MessagesScreen, url);
+      await settle();
+      leave();
+      await settle();
+      holds = ({ pathname }) => /conversations|chat\/convos/.test(pathname);
+      open(MessagesScreen, url);
+      await settle();
+      leave();
+      held.splice(0).forEach(({ release }) => release(Response.json({ error: 'x' }, { status: 502 })));
+      await settle();
+
+      expect(isToastShown()).toBe(false);
+    });
+  });
+
+  it.each([
+    [FEDIVERSE, 'Fediverse の本文', 400, 'Validation failed: key'],
+    [FEDIVERSE, 'Fediverse の本文', 403, 'forbidden'],
+    [FEDIVERSE, 'Fediverse の本文', 404, 'Record not found'],
+    [BLUESKY, 'Bluesky の会話', 401, 'The access token is invalid'],
+    [BLUESKY, 'Bluesky の会話', 403, 'chat_not_permitted'],
+    [BLUESKY, 'Bluesky の会話', 404, 'InvalidConvo'],
+    [BLUESKY, 'Bluesky の会話', 409, 'Bluesky timeline is disabled'],
+  ])(
+    '%s の残した会話(%s)を見られない応答(%i %s)なら、会話を消して理由を出す',
+    async (url, loadedText, status, error) => {
+      open(MessagesScreen, url);
+      await settle();
+      leave();
+      await settle();
+      fail(status, error);
+      open(MessagesScreen, url);
+      expect(text()).toContain(loadedText);
+      await settle();
+      expect(text()).not.toContain(loadedText);
+      expect(document.querySelector('#root [role="alert"]')?.textContent).toBeTruthy();
+      expect(document.querySelector('textarea')).toBeNull();
+      leave();
+      await settle();
+      holds = () => true;
+
+      open(MessagesScreen, url);
+
+      expect(text()).not.toContain(loadedText);
+    },
+  );
+
+  it.each([
+    [FEDIVERSE, 'Fediverse の本文', 404, 'Record not found'],
+    [BLUESKY, 'Bluesky の会話', 404, 'InvalidConvo'],
+  ])('%s を開いている間に会話(%s)が無くなったら、会話を消して理由を出す', async (url, loadedText, status, error) => {
+    open(MessagesScreen, url);
+    await settle();
+    fail(status, error);
+    await settle(16_000);
+
+    expect(text()).not.toContain(loadedText);
+    expect(document.querySelector('textarea')).toBeNull();
+    calls = [];
+    await settle(60_000);
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    ['/messages', 'fediverse-section', 'fediverse-chat-convo'],
+    ['/messages?tab=bluesky', 'bluesky-section', 'bluesky-chat-convo'],
+  ])('%s の一覧を見る権限が無くなったら、残した一覧を消して理由を出す', async (url, section, row) => {
+    const rows = () => document.querySelectorAll(`[data-testid="${section}"] [data-testid="${row}"]`);
+    open(MessagesScreen, url);
+    await settle();
+    expect(rows()).toHaveLength(1);
+    leave();
+    await settle();
+    fail(403, 'forbidden');
+
+    open(MessagesScreen, url);
+    await settle();
+
+    expect(rows()).toHaveLength(0);
   });
 
   it('会話を開いて一覧へ戻ると、応答を待たずに未読の印を消す', async () => {

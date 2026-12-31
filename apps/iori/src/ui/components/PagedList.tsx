@@ -1,4 +1,5 @@
 import type { PagedListPage, PagedListState } from '../hooks/pagedListState.ts';
+import type { PostChange } from '../hooks/postChange.ts';
 import { usePagedList } from '../hooks/usePagedList.ts';
 import { EmptyText, LoadFailure, Loading } from './Notice.tsx';
 import { listCardClass, secondaryButtonClass } from './styles.ts';
@@ -37,12 +38,16 @@ type Props<T> = Readonly<{
   load: (cursor?: string) => Promise<PagedListPage<T>>;
   keyOf: (item: T) => string;
   failureMessage: (error: unknown, kind: 'first' | 'more') => string;
+  /** ほかの画面での操作を、残した一覧に反映する */
+  changeItems?: (items: readonly T[], change: PostChange) => readonly T[];
   emptyMessage: string;
   renderItem: (item: T) => unknown;
 }>;
 
-export const PagedList = <T,>({ saveAs, load, keyOf, failureMessage, emptyMessage, renderItem }: Props<T>) => {
-  const { state, loadFirstPage, loadMore } = usePagedList({ saveAs, load, keyOf, failureMessage });
+export const PagedList = <T,>(
+  { saveAs, load, keyOf, failureMessage, changeItems, emptyMessage, renderItem }: Props<T>,
+) => {
+  const { state, loadFirstPage, loadMore } = usePagedList({ saveAs, load, keyOf, failureMessage, changeItems });
   return (
     <PagedListBody
       state={state}

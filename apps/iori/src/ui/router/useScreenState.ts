@@ -34,17 +34,15 @@ const createSlot = <T>(
   let render: (value: T) => void = () => {};
   const fits = (value: T): boolean => kind.countOf(value) <= kind.maxItems;
   // 上限を超えた一覧は、カーソルと食い違わないように、超える前の一覧を保存する
-  let fitting: T | undefined = fits(latest) ? latest : undefined;
+  let fitting: Readonly<{ value: T }> | undefined = fits(latest) ? { value: latest } : undefined;
 
   const show = (value: T) => {
     latest = value;
-    if (fits(value)) fitting = value;
+    if (fits(value)) fitting = { value };
     render(value);
   };
-  const entry = (value: T | undefined) =>
-    name === undefined || screenKey === undefined || value === undefined
-      ? undefined
-      : { screenKey, name, owner, value, kind };
+  const entry = (value: T) =>
+    name === undefined || screenKey === undefined ? undefined : { screenKey, name, owner, value, kind };
 
   return {
     first: latest,
@@ -66,7 +64,9 @@ const createSlot = <T>(
       if (late !== undefined) screenStore.saveLate(late, epoch);
     },
     changePosts: (change: Parameters<SavedKind<T>['withPostChange']>[1]): void => {
-      if (fitting !== undefined && fitting !== latest) fitting = kind.withPostChange(fitting, change);
+      if (fitting !== undefined && fitting.value !== latest) {
+        fitting = { value: kind.withPostChange(fitting.value, change) };
+      }
       const next = kind.withPostChange(latest, change);
       if (next !== latest) show(next);
     },
@@ -77,7 +77,8 @@ const createSlot = <T>(
     leave: (): void => {
       isShown = false;
       const trimmed = trim(latest);
-      const saved = entry(fits(trimmed) ? trimmed : fitting);
+      const kept = fits(trimmed) ? { value: trimmed } : fitting;
+      const saved = kept === undefined ? undefined : entry(kept.value);
       if (saved !== undefined) screenStore.save(saved, epoch);
     },
   };

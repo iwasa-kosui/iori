@@ -58,11 +58,10 @@ import { secondaryButtonClass } from '../components/styles.ts';
 import { TabList } from '../components/Tabs.tsx';
 import { showToast } from '../components/toast.ts';
 import { chatConvoPath, chatErrorMessageOf } from '../hooks/blueskyChat.ts';
-import { PostChange } from '../hooks/postChange.ts';
+import { type BlueskyRelation, PostChange } from '../hooks/postChange.ts';
 import { RefreshedList } from '../hooks/refreshedList.ts';
 import { blueskyItemKey } from '../hooks/savedLists.ts';
 import { useIsAtTop, useShowAtTop } from '../hooks/scrollTop.ts';
-import type { BlueskyModerationChange } from '../hooks/useBlueskyAuthorModeration.ts';
 import { useBlueskyQuoteDialog } from '../hooks/useBlueskyQuoteDialog.ts';
 import { useBlueskyUriActions } from '../hooks/useBlueskyUriActions.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
@@ -340,12 +339,12 @@ const followersFailureMessage = (error: unknown, position: 'first' | 'more'): st
 export const BlueskyProfileFollowList = (
   { actor, kind }: Readonly<{ actor: string; kind: BlueskyFollowListKind }>,
 ) => {
-  const viewerDidRef = useRef('');
+  const [viewerDid, setViewerDid] = useScreenState(`user:${kind}:viewerDid`, () => '');
   const load = useCallback(async (cursor?: string) => {
     const page = kind === 'follows'
       ? await fetchBlueskyFollows(actor, cursor)
       : await fetchBlueskyFollowers(actor, cursor);
-    viewerDidRef.current = page.viewerDid;
+    setViewerDid(page.viewerDid);
     return { items: page.actors, cursor: page.cursor };
   }, [actor, kind]);
   return (
@@ -353,6 +352,7 @@ export const BlueskyProfileFollowList = (
       saveAs={`user:${kind}`}
       load={load}
       keyOf={actorKey}
+      changeItems={PostChange.applyToBlueskyActors}
       failureMessage={kind === 'follows' ? followsFailureMessage : followersFailureMessage}
       emptyMessage={FOLLOW_LIST_EMPTY_MESSAGES[kind]}
       renderItem={(item: IoriBlueskyActorBody) => (
@@ -360,7 +360,7 @@ export const BlueskyProfileFollowList = (
           key={item.did}
           actor={item}
           href={blueskyActorPagePath(item)}
-          viewerDid={viewerDidRef.current ?? ''}
+          viewerDid={viewerDid}
         />
       )}
     />
@@ -379,7 +379,20 @@ type FeedData =
 
 type Feeds = FeedCache<FeedData>;
 
-const profileKind = savedKind<ProfileData | null>({ scope: 'path', toSaved: (data) => data ?? undefined });
+const changeProfile = (data: ProfileData, change: PostChange): ProfileData => {
+  if (change.kind !== 'blueskyRelationChanged' || change.did !== data.profile.did) return data;
+  const { followUri = data.followUri, ...moderation } = change.relation;
+  return { ...data, followUri, moderation: data.moderation && { ...data.moderation, ...moderation } };
+};
+
+const profileKind = savedKind<ProfileData | null>({
+  scope: 'path',
+  toSaved: (data) => data ?? undefined,
+  withPostChange: (data, change) => data && changeProfile(data, change),
+});
+
+const publishRelation = (did: string, relation: Partial<BlueskyRelation>): void =>
+  publishPostChange({ kind: 'blueskyRelationChanged', did, relation });
 
 /** ミュートやブロックをした相手のプロフィールには、その相手の投稿を残す */
 const feedsKindOf = (ownDid: () => string | undefined) =>
@@ -426,22 +439,9 @@ export const BlueskyProfileScreen = ({ pathname }: ScreenProps) => {
   const [tab, setTab] = useState<BlueskyProfileTab>(() => profileTabOfSearch(window.location.search));
   const navigation = useScreenNavigation();
   const filter = authorFeedFilterOfTab(tab);
-  const onModerated = useCallback((did: string, change: BlueskyModerationChange) => {
-    setData((prev) =>
-      prev === null || prev.moderation === null || prev.profile.did !== did
-        ? prev
-        : {
-          ...prev,
-          moderation: {
-            muted: change.muted ?? prev.moderation.muted,
-            blockUri: change.blockUri === undefined ? prev.moderation.blockUri : change.blockUri,
-          },
-        }
-    );
-  }, []);
   const removeItems = useCallback((did: string) => did !== profileDid, [profileDid]);
   const { actions: uriActions, replyDialog, reportDialog, notice } = useBlueskyUriActions(undefined, {
-    onModerated,
+    onModerated: publishRelation,
     removeItems,
   });
   const quoteDialog = useBlueskyQuoteDialog();
@@ -453,12 +453,14 @@ export const BlueskyProfileScreen = ({ pathname }: ScreenProps) => {
       return;
     }
     const fetchProfile = async () => {
+      const startedAt = Date.now();
+      const withChanges = (latest: ProfileData) => postChangeLog.replay(latest, startedAt, changeProfile);
       try {
         const profile = await fetchBlueskyProfile(actor);
-        setData((prev) => ({ profile, followUri: profile.followUri, moderation: prev?.moderation ?? null }));
+        setData((prev) => withChanges({ profile, followUri: profile.followUri, moderation: prev?.moderation ?? null }));
         try {
           const moderation = await fetchBlueskyModeration(profile.did);
-          setData((prev) => prev === null ? prev : { ...prev, moderation });
+          setData((prev) => prev && withChanges({ ...prev, moderation }));
         } catch (error) {
           console.error('Failed to load Bluesky moderation state:', error);
         }
@@ -560,6 +562,12 @@ export const BlueskyProfileScreen = ({ pathname }: ScreenProps) => {
     }, [actor, filter]),
   );
 
+  useEffect(() => {
+    const handlePopState = () => setTab(profileTabOfSearch(window.location.search));
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   const selectTab = useCallback((next: BlueskyProfileTab) => {
     setTab(next);
     replaceScreenUrl(`${window.location.pathname}${withProfileTab(window.location.search, next)}`);
@@ -577,7 +585,7 @@ export const BlueskyProfileScreen = ({ pathname }: ScreenProps) => {
       } else {
         await unfollowBlueskyActor(loaded.profile.did, followUri);
       }
-      setData((prev) => prev === null ? prev : { ...prev, followUri: nextFollowUri });
+      publishRelation(loaded.profile.did, { followUri: nextFollowUri });
     } catch (error) {
       console.error(follow ? 'Failed to follow:' : 'Failed to unfollow:', error);
       showToast(blueskyFollowFailureMessage(error), 'error');
@@ -598,11 +606,7 @@ export const BlueskyProfileScreen = ({ pathname }: ScreenProps) => {
         did: loaded.profile.did,
         by: 'mute',
       });
-      setData((prev) =>
-        prev === null || prev.moderation === null
-          ? prev
-          : { ...prev, moderation: { ...prev.moderation, muted: result.muted } }
-      );
+      publishRelation(loaded.profile.did, { muted: result.muted });
     } catch (error) {
       console.error(mute ? 'Failed to mute:' : 'Failed to unmute:', error);
       showToast(blueskyModerationFailureMessage('mute', error), 'error');
@@ -635,14 +639,7 @@ export const BlueskyProfileScreen = ({ pathname }: ScreenProps) => {
         did: loaded.profile.did,
         by: 'block',
       });
-      setData((prev) =>
-        prev === null || prev.moderation === null
-          ? prev
-          : {
-            ...prev,
-            moderation: { ...prev.moderation, blockUri: result.blockUri },
-          }
-      );
+      publishRelation(loaded.profile.did, { blockUri: result.blockUri });
     } catch (error) {
       console.error(block ? 'Failed to block:' : 'Failed to unblock:', error);
       showToast(blueskyModerationFailureMessage('block', error), 'error');

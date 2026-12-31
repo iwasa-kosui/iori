@@ -62,7 +62,7 @@ const postIdOfPath = (pathname: string): string | undefined => {
 export const LocalPostScreen = ({ pathname }: ScreenProps) => {
   useListShortcuts('posts');
   const postId = postIdOfPath(pathname);
-  const [threadData, setThreadData, isRestored] = useScreenState<ShownThread | null>(
+  const [threadData, setThreadData] = useScreenState<ShownThread | null>(
     'post:thread',
     () => {
       const known = postId === undefined ? undefined : knownContent.status(postId);
@@ -134,6 +134,7 @@ export const LocalPostScreen = ({ pathname }: ScreenProps) => {
         setThreadData((prev) => ShownThread.withContext(prev, context));
         setContextFailed(false);
       }
+      setThreadData(ShownThread.withRemoteContext);
     } catch (err) {
       console.error('Failed to load the remote context:', err);
     } finally {
@@ -171,9 +172,10 @@ export const LocalPostScreen = ({ pathname }: ScreenProps) => {
   };
 
   useEffect(() => {
+    const hasRemoteContext = threadData?.hasRemoteContext === true;
     fetchThread().then(async (loaded) => {
-      // 相手のサーバーからの取り込みは、開いたときに済んでいる
-      if (loaded && isLoggedIn) await Promise.all([isRestored ? undefined : loadRemoteContext(), loadInteractions()]);
+      if (!loaded || !isLoggedIn) return;
+      await Promise.all([hasRemoteContext ? undefined : loadRemoteContext(), loadInteractions()]);
     });
     if (isLoggedIn && currentAccountId === undefined) {
       fetchVerifyCredentials()

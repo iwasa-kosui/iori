@@ -69,6 +69,7 @@ describe('ShownThread', () => {
     ancestors: [post('a1'), post('a2')],
     descendants: [post('d1'), post('d2')],
     hasContext: true,
+    hasRemoteContext: true,
   };
   const like = (postId: string) =>
     ShownThread.changePosts(thread, {
@@ -100,5 +101,18 @@ describe('ShownThread', () => {
       currentPost: post('p2'),
     });
     expect(ShownThread.loaded(null, { ...loaded, contextFailed: true })?.hasContext).toBe(false);
+  });
+
+  it('取得し直しても、相手のサーバーからの取り込みを終えたことを忘れない', () => {
+    const loaded = {
+      type: 'loaded',
+      currentPost: post('p2'),
+      ancestors: [],
+      descendants: [],
+      contextFailed: false,
+    } as const;
+    expect(ShownThread.loaded(null, loaded).hasRemoteContext).toBe(false);
+    expect(ShownThread.loaded(thread, loaded).hasRemoteContext).toBe(true);
+    expect(ShownThread.withContext(ShownThread.ofPost(post('p')), context)?.hasRemoteContext).toBe(false);
   });
 });

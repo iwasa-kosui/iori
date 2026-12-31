@@ -38,6 +38,7 @@ import {
 } from '../components/styles.ts';
 import { showToast } from '../components/toast.ts';
 import { fediverseChatPath, fediverseErrorMessageOf } from '../hooks/fediverseConversation.ts';
+import type { PostChange } from '../hooks/postChange.ts';
 import { ProfilePosts, savedProfileKind } from '../hooks/profilePosts.ts';
 import type { RefreshedList } from '../hooks/refreshedList.ts';
 import { useIsAtTop, useShowAtTop } from '../hooks/scrollTop.ts';
@@ -46,7 +47,7 @@ import { useReplyDialog, type UseReplyDialogReturn } from '../hooks/useReplyDial
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import { knownContent, KnownProfile } from '../router/knownContent.ts';
-import { postChangeLog } from '../router/postChanges.ts';
+import { postChangeLog, publishPostChange } from '../router/postChanges.ts';
 import type { ScreenProps } from '../router/screen.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 import { useScreenState } from '../router/useScreenState.ts';
@@ -229,7 +230,15 @@ const knownProfileOf = (pathname: string): KnownProfile | undefined => {
     ?? (me !== undefined && accountHref(me) === pathname ? KnownProfile.ofAccount(me) : undefined);
 };
 
-const profileKind = savedProfileKind<LocalUserData>();
+const changeProfile = (data: LocalUserData, change: PostChange): LocalUserData => {
+  if (change.kind !== 'accountRelationChanged' || change.accountId !== data.account.id) {
+    return ProfilePosts.changePosts(data, change);
+  }
+  const { isFollowing } = change.relation;
+  return isFollowing === undefined ? data : { ...data, viewer: ProfileViewer.following(data.viewer, isFollowing) };
+};
+
+const profileKind = savedProfileKind(changeProfile);
 
 const usernameOfPath = (pathname: string): string | undefined => {
   const pathParts = pathname.split('/');
@@ -291,7 +300,7 @@ export const LocalUserScreen = ({ pathname }: ScreenProps) => {
         const latest = postChangeLog.replay<LocalUserData>(
           { account, followers: followers.items, following: following.items, posts: ProfilePosts.of(page), viewer },
           startedAt,
-          ProfilePosts.changePosts,
+          changeProfile,
         );
         setData((prev) => ProfilePosts.refresh(prev, latest, isAtTop()));
       } catch (error) {
@@ -335,9 +344,11 @@ export const LocalUserScreen = ({ pathname }: ScreenProps) => {
     setIsTogglingFollow(true);
     try {
       const relationship = await (isFollowing ? unfollow : follow)(data.account.id);
-      setData((prev) =>
-        prev === null ? prev : { ...prev, viewer: ProfileViewer.following(prev.viewer, relationship.following) }
-      );
+      publishPostChange({
+        kind: 'accountRelationChanged',
+        accountId: data.account.id,
+        relation: { isFollowing: relationship.following },
+      });
     } catch (error) {
       console.error(`Failed to ${action}:`, error);
       showToast(failureMessage(action, error), 'error');

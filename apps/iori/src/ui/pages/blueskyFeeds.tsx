@@ -26,6 +26,7 @@ import { PageHeader } from '../components/PageHeader.tsx';
 import { inputClass, secondaryButtonClass } from '../components/styles.ts';
 import { TabList } from '../components/Tabs.tsx';
 import { isStaleGeneration, startGeneration } from '../hooks/generation.ts';
+import { PostChange } from '../hooks/postChange.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import { savedKind } from '../router/screenStore.ts';
@@ -344,6 +345,7 @@ const FeedsContent = () => {
                   load={loadMembers}
                   keyOf={actorKey}
                   failureMessage={blueskyListMembersFailureMessage}
+                  changeItems={PostChange.applyToBlueskyActors}
                   emptyMessage='このリストにはまだメンバーがいません'
                   renderItem={(actor: IoriBlueskyActorBody) => (
                     <BlueskyActorRow key={actor.did} actor={actor} href={blueskyActorPagePath(actor)} />

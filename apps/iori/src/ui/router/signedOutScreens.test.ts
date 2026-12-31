@@ -4,6 +4,7 @@ import { createRoot } from 'hono/jsx/dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { respondToScreen } from '../../testing/screenApi.ts';
+import { SELECTED_ATTRIBUTE } from '../keyboard/attributes.ts';
 import type { Screen } from './screenModules.ts';
 import { screenStore } from './screenStore.ts';
 
@@ -73,6 +74,18 @@ describe('未ログインの画面', () => {
 
     expect(rootText()).toContain(loadedText);
     expect(signedInCalls).toEqual([]);
+  });
+
+  it('ホームで j を押すと、投稿を選ぶ', async () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+      { top: 100, bottom: 200, height: 100 } as DOMRect,
+    );
+    mount(await screens[0]![1](), '/');
+    await wait();
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', keyCode: 74, bubbles: true, cancelable: true }));
+
+    expect(document.querySelector(`[${SELECTED_ATTRIBUTE}]`)?.textContent).toContain('Fediverse の本文');
   });
 
   it('ホームへ戻ると、応答を待たずに前の一覧を出す', async () => {
