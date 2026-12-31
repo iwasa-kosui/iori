@@ -30,8 +30,9 @@ import { FediverseAccountRow } from '../components/FediverseAccountRow.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { FollowToggleButton } from '../components/FollowToggleButton.tsx';
 import { MessageButton } from '../components/MessageButton.tsx';
-import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import { EmptyText, Notice } from '../components/Notice.tsx';
 import { PagedList } from '../components/PagedList.tsx';
+import { ProfilePlaceholder } from '../components/Placeholder.tsx';
 import { PostMenu, type PostMenuItem } from '../components/PostMenu.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { ProfileHeader } from '../components/ProfileHeader.tsx';
@@ -591,7 +592,7 @@ const App = () => {
   };
 
   if (data === null) {
-    return <Loading />;
+    return <ProfilePlaceholder />;
   }
 
   if ('error' in data) {

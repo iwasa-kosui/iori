@@ -7,6 +7,7 @@ import type { PostDestination } from '../../domain/post/postDestination.ts';
 import { safeUrl } from '../../helper/safeUrl.ts';
 import { readSiteName } from '../api/instanceSettings.ts';
 import { fetchPublicTimeline, fetchVerifyCredentials } from '../api/mastodonClient.ts';
+import { readIsLoggedIn } from '../api/navPrefetch.ts';
 import { displayStatus } from '../api/status.ts';
 import { BlueskyQuoteModal, BlueskyReplyModal } from '../components/BlueskyReplyModal.tsx';
 import { BlueskyReportPostModal } from '../components/BlueskyReportPostModal.tsx';
@@ -20,6 +21,7 @@ import { MarkdownEditor } from '../components/MarkdownEditor.tsx';
 import { Modal } from '../components/Modal.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { OtherScreensMenu } from '../components/OtherScreensMenu.tsx';
+import { TimelinePlaceholder } from '../components/Placeholder.tsx';
 import { DEFAULT_POST_DESTINATION } from '../components/postDestination.ts';
 import { PostDestinationSelect } from '../components/PostDestinationSelect.tsx';
 import { PostForm } from '../components/PostForm.tsx';
@@ -686,7 +688,7 @@ const ServerTimeline = () => {
     fetchPosts();
   }, []);
 
-  if (isLoading) return <Loading />;
+  if (isLoading) return <TimelinePlaceholder withComposer={false} />;
 
   return (
     <section>
@@ -764,7 +766,7 @@ const HomePage = () => {
   }, [isTimelineReady]);
 
   if (timeline.state.status === 'loading') {
-    return <Loading />;
+    return <TimelinePlaceholder withComposer={readIsLoggedIn(document)} />;
   }
 
   if (timeline.state.status === 'error') {
@@ -795,7 +797,6 @@ const HomePage = () => {
       <ReportPostModal />
       <BlueskyReportPostModal reportDialog={blueskyModeration.reportDialog} notice={blueskyModeration.notice} />
       <TimelineList />
-      <script src='https://cdn.jsdelivr.net/npm/marked/lib/marked.umd.js'></script>
     </>
   );
 };
