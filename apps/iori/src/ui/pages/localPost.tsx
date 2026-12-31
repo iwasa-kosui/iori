@@ -5,6 +5,7 @@ import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { IoriStatusInteractionsResponse } from '../../adaptor/routes/workerIoriActionsRouter.ts';
 import {
   deleteStatus,
+  failureMessage,
   fetchRemoteContext,
   fetchStatus,
   fetchStatusContext,
@@ -21,10 +22,12 @@ import { PostView } from '../components/PostView.tsx';
 import { QuoteModal } from '../components/QuoteModal.tsx';
 import { statusActionProps } from '../components/statusActionProps.ts';
 import { linkClass, secondaryButtonClass, textButtonClass } from '../components/styles.ts';
+import { showToast } from '../components/toast.ts';
 import { useEditDialog } from '../hooks/useEditDialog.ts';
 import { useQuoteDialog } from '../hooks/useQuoteDialog.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
+import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import {
   applyContext,
   resolveLocalPostThread,
@@ -45,6 +48,7 @@ const getIsLoggedIn = (): boolean => {
 };
 
 const LocalPostPage = () => {
+  useListShortcuts('posts');
   const [threadData, setThreadData] = useState<ThreadData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -181,8 +185,6 @@ const LocalPostPage = () => {
   });
 
   const handleDelete = async (postId: string) => {
-    if (!confirm('この投稿を削除しますか？')) return;
-
     setDeletingPostId(postId);
     try {
       await deleteStatus(postId);
@@ -194,7 +196,8 @@ const LocalPostPage = () => {
         fetchThread();
       }
     } catch (err) {
-      alert((err as Error).message);
+      console.error('Failed to delete:', err);
+      showToast(failureMessage('削除', err), 'error');
     } finally {
       setDeletingPostId(null);
     }
@@ -247,7 +250,7 @@ const LocalPostPage = () => {
                     isDeleting={deletingPostId === post.id}
                     currentAccountId={currentAccountId}
                     isLoggedIn={isLoggedIn}
-                    {...statusActionProps(isLoggedIn ? actions : undefined, post)}
+                    {...statusActionProps(isLoggedIn ? actions : undefined)}
                   />
                 </div>
               ))}
@@ -264,7 +267,7 @@ const LocalPostPage = () => {
                 isDeleting={deletingPostId === threadData.currentPost.id}
                 currentAccountId={currentAccountId}
                 isLoggedIn={isLoggedIn}
-                {...statusActionProps(isLoggedIn ? actions : undefined, threadData.currentPost)}
+                {...statusActionProps(isLoggedIn ? actions : undefined)}
               />
               <PostInteractionsView interactions={interactions} />
               {originalPostUrl && (
@@ -305,7 +308,7 @@ const LocalPostPage = () => {
                     isDeleting={deletingPostId === post.id}
                     currentAccountId={currentAccountId}
                     isLoggedIn={isLoggedIn}
-                    {...statusActionProps(isLoggedIn ? actions : undefined, post)}
+                    {...statusActionProps(isLoggedIn ? actions : undefined)}
                   />
                 </div>
               ))}

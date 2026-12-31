@@ -19,5 +19,10 @@ export const pullPhaseAfterRelease = (distance: number): 'idle' | 'refreshing' =
 export const pullProgress = (distance: number): number =>
   Math.min(1, Math.max(0, distance / PULL_TO_REFRESH_THRESHOLD));
 
-export const refreshResultLabel = (count: number | undefined): string =>
-  count === undefined ? '更新しました' : count === 0 ? '新しい投稿はありません' : `${count}件の新しい投稿`;
+/** 先頭に追加された件数。手元の一覧を置き換えたときは undefined */
+export type RefreshResult = number | undefined | 'failed';
+
+export const refreshResultLabel = (result: RefreshResult): string => {
+  if (result === 'failed') return '更新できませんでした';
+  return result === undefined ? '更新しました' : result === 0 ? '新しい投稿はありません' : `${result}件の新しい投稿`;
+};

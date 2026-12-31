@@ -118,7 +118,7 @@ export const BlueskyPostList = ({ load, emptyMessage, failureMessage }: Props) =
     <>
       <div>
         {state.items.map((item) => (
-          <BlueskyTimelineItemView key={item.feedItemId} item={item} {...blueskyItemActionProps(actions, item)} />
+          <BlueskyTimelineItemView key={item.feedItemId} item={item} {...blueskyItemActionProps(actions)} />
         ))}
       </div>
       {retryCursor !== undefined && (

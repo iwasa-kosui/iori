@@ -1,7 +1,7 @@
 import type { InstanceSettings } from './domain/instanceSettings/instanceSettings.ts';
 import type { MessageKey } from './i18n/messages.ts';
 import { createTranslator } from './i18n/translator.ts';
-import { layoutStyle, tailwindConfigScript } from './layoutAssets.ts';
+import { stylesheetLinkTag } from './stylesheet.ts';
 import { speculationRulesScript } from './ui/api/speculationRules.ts';
 import { settingsPageOfPath } from './ui/components/settings/catalog.ts';
 import { renderBottomNav, renderSidebar } from './workerPageNav.tsx';
@@ -71,6 +71,7 @@ export const createWorkerPageFallback = async (
   request: Request,
   identity: WorkerPageIdentity | undefined,
   loadSettings: () => Promise<InstanceSettings>,
+  loadStylesheetHref: () => Promise<string>,
 ): Promise<Response | undefined> => {
   if (request.method !== 'GET' && request.method !== 'HEAD') return undefined;
   // パスキーの画面はアカウントの画面に統合した。以前の URL を開けるようにする
@@ -83,7 +84,7 @@ export const createWorkerPageFallback = async (
   if (page.private === true && !isLoggedIn) {
     return new Response(null, { status: 302, headers: { Location: '/sign-in', 'Cache-Control': 'no-store' } });
   }
-  const settings = await loadSettings();
+  const [settings, stylesheetHref] = await Promise.all([loadSettings(), loadStylesheetHref()]);
   const t = createTranslator(settings.locale);
   const title = page.title === undefined ? settings.siteName : `${t(page.title)} | ${settings.siteName}`;
   const description = settings.siteDescription === '' ? settings.siteName : settings.siteDescription;
@@ -102,6 +103,7 @@ export const createWorkerPageFallback = async (
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="light dark">
+    ${stylesheetLinkTag(stylesheetHref)}
     <link rel="icon" href="/favicon.ico">
     <link rel="manifest" href="/manifest.json">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -114,14 +116,12 @@ export const createWorkerPageFallback = async (
     <meta name="description" content="${escapeHtml(description)}">${
     page.private === true ? '\n    <meta name="robots" content="noindex">' : ''
   }
-    <script src="https://cdn.tailwindcss.com"></script>
-    <style>${layoutStyle}</style>
-    <script>${tailwindConfigScript}</script>
     ${speculationRulesScript()}
     <script type="module" src="/static/${page.entry}.js"></script>
     <script type="module" src="/static/navPrefetch.js"></script>
     <script type="module" src="/static/notificationBadge.js"></script>
     <script type="module" src="/static/glassBend.js"></script>
+    <script type="module" src="/static/shortcuts.js"></script>
   </head>
   <body${isSettings ? ' class="no-fab"' : ''}>
     <div class="${shellClass}">

@@ -56,6 +56,7 @@ import type { IoriSearchStatusesResponse } from '../../adaptor/routes/workerIori
 import type { IoriTimelineSummaryResponse } from '../../adaptor/routes/workerIoriSummaryRouter.ts';
 import type { BlueskyReplyAudience } from '../../domain/blueskyCrosspost/blueskyInteraction.ts';
 import type { PostDestination } from '../../domain/post/postDestination.ts';
+import { failureReasonOf, isRetryableStatus } from './failureReason.ts';
 
 export type PageCursors = Readonly<{
   nextMaxId: string | undefined;
@@ -86,10 +87,17 @@ export const isNotFoundError = (error: unknown): boolean => isMastodonApiError(e
 
 export const isUnprocessableError = (error: unknown): boolean => isMastodonApiError(error) && error.status === 422;
 
-export const failureMessage = (action: string, error: unknown): string =>
-  isMastodonApiError(error)
-    ? `${action}に失敗しました: ${error.message}`
-    : `${action}に失敗しました。もう一度お試しください。`;
+// サーバーのエラー文は英語のものがあるので、日本語の文だけを画面に出す
+export const japaneseMessageOr = (message: unknown, fallback: string): string =>
+  typeof message === 'string' && /[\u3040-\u30ff\u4e00-\u9fff]/.test(message) ? message : fallback;
+
+export const failureMessage = (action: string, error: unknown): string => {
+  const failed = `${action}に失敗しました`;
+  if (!isMastodonApiError(error)) return `${failed}。もう一度お試しください。`;
+  const reason = japaneseMessageOr(error.message, failureReasonOf(error) ?? '');
+  if (reason !== '') return `${failed}: ${reason}`;
+  return isRetryableStatus(error.status) ? `${failed}。もう一度お試しください。` : `${failed}。`;
+};
 
 export const BLUESKY_LOGIN_FAILED_ERROR = 'Bluesky login failed';
 
@@ -318,8 +326,18 @@ export const fetchNotifications = (
 
 export const ARTICLES_URL = '/api/iori/v1/articles';
 
-const act = async <T>(method: 'POST' | 'PUT' | 'DELETE', path: string): Promise<T> => {
+type Delivery = Readonly<{ keepalive?: boolean }>;
+
+// 送信中にページを離れても、ブラウザーに要求を破棄させない
+const KEEPALIVE: Delivery = { keepalive: true };
+
+const act = async <T>(
+  method: 'POST' | 'PUT' | 'DELETE',
+  path: string,
+  delivery: Delivery = {},
+): Promise<T> => {
   const res = await fetch(path, {
+    ...delivery,
     method,
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'same-origin',
@@ -328,15 +346,16 @@ const act = async <T>(method: 'POST' | 'PUT' | 'DELETE', path: string): Promise<
   return await res.json() as T;
 };
 
-const post = <T>(path: string): Promise<T> => act<T>('POST', path);
+const post = <T>(path: string, delivery?: Delivery): Promise<T> => act<T>('POST', path, delivery);
 
 const statusActionPath = (id: string, action: string) => `/api/v1/statuses/${encodeURIComponent(id)}/${action}`;
 
 const accountActionPath = (id: string, action: string) => `/api/v1/accounts/${encodeURIComponent(id)}/${action}`;
 
-export const favourite = (id: string): Promise<Status> => post<Status>(statusActionPath(id, 'favourite'));
+export const favourite = (id: string): Promise<Status> => post<Status>(statusActionPath(id, 'favourite'), KEEPALIVE);
 
-export const unfavourite = (id: string): Promise<Status> => post<Status>(statusActionPath(id, 'unfavourite'));
+export const unfavourite = (id: string): Promise<Status> =>
+  post<Status>(statusActionPath(id, 'unfavourite'), KEEPALIVE);
 
 export const bookmark = (id: string): Promise<Status> => post<Status>(statusActionPath(id, 'bookmark'));
 
@@ -358,9 +377,9 @@ export const fetchStatusInteractions = async (id: string): Promise<IoriStatusInt
 export const fetchRemoteStatuses = (accountId: string): Promise<IoriRemoteStatusesResponse> =>
   post<IoriRemoteStatusesResponse>(`/api/iori/v1/accounts/${encodeURIComponent(accountId)}/remote-statuses`);
 
-export const reblog = (id: string): Promise<Status> => post<Status>(statusActionPath(id, 'reblog'));
+export const reblog = (id: string): Promise<Status> => post<Status>(statusActionPath(id, 'reblog'), KEEPALIVE);
 
-export const unreblog = (id: string): Promise<Status> => post<Status>(statusActionPath(id, 'unreblog'));
+export const unreblog = (id: string): Promise<Status> => post<Status>(statusActionPath(id, 'unreblog'), KEEPALIVE);
 
 export const translate = (id: string): Promise<Translation> => post<Translation>(statusActionPath(id, 'translate'));
 
@@ -907,6 +926,7 @@ const BLUESKY_LIKES_PATH = '/api/iori/v1/bluesky/likes';
 
 export const likeBlueskyPost = async (feedItemId: string): Promise<IoriBlueskyLikeResponse> => {
   const res = await fetch(BLUESKY_LIKES_PATH, {
+    ...KEEPALIVE,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'same-origin',
@@ -917,7 +937,7 @@ export const likeBlueskyPost = async (feedItemId: string): Promise<IoriBlueskyLi
 };
 
 export const unlikeBlueskyPost = (feedItemId: string): Promise<IoriBlueskyLikeResponse> =>
-  act<IoriBlueskyLikeResponse>('DELETE', requestUrl(BLUESKY_LIKES_PATH, { feedItemId }));
+  act<IoriBlueskyLikeResponse>('DELETE', requestUrl(BLUESKY_LIKES_PATH, { feedItemId }), KEEPALIVE);
 
 const BLUESKY_POSTS_PATH = '/api/iori/v1/bluesky/posts';
 
@@ -928,6 +948,7 @@ const BLUESKY_REPOSTS_PATH = '/api/iori/v1/bluesky/reposts';
 
 export const repostBlueskyPost = async (feedItemId: string): Promise<IoriBlueskyRepostResponse> => {
   const res = await fetch(BLUESKY_REPOSTS_PATH, {
+    ...KEEPALIVE,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'same-origin',
@@ -938,7 +959,7 @@ export const repostBlueskyPost = async (feedItemId: string): Promise<IoriBluesky
 };
 
 export const undoRepostBlueskyPost = (feedItemId: string): Promise<IoriBlueskyRepostResponse> =>
-  act<IoriBlueskyRepostResponse>('DELETE', requestUrl(BLUESKY_REPOSTS_PATH, { feedItemId }));
+  act<IoriBlueskyRepostResponse>('DELETE', requestUrl(BLUESKY_REPOSTS_PATH, { feedItemId }), KEEPALIVE);
 
 const BLUESKY_REPLIES_PATH = '/api/iori/v1/bluesky/replies';
 
@@ -982,8 +1003,9 @@ export const quoteBlueskyPost = async (
   return await res.json() as BlueskyQuoteResponse;
 };
 
-const postJson = async <T>(path: string, body: unknown): Promise<T> => {
+const postJson = async <T>(path: string, body: unknown, delivery: Delivery = {}): Promise<T> => {
   const res = await fetch(path, {
+    ...delivery,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'same-origin',
@@ -994,16 +1016,16 @@ const postJson = async <T>(path: string, body: unknown): Promise<T> => {
 };
 
 export const likeBlueskyPostByUri = (uri: string): Promise<IoriBlueskyLikeResponse> =>
-  postJson<IoriBlueskyLikeResponse>(BLUESKY_LIKES_PATH, { uri });
+  postJson<IoriBlueskyLikeResponse>(BLUESKY_LIKES_PATH, { uri }, KEEPALIVE);
 
 export const unlikeBlueskyPostByUri = (uri: string): Promise<IoriBlueskyLikeResponse> =>
-  act<IoriBlueskyLikeResponse>('DELETE', requestUrl(BLUESKY_LIKES_PATH, { uri }));
+  act<IoriBlueskyLikeResponse>('DELETE', requestUrl(BLUESKY_LIKES_PATH, { uri }), KEEPALIVE);
 
 export const repostBlueskyPostByUri = (uri: string): Promise<IoriBlueskyRepostResponse> =>
-  postJson<IoriBlueskyRepostResponse>(BLUESKY_REPOSTS_PATH, { uri });
+  postJson<IoriBlueskyRepostResponse>(BLUESKY_REPOSTS_PATH, { uri }, KEEPALIVE);
 
 export const undoRepostBlueskyPostByUri = (uri: string): Promise<IoriBlueskyRepostResponse> =>
-  act<IoriBlueskyRepostResponse>('DELETE', requestUrl(BLUESKY_REPOSTS_PATH, { uri }));
+  act<IoriBlueskyRepostResponse>('DELETE', requestUrl(BLUESKY_REPOSTS_PATH, { uri }), KEEPALIVE);
 
 export const replyToBlueskyPostByUri = (
   uri: string,

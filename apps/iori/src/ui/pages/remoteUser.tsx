@@ -24,13 +24,15 @@ import {
 } from '../api/mastodonClient.ts';
 import { profileHeaderUrl } from '../api/profileHeader.ts';
 import { isLocalAccount, updateStatusesByPostId } from '../api/status.ts';
+import { confirmDialog } from '../components/askConfirmation.tsx';
 import { CustomEmojiText } from '../components/CustomEmojiText.tsx';
 import { FediverseAccountRow } from '../components/FediverseAccountRow.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { FollowToggleButton } from '../components/FollowToggleButton.tsx';
 import { MessageButton } from '../components/MessageButton.tsx';
-import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
+import { EmptyText, Notice } from '../components/Notice.tsx';
 import { PagedList } from '../components/PagedList.tsx';
+import { ProfilePlaceholder } from '../components/Placeholder.tsx';
 import { PostMenu, type PostMenuItem } from '../components/PostMenu.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { ProfileHeader } from '../components/ProfileHeader.tsx';
@@ -39,11 +41,13 @@ import { ReportModal } from '../components/ReportModal.tsx';
 import { statusActionProps, type StatusActions } from '../components/statusActionProps.ts';
 import { postContentClass, primaryButtonClass } from '../components/styles.ts';
 import { TabList } from '../components/Tabs.tsx';
+import { showToast } from '../components/toast.ts';
 import { appendUniqueById } from '../hooks/appendUnique.ts';
 import { fediverseChatPath, fediverseErrorMessageOf } from '../hooks/fediverseConversation.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useReplyDialog, type UseReplyDialogReturn } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
+import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import { shouldReloadStatuses } from './remoteUserStatuses.ts';
 import {
   isRemoteFollowListTab,
@@ -252,7 +256,7 @@ export const RemoteUserPage = ({
                   key={status.id}
                   status={status}
                   isLoggedIn={isLoggedIn}
-                  {...statusActionProps(isLoggedIn ? actions : undefined, status)}
+                  {...statusActionProps(isLoggedIn ? actions : undefined)}
                   onReply={isLoggedIn ? reply?.openReplyDialog : undefined}
                 />
               ))
@@ -326,6 +330,7 @@ const getActorIdFromUrl = () => {
 };
 
 const App = () => {
+  useListShortcuts('posts');
   const isFetchingMoreRef = useRef(false);
   const hasLoadedMoreRef = useRef(false);
   const [isMuting, setIsMuting] = useState(false);
@@ -448,7 +453,7 @@ const App = () => {
       setData((prev) => prev === null || 'error' in prev ? prev : { ...prev, isFollowing: relationship.following });
     } catch (error) {
       console.error('Failed to follow:', error);
-      alert(failureMessage('フォロー', error));
+      showToast(failureMessage('フォロー', error), 'error');
     } finally {
       setIsTogglingFollow(false);
     }
@@ -462,7 +467,7 @@ const App = () => {
       setData((prev) => prev === null || 'error' in prev ? prev : { ...prev, isFollowing: relationship.following });
     } catch (error) {
       console.error('Failed to unfollow:', error);
-      alert(failureMessage('フォロー解除', error));
+      showToast(failureMessage('フォロー解除', error), 'error');
     } finally {
       setIsTogglingFollow(false);
     }
@@ -476,7 +481,7 @@ const App = () => {
       setData((prev) => prev === null || 'error' in prev ? prev : { ...prev, isMuted: relationship.muting });
     } catch (error) {
       console.error('Failed to mute:', error);
-      alert(failureMessage('ミュート', error));
+      showToast(failureMessage('ミュート', error), 'error');
     } finally {
       setIsMuting(false);
     }
@@ -490,7 +495,7 @@ const App = () => {
       setData((prev) => prev === null || 'error' in prev ? prev : { ...prev, isMuted: relationship.muting });
     } catch (error) {
       console.error('Failed to unmute:', error);
-      alert(failureMessage('ミュート解除', error));
+      showToast(failureMessage('ミュート解除', error), 'error');
     } finally {
       setIsMuting(false);
     }
@@ -529,7 +534,13 @@ const App = () => {
 
   const handleBlock = async () => {
     if (!data || 'error' in data) return;
-    if (!confirm(`@${data.account.acct} をブロックしますか？フォローとフォロワーの関係も解除されます`)) return;
+    const confirmed = await confirmDialog({
+      title: `@${data.account.acct} をブロックしますか？`,
+      description: 'フォローとフォロワーの関係も解除されます',
+      confirmLabel: 'ブロック',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
     setIsBlocking(true);
     try {
       const relationship = await block(data.account.id);
@@ -540,7 +551,7 @@ const App = () => {
       );
     } catch (error) {
       console.error('Failed to block:', error);
-      alert(failureMessage('ブロック', error));
+      showToast(failureMessage('ブロック', error), 'error');
     } finally {
       setIsBlocking(false);
     }
@@ -558,7 +569,7 @@ const App = () => {
       );
     } catch (error) {
       console.error('Failed to unblock:', error);
-      alert(failureMessage('ブロック解除', error));
+      showToast(failureMessage('ブロック解除', error), 'error');
     } finally {
       setIsBlocking(false);
     }
@@ -581,7 +592,7 @@ const App = () => {
   };
 
   if (data === null) {
-    return <Loading />;
+    return <ProfilePlaceholder />;
   }
 
   if ('error' in data) {

@@ -8,6 +8,7 @@ import {
   ioriBlueskyPostPath,
 } from '../../helper/blueskyUrl.ts';
 import { safeAbsoluteUrl } from '../../helper/safeUrl.ts';
+import { ITEM_ATTRIBUTE } from '../keyboard/attributes.ts';
 import { HeartIcon, ReplyIcon, RepostIcon } from './ActionIcons.tsx';
 import { segmentBlueskyText } from './blueskyRichText.ts';
 import { BlueskyVideoPlayer } from './BlueskyVideoPlayer.tsx';
@@ -20,16 +21,13 @@ import { postContextClass, quoteBoxClass, timelinePostClass } from './styles.ts'
 
 type Props = Readonly<{
   item: IoriBlueskyTimelineItemBody;
-  dataIndex?: number;
   isSelected?: boolean;
   onReply?: (item: IoriBlueskyTimelineItemBody) => void;
   onQuote?: (item: IoriBlueskyTimelineItemBody) => void;
   onLike?: (item: IoriBlueskyTimelineItemBody) => void;
   onUndoLike?: (item: IoriBlueskyTimelineItemBody) => void;
-  isLikePending?: boolean;
   onRepost?: (item: IoriBlueskyTimelineItemBody) => void;
   onUndoRepost?: (item: IoriBlueskyTimelineItemBody) => void;
-  isRepostPending?: boolean;
   onBookmark?: (item: IoriBlueskyTimelineItemBody) => void;
   onUndoBookmark?: (item: IoriBlueskyTimelineItemBody) => void;
   onMuteThread?: (item: IoriBlueskyTimelineItemBody) => void;
@@ -89,7 +87,9 @@ const BlueskyMedia = ({ media, bskyHref }: Readonly<{ media: MediaEmbed; bskyHre
           rel='noopener noreferrer'
           class={`mt-2.5 ${quoteBoxClass} hover:bg-field`}
         >
-          {thumb !== undefined && <img src={thumb} alt='' class='w-full max-h-64 object-cover' loading='lazy' />}
+          {thumb !== undefined && (
+            <img src={thumb} alt='' class='w-full max-h-64 object-cover [aspect-ratio:auto_1.91/1]' loading='lazy' />
+          )}
           <div class='p-3'>
             <h4 class='text-sm font-medium text-ink line-clamp-2'>{media.title || uri}</h4>
             {media.description && <p class={`text-xs ${mutedClass} line-clamp-2 mt-1`}>{media.description}</p>}
@@ -189,84 +189,53 @@ const ReplyParent = ({ uri, label }: Readonly<{ uri: string; label: string }>) =
     );
 };
 
-const likeTitle = (liked: boolean, isPending: boolean): string => {
-  if (isPending) return liked ? 'いいね中...' : 'いいね取り消し中...';
-  return liked ? 'いいねを取り消す' : 'いいね';
-};
-
-const BlueskyLikeButton = ({ item, onLike, onUndoLike, isPending }: Readonly<{
+const BlueskyLikeButton = ({ item, onLike, onUndoLike }: Readonly<{
   item: IoriBlueskyTimelineItemBody;
   onLike: (item: IoriBlueskyTimelineItemBody) => void;
   onUndoLike: ((item: IoriBlueskyTimelineItemBody) => void) | undefined;
-  isPending: boolean;
-}>) => {
-  const handleClick = (event: Event) => {
-    event.stopPropagation();
-    if (isPending) return;
-    if (item.liked) {
-      if (onUndoLike && confirm('いいねを取り消しますか？')) onUndoLike(item);
-    } else {
-      onLike(item);
-    }
-  };
-  return (
-    <ActionButton
-      label={item.liked ? 'いいねを取り消す' : 'いいね'}
-      title={likeTitle(item.liked, isPending)}
-      tone={item.liked ? 'active' : isPending ? 'pending' : 'idle'}
-      disabled={isPending}
-      onClick={handleClick}
-    >
-      <HeartIcon filled={item.liked} />
-    </ActionButton>
-  );
-};
+}>) => (
+  <ActionButton
+    label={item.liked ? 'いいねを取り消す' : 'いいね'}
+    tone={item.liked ? 'active' : 'idle'}
+    shortcut='like'
+    onClick={(event: Event) => {
+      event.stopPropagation();
+      if (item.liked) onUndoLike?.(item);
+      else onLike(item);
+    }}
+  >
+    <HeartIcon filled={item.liked} />
+  </ActionButton>
+);
 
-const repostTitle = (reposted: boolean, isPending: boolean): string => {
-  if (isPending) return reposted ? 'リポスト中...' : 'リポスト取り消し中...';
-  return reposted ? 'リポストを取り消す' : 'リポスト';
-};
-
-const BlueskyRepostButton = ({ item, onRepost, onUndoRepost, isPending }: Readonly<{
+const BlueskyRepostButton = ({ item, onRepost, onUndoRepost }: Readonly<{
   item: IoriBlueskyTimelineItemBody;
   onRepost: (item: IoriBlueskyTimelineItemBody) => void;
   onUndoRepost: ((item: IoriBlueskyTimelineItemBody) => void) | undefined;
-  isPending: boolean;
-}>) => {
-  const handleClick = (event: Event) => {
-    event.stopPropagation();
-    if (isPending) return;
-    if (item.reposted) {
-      if (onUndoRepost && confirm('リポストを取り消しますか？')) onUndoRepost(item);
-    } else {
-      onRepost(item);
-    }
-  };
-  return (
-    <ActionButton
-      label={item.reposted ? 'リポストを取り消す' : 'リポスト'}
-      title={repostTitle(item.reposted, isPending)}
-      tone={item.reposted ? 'active' : isPending ? 'pending' : 'idle'}
-      disabled={isPending}
-      onClick={handleClick}
-    >
-      <RepostIcon filled={item.reposted} />
-    </ActionButton>
-  );
-};
+}>) => (
+  <ActionButton
+    label={item.reposted ? 'リポストを取り消す' : 'リポスト'}
+    tone={item.reposted ? 'active' : 'idle'}
+    shortcut='repost'
+    onClick={(event: Event) => {
+      event.stopPropagation();
+      if (item.reposted) onUndoRepost?.(item);
+      else onRepost(item);
+    }}
+  >
+    <RepostIcon filled={item.reposted} />
+  </ActionButton>
+);
 
 export const BlueskyTimelineItemView = ({
   item,
-  dataIndex,
   isSelected,
   onReply,
   onQuote,
   onLike,
   onUndoLike,
-  isLikePending,
   onRepost,
   onUndoRepost,
-  isRepostPending,
   onBookmark,
   onUndoBookmark,
   onMuteThread,
@@ -370,7 +339,7 @@ export const BlueskyTimelineItemView = ({
       : []),
   ];
   return (
-    <article data-post-index={dataIndex} class={timelinePostClass(isSelected === true)}>
+    <article class={timelinePostClass(isSelected === true)} {...{ [ITEM_ATTRIBUTE]: item.feedItemId }}>
       {item.repostedByHandle !== null && (
         <div class={postContextClass}>
           <RepostIcon filled={false} class='h-[15px] w-[15px]' />
@@ -423,6 +392,7 @@ export const BlueskyTimelineItemView = ({
               <ActionButton
                 label='返信'
                 title='返信 (p)'
+                shortcut='reply'
                 onClick={(event: Event) => {
                   event.stopPropagation();
                   onReply(item);
@@ -436,12 +406,12 @@ export const BlueskyTimelineItemView = ({
                 item={item}
                 onRepost={onRepost}
                 onUndoRepost={onUndoRepost}
-                isPending={isRepostPending === true}
               />
             )}
             {onQuote !== undefined && (
               <ActionButton
                 label='引用'
+                shortcut='quote'
                 onClick={(event: Event) => {
                   event.stopPropagation();
                   onQuote(item);
@@ -455,7 +425,6 @@ export const BlueskyTimelineItemView = ({
                 item={item}
                 onLike={onLike}
                 onUndoLike={onUndoLike}
-                isPending={isLikePending === true}
               />
             )}
           </PostActions>

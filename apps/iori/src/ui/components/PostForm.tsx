@@ -10,6 +10,7 @@ import { type BlueskyInteractionDraft, DEFAULT_BLUESKY_INTERACTION_DRAFT } from 
 import { BlueskyInteractionSettings } from './BlueskyInteractionSettings.tsx';
 import { EyeOffIcon } from './CompactSelect.tsx';
 import { MarkdownEditor } from './MarkdownEditor.tsx';
+import { Notice } from './Notice.tsx';
 import { DEFAULT_POST_DESTINATION } from './postDestination.ts';
 import { PostDestinationSelect } from './PostDestinationSelect.tsx';
 import { canSubmitPost, postedNotice, type PostNotice, submitPost } from './postSubmission.ts';
@@ -44,6 +45,7 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
   const [visibility, setVisibility] = useState<PostVisibility>(defaultVisibility);
   const visibilityTouched = useRef(false);
   const [notice, setNotice] = useState<PostNotice | undefined>(undefined);
+  const [errorText, setErrorText] = useState('');
   const [cwEnabled, setCwEnabled] = useState(false);
   const [cw, setCw] = useState('');
   const [sensitiveChecked, setSensitiveChecked] = useState(false);
@@ -76,6 +78,7 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
   const handleContentChange = (value: string) => {
     setContent(value);
     setNotice(undefined);
+    setErrorText('');
   };
 
   const handleSubmit = async () => {
@@ -83,6 +86,7 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
       isLoadingDefault || blockReason !== undefined || !canSubmitPost(content, isUploading, isPosting, uploaded.length)
     ) return;
     setIsPosting(true);
+    setErrorText('');
     try {
       const result = await submitPost(
         {
@@ -103,7 +107,7 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
         },
       );
       if (result.kind === 'failed') {
-        alert(result.message);
+        setErrorText(result.message);
       } else {
         setContent('');
         media.clear();
@@ -268,6 +272,7 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
           {blockReason !== undefined && <p role='status' class='w-full text-right text-xs text-muted'>{blockReason}</p>}
         </div>
         {crosspostNotice !== undefined && <p class='mt-2 text-xs text-muted'>{crosspostNotice}</p>}
+        {errorText !== '' && <Notice tone='error' class='mt-2'>{errorText}</Notice>}
         {notice !== undefined && (
           <p role='status' class='mt-2 text-sm text-muted'>
             {notice.message}

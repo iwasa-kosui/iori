@@ -38,6 +38,7 @@ import {
   followBlueskyActor,
   unfollowBlueskyActor,
 } from '../api/blueskyProfileClient.ts';
+import { confirmDialog } from '../components/askConfirmation.tsx';
 import { BlueskyFeedRow } from '../components/BlueskyFeedRow.tsx';
 import { BlueskyFollowListRow } from '../components/BlueskyFollowListRow.tsx';
 import { blueskyItemActionProps, type BlueskyPostActions } from '../components/blueskyPostActions.ts';
@@ -48,6 +49,7 @@ import { FollowToggleButton } from '../components/FollowToggleButton.tsx';
 import { MessageButton } from '../components/MessageButton.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { PagedList } from '../components/PagedList.tsx';
+import { ProfilePlaceholder } from '../components/Placeholder.tsx';
 import { PostMenu, type PostMenuItem } from '../components/PostMenu.tsx';
 import { ProfileHeader } from '../components/ProfileHeader.tsx';
 import { type ReportCategory, ReportModal } from '../components/ReportModal.tsx';
@@ -61,6 +63,7 @@ import type { BlueskyModerationChange } from '../hooks/useBlueskyAuthorModeratio
 import { useBlueskyQuoteDialog } from '../hooks/useBlueskyQuoteDialog.ts';
 import { useBlueskyUriActions } from '../hooks/useBlueskyUriActions.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
+import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import {
   cachedFeedOf,
   emptyFeedCache,
@@ -275,7 +278,7 @@ export const BlueskyProfilePage = (
                 <BlueskyTimelineItemView
                   key={item.feedItemId}
                   item={item}
-                  {...blueskyItemActionProps(actions, item)}
+                  {...blueskyItemActionProps(actions)}
                 />
               ))}
           </section>
@@ -366,6 +369,7 @@ type FeedData = Readonly<{
 }>;
 
 const App = () => {
+  useListShortcuts('posts');
   const isFetchingMoreRef = useRef(false);
   const feedGenerationRef = useRef(0);
   const isTogglingFollowRef = useRef(false);
@@ -516,7 +520,7 @@ const App = () => {
       setData((prev) => prev === null || 'error' in prev ? prev : { ...prev, followUri: nextFollowUri });
     } catch (error) {
       console.error(follow ? 'Failed to follow:' : 'Failed to unfollow:', error);
-      alert(blueskyFollowFailureMessage(error));
+      showToast(blueskyFollowFailureMessage(error), 'error');
     } finally {
       isTogglingFollowRef.current = false;
       setIsTogglingFollow(false);
@@ -536,7 +540,7 @@ const App = () => {
       );
     } catch (error) {
       console.error(mute ? 'Failed to mute:' : 'Failed to unmute:', error);
-      alert(blueskyModerationFailureMessage('mute', error));
+      showToast(blueskyModerationFailureMessage('mute', error), 'error');
     } finally {
       isTogglingMuteRef.current = false;
       setIsTogglingMute(false);
@@ -545,13 +549,14 @@ const App = () => {
 
   const toggleBlock = async (block: boolean) => {
     if (loaded === undefined || isTogglingBlockRef.current) return;
-    if (
-      block
-      && !confirm(
-        `@${loaded.profile.handle} をブロックしますか？お互いの投稿が表示されなくなり、返信やメンションもできなくなります`,
-      )
-    ) {
-      return;
+    if (block) {
+      const confirmed = await confirmDialog({
+        title: `@${loaded.profile.handle} をブロックしますか？`,
+        description: 'お互いの投稿が表示されなくなり、返信やメンションもできなくなります',
+        confirmLabel: 'ブロック',
+        tone: 'danger',
+      });
+      if (!confirmed) return;
     }
     isTogglingBlockRef.current = true;
     setIsTogglingBlock(true);
@@ -570,7 +575,7 @@ const App = () => {
       );
     } catch (error) {
       console.error(block ? 'Failed to block:' : 'Failed to unblock:', error);
-      alert(blueskyModerationFailureMessage('block', error));
+      showToast(blueskyModerationFailureMessage('block', error), 'error');
     } finally {
       isTogglingBlockRef.current = false;
       setIsTogglingBlock(false);
@@ -617,7 +622,7 @@ const App = () => {
   };
 
   if (data === null) {
-    return <Loading />;
+    return <ProfilePlaceholder />;
   }
 
   if ('error' in data) {

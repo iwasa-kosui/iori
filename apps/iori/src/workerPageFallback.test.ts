@@ -15,7 +15,12 @@ const settingsOf = (overrides: Partial<InstanceSettings> = {}): InstanceSettings
 });
 
 const fallback = (request: Request, identity?: WorkerPageIdentity, overrides: Partial<InstanceSettings> = {}) =>
-  createWorkerPageFallback(request, identity, async () => settingsOf(overrides));
+  createWorkerPageFallback(
+    request,
+    identity,
+    async () => settingsOf(overrides),
+    async () => '/static/chunks/app-0123456789.css',
+  );
 
 const loggedIn = () => ({ isLoggedIn: true, userId: UserId.generate() });
 
@@ -73,6 +78,14 @@ describe('createWorkerPageFallback', () => {
     '/feeds/a',
   ])('does not claim %s', async (path) => {
     expect(await fallback(new Request(`https://worker.test${path}`), loggedIn())).toBeUndefined();
+  });
+
+  it('ビルドした CSS を head の先頭近くで読み込み、外部の CDN を参照しない', async () => {
+    const html = await (await fallback(new Request('https://worker.test/about')))!.text();
+
+    expect(html).toContain('<link rel="stylesheet" href="/static/chunks/app-0123456789.css"');
+    expect(html.indexOf('<link rel="stylesheet"')).toBeLessThan(html.indexOf('<title>'));
+    expect(html).not.toMatch(/<(script|link)[^>]+(src|href)="https?:/);
   });
 
   it('does not add noindex to public pages', async () => {

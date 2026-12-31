@@ -21,6 +21,8 @@ export type UseReplyDialogReturn = Readonly<{
   replyVisibility: PostVisibility;
   replyParentVisibility: Visibility | undefined;
   isSendingReply: boolean;
+  replyError: string;
+  clearReplyError: () => void;
   openReplyDialog: (postId: string, username?: string, visibility?: Visibility, status?: Status) => void;
   closeReplyDialog: () => void;
   setReplyContent: (content: string) => void;
@@ -43,6 +45,8 @@ export const useReplyDialog = ({
   const [replyContent, setReplyContent] = useState('');
   const [replyDestination, setReplyDestination] = useState<PostDestination>(DEFAULT_POST_DESTINATION);
   const [isSendingReply, setIsSendingReply] = useState(false);
+  const [replyError, setReplyError] = useState('');
+  const clearReplyError = useCallback(() => setReplyError(''), []);
   const {
     visibility: replyVisibility,
     parentVisibility: replyParentVisibility,
@@ -60,6 +64,7 @@ export const useReplyDialog = ({
       setReplyingToUsername(username ?? null);
       setReplyingToStatus(status ?? null);
       setReplyContent('');
+      setReplyError('');
       clearMedia();
       resetVisibilityFor(visibility);
     },
@@ -71,6 +76,7 @@ export const useReplyDialog = ({
     setReplyingToUsername(null);
     setReplyingToStatus(null);
     setReplyContent('');
+    setReplyError('');
     clearMedia();
     clearVisibility();
   }, [clearVisibility]);
@@ -78,6 +84,7 @@ export const useReplyDialog = ({
   const sendReply = useCallback(
     async (postId: string, content: string, options?: SendReplyOptions): Promise<boolean> => {
       setIsSendingReply(true);
+      setReplyError('');
       const { destination, visibility, parentVisibility, resetsSharedDraft } = resolveReplySubmission(
         { replyDestination, replyVisibility, replyParentVisibility },
         options,
@@ -111,7 +118,7 @@ export const useReplyDialog = ({
         return true;
       } catch (error) {
         console.error('Failed to send reply:', error);
-        alert(failureMessage('返信', error));
+        setReplyError(failureMessage('返信', error));
         return false;
       } finally {
         setIsSendingReply(false);
@@ -129,6 +136,8 @@ export const useReplyDialog = ({
     replyVisibility,
     replyParentVisibility,
     isSendingReply,
+    replyError,
+    clearReplyError,
     openReplyDialog,
     closeReplyDialog,
     setReplyContent,

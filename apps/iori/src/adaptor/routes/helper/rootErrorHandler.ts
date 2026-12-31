@@ -3,6 +3,8 @@ import type { ErrorHandler } from 'hono';
 
 import { InstanceLocale } from '../../../domain/instanceSettings/instanceSettings.ts';
 import { renderErrorPage } from '../../../errorPage.ts';
+import { resolveStylesheetHref } from '../../../stylesheet.ts';
+import type { IoriWorkerEnv } from '../../../workerEnv.ts';
 import { describeErrorForLog, internalServerError } from './mastodonErrors.ts';
 
 const plainTextError = (): Response =>
@@ -40,7 +42,11 @@ export const rootErrorHandler: ErrorHandler = (err, c) => {
     return plainTextError();
   }
   if (accept.includes('text/html')) {
-    return c.html(renderErrorPage(new URL(c.req.url).hostname, InstanceLocale.fallback), 500);
+    const { hostname, origin } = new URL(c.req.url);
+    const assets = (c.env as IoriWorkerEnv | undefined)?.ASSETS;
+    return resolveStylesheetHref(assets, origin).then((href) =>
+      c.html(renderErrorPage(hostname, InstanceLocale.fallback, href), 500)
+    );
   }
   return plainTextError();
 };

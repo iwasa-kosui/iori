@@ -50,6 +50,18 @@ export const withReblogged = (status: Status, reblogged: boolean): Status => ({
   reblog: status.reblog === null ? null : { ...status.reblog, reblogged },
 });
 
+export const withFavouriteOf = (status: Status, source: Status): Status => {
+  const { favourited, favourites_count } = displayStatus(source);
+  if (status.reblog === null) return { ...status, favourited, favourites_count };
+  return { ...status, favourited, reblog: { ...status.reblog, favourited, favourites_count } };
+};
+
+export const withRepostOf = (status: Status, source: Status): Status => {
+  const { reblogged, reblogs_count } = displayStatus(source);
+  if (status.reblog === null) return { ...status, reblogged, reblogs_count };
+  return { ...status, reblogged, reblog: { ...status.reblog, reblogged, reblogs_count } };
+};
+
 export const withPoll = (status: Status, poll: Poll): Status =>
   status.reblog === null ? { ...status, poll } : { ...status, reblog: { ...status.reblog, poll } };
 
@@ -91,7 +103,7 @@ export const withRepostUndone = (
     status.reblog?.id === original.id && status.account.id === viewerAccountId;
   const isShownElsewhere = statuses.some((status) => !isOwnRepost(status) && displayStatus(status).id === original.id);
   return statuses.flatMap((status) => {
-    if (isOwnRepost(status)) return isShownElsewhere ? [] : [original];
-    return displayStatus(status).id === original.id ? [withUpdatedStatus(status, original)] : [status];
+    if (isOwnRepost(status)) return isShownElsewhere ? [] : [withRepostOf(displayStatus(status), original)];
+    return displayStatus(status).id === original.id ? [withRepostOf(status, original)] : [status];
   });
 };

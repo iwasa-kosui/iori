@@ -21,6 +21,8 @@ import { cardClass, pageTitleClass, secondaryButtonClass, textButtonClass } from
 import { canStartPageLoadMore } from '../hooks/loadMoreGuard.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
+import { ITEM_ATTRIBUTE } from '../keyboard/attributes.ts';
+import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import { NotificationFeed } from './notificationFeed.ts';
 import { toggleGroup } from './notificationGroups.ts';
 import { latestBlueskyNotificationAt } from './notificationSeen.ts';
@@ -40,6 +42,7 @@ const NotificationsPage = () => {
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
   const isLoadingMoreRef = useRef(false);
   const blueskyStatus = useBlueskyStatus();
+  useListShortcuts('notifications');
 
   useEffect(() => {
     const fetchFirstPage = async () => {
@@ -137,26 +140,27 @@ const NotificationsPage = () => {
       {data.notifications.length > 0
         ? (
           <div class={`${cardClass} space-y-0.5 p-1.5`}>
-            {NotificationFeed.entries(data).map((entry) =>
-              entry.type === 'single'
-                ? (
-                  <NotificationItem
-                    key={entry.key}
-                    notification={entry.notification}
-                    recipientUsername={data.username}
-                    isUnread={entry.isUnread}
-                  />
-                )
-                : (
-                  <ReactionsNotificationItem
-                    key={entry.key}
-                    entry={entry}
-                    recipientUsername={data.username}
-                    isOpen={openGroups.has(entry.groupId)}
-                    onToggle={() => setOpenGroups((current) => toggleGroup(current, entry.groupId))}
-                  />
-                )
-            )}
+            {NotificationFeed.entries(data).map((entry) => (
+              <div key={entry.key} class='rounded-xl' {...{ [ITEM_ATTRIBUTE]: entry.key }}>
+                {entry.type === 'single'
+                  ? (
+                    <NotificationItem
+                      notification={entry.notification}
+                      recipientUsername={data.username}
+                      isUnread={entry.isUnread}
+                    />
+                  )
+                  : (
+                    <ReactionsNotificationItem
+                      entry={entry}
+                      recipientUsername={data.username}
+                      isOpen={openGroups.has(entry.groupId)}
+                      onToggle={() =>
+                        setOpenGroups((current) => toggleGroup(current, entry.groupId))}
+                    />
+                  )}
+              </div>
+            ))}
           </div>
         )
         : <EmptyText>通知はまだありません</EmptyText>}

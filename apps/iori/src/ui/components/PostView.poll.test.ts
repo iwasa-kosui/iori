@@ -120,12 +120,12 @@ describe('PostView の投票の操作', () => {
 });
 
 describe('castVote', () => {
-  it('API のエラーなら、サーバーのメッセージを含むエラー文を返す', async () => {
+  it('API の日本語のエラーなら、サーバーのメッセージを含むエラー文を返す', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const apiError = Object.assign(new Error('Validation failed: The poll has already ended'), { status: 422 });
+    const apiError = Object.assign(new Error('投票は終了しました'), { status: 422 });
 
     const error = await castVote(() => Promise.reject(apiError), [0]);
 
-    expect(error).toBe('投票に失敗しました: Validation failed: The poll has already ended');
+    expect(error).toBe('投票に失敗しました: 投票は終了しました');
   });
 });

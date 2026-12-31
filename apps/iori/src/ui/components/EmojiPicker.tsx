@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useRef } from 'hono/jsx';
 
 import { LOCAL_CUSTOM_EMOJIS } from '../../domain/emojiReact/localCustomEmoji.ts';
+import { BLOCK_ATTRIBUTE } from '../keyboard/attributes.ts';
 import { followAnchor, placeByAnchor, showOnTop } from './popup.ts';
 
 const UNICODE_EMOJI_LIST = ['👍', '❤️', '😂', '🎉', '🔥', '👀', '🤔', '😢', '😱', '🥹', '✨', '👏'] as const;
@@ -82,6 +83,7 @@ export const EmojiPicker = ({ isOpen, onClose, onSelect, isLoading, anchor }: Pr
       popover='manual'
       role='group'
       aria-label='リアクション'
+      {...{ [BLOCK_ATTRIBUTE]: '' }}
       class='popup glass w-max rounded-[18px] p-1.5'
       onClick={(e: Event) => e.stopPropagation()}
     >

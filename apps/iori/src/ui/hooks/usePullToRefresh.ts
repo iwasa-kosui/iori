@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'hono/jsx';
 
-import { isPullArmed, PULL_TO_REFRESH_THRESHOLD, pullPhaseAfterRelease, rubberBand } from './pullGesture.ts';
+import {
+  isPullArmed,
+  PULL_TO_REFRESH_THRESHOLD,
+  pullPhaseAfterRelease,
+  type RefreshResult,
+  rubberBand,
+} from './pullGesture.ts';
 
 export type PullPhase = 'idle' | 'pulling' | 'refreshing' | 'done';
 
@@ -10,12 +16,11 @@ export type UsePullToRefreshReturn = Readonly<{
   phase: PullPhase;
   /** しきい値を越えていて、離すと更新される状態か。 */
   isArmed: boolean;
-  /** 直前の更新で増えた件数。置き換えや失敗のときは undefined。 */
-  resultCount: number | undefined;
+  result: RefreshResult;
 }>;
 
 type UsePullToRefreshProps = Readonly<{
-  onRefresh: () => Promise<number | undefined>;
+  onRefresh: () => Promise<RefreshResult>;
 }>;
 
 /** 更新結果を表示しておく時間。 */
@@ -35,7 +40,7 @@ const vibrate = (ms: number): void => {
 export const usePullToRefresh = ({ onRefresh }: UsePullToRefreshProps): UsePullToRefreshReturn => {
   const [pullDistance, setPullDistance] = useState(0);
   const [phase, setPhase] = useState<PullPhase>('idle');
-  const [resultCount, setResultCount] = useState<number | undefined>(undefined);
+  const [result, setResult] = useState<RefreshResult>(undefined);
   const phaseRef = useRef<PullPhase>('idle');
   const startYRef = useRef<number | undefined>(undefined);
   const distanceRef = useRef(0);
@@ -97,9 +102,9 @@ export const usePullToRefresh = ({ onRefresh }: UsePullToRefreshProps): UsePullT
       }
       changePhase('refreshing');
       (onRefreshRef.current ?? onRefresh)()
-        .catch(() => undefined)
-        .then((count) => {
-          setResultCount(count);
+        .catch(() => 'failed' as const)
+        .then((next) => {
+          setResult(next);
           changePhase('done');
           doneTimer = setTimeout(() => changePhase('idle'), DONE_DISPLAY_MS);
         });
@@ -124,7 +129,7 @@ export const usePullToRefresh = ({ onRefresh }: UsePullToRefreshProps): UsePullT
     pullDistance,
     phase,
     isArmed: isPullArmed(pullDistance),
-    resultCount,
+    result,
   } as const;
 };
 
