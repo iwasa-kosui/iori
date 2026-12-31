@@ -1,5 +1,8 @@
 const KEY_PREFIX = 'iori:response-cache:';
 
+/** 画面の位置と、前に押したリンク。利用者が変わったら一緒に消す */
+export const SCREEN_POSITIONS_KEY = 'iori:screen-positions';
+
 export const CACHE_TTL_MS = 5 * 60 * 1000;
 
 export type CacheCursors = Readonly<{
@@ -78,7 +81,7 @@ export const clearAllCache = (): void => {
       const key = sessionStorage.key(index);
       if (key !== null && key.startsWith(KEY_PREFIX)) keys.push(key);
     }
-    for (const key of keys) sessionStorage.removeItem(key);
+    for (const key of [...keys, SCREEN_POSITIONS_KEY]) sessionStorage.removeItem(key);
   } catch {
     return;
   }

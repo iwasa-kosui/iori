@@ -1,4 +1,4 @@
 import { SearchScreen } from '../pages/search.tsx';
-import { bootScreen } from '../router/boot.tsx';
+import { bootInPageScreen } from '../router/bootInPage.tsx';
 
-bootScreen(SearchScreen);
+bootInPageScreen('search', SearchScreen);

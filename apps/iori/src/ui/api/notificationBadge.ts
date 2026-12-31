@@ -2,6 +2,9 @@ import { NOTIFICATION_TYPES, requestUrl } from './mastodonClient.ts';
 
 export const NOTIFICATION_BADGE_SELECTOR = '[data-notification-badge]';
 
+/** 既読の位置を保存した後に window へ送る */
+export const NOTIFICATIONS_READ_EVENT = 'iori:notifications-read';
+
 export const NOTIFICATION_BADGE_MAX = 99;
 
 export const unreadNotificationCountUrl = (): string =>

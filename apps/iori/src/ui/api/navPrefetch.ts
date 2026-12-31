@@ -1,4 +1,5 @@
 import { clearShownData } from '../router/shownData.ts';
+import { keepEarlyResponse } from './earlyResponses.ts';
 import { parseLinkHeader } from './mastodonClient.ts';
 import { prefetchUrlsFor } from './prefetchTargets.ts';
 import { isFresh, readCache, writeCache } from './responseCache.ts';
@@ -11,6 +12,8 @@ export type PrefetchDeps = Readonly<{
   now: () => number;
   saveData: boolean;
   isLoggedIn: boolean;
+  /** 残した画面を開くときは、開いてから更新する */
+  hasSavedScreen: (pathname: string) => boolean;
 }>;
 
 export type Prefetcher = Readonly<{
@@ -35,11 +38,13 @@ export const createPrefetcher = (deps: PrefetchDeps): Prefetcher => {
     lastAttemptAt.set(url, deps.now());
     inFlight.add(url);
     try {
-      const res = await deps.fetch(url, {
+      const response = deps.fetch(url, {
         method: 'GET',
         headers: { Accept: 'application/json' },
         credentials: 'same-origin',
       });
+      keepEarlyResponse(url, response, deps.now());
+      const res = await response;
       if (res.status === 401) {
         clearShownData();
         return;
@@ -60,7 +65,7 @@ export const createPrefetcher = (deps: PrefetchDeps): Prefetcher => {
 
   return {
     prefetch: async (pathname) => {
-      if (deps.saveData || !deps.isLoggedIn) return;
+      if (deps.saveData || !deps.isLoggedIn || deps.hasSavedScreen(pathname)) return;
       await Promise.all(prefetchUrlsFor(pathname).map(prefetchOne));
     },
   };

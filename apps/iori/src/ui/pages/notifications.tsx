@@ -10,7 +10,7 @@ import {
   notificationsUrl,
   saveNotificationsMarker,
 } from '../api/mastodonClient.ts';
-import { fetchUnreadNotificationCount } from '../api/notificationBadge.ts';
+import { fetchUnreadNotificationCount, NOTIFICATIONS_READ_EVENT } from '../api/notificationBadge.ts';
 import { readMeCache, readPageCache, writeMeCache, writePageCache } from '../api/pageCache.ts';
 import { BlueskyStatusNotice } from '../components/BlueskyStatusNotice.tsx';
 import { NewItemsPill } from '../components/NewItemsPill.tsx';
@@ -96,7 +96,9 @@ export const NotificationsScreen = () => {
     // 見せた後に先頭の通知が消えても、既読の位置を戻さない
     if (data === null || newest === undefined || isMarkedRef.current === true) return;
     isMarkedRef.current = true;
-    saveNotificationsMarker(newest.id).catch((markerError) => {
+    saveNotificationsMarker(newest.id).then(() => {
+      window.dispatchEvent(new Event(NOTIFICATIONS_READ_EVENT));
+    }, (markerError) => {
       console.error('Failed to save the notifications marker:', markerError);
     });
     const seenAt = latestBlueskyNotificationAt(data.notifications);

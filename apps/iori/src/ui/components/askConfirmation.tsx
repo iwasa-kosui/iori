@@ -1,5 +1,6 @@
 import { createRoot } from 'hono/jsx/dom/client';
 
+import { NAVIGATED_EVENT } from '../router/navigate.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 
 export type ConfirmRequest = Readonly<{
@@ -30,11 +31,15 @@ export const confirmDialog = ({ title, description, confirmLabel, tone }: Confir
     const settle = (confirmed: boolean) => {
       if (pending !== settle) return;
       pending = undefined;
+      window.removeEventListener(NAVIGATED_EVENT, dismiss);
       current.render(null);
       if (opener?.isConnected) opener.focus({ preventScroll: true });
       resolve(confirmed);
     };
+    const dismiss = () => settle(false);
     pending = settle;
+    // 画面を移ったら、前の画面の確認は取り消す
+    window.addEventListener(NAVIGATED_EVENT, dismiss);
     sequence += 1;
     current.render(
       <ConfirmDialog

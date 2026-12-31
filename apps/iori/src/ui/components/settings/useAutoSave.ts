@@ -1,5 +1,6 @@
 import { useRef, useState } from 'hono/jsx';
 
+import { useScreenNavigation } from '../../router/useScreenNavigation.ts';
 import { showToast } from '../toast.ts';
 import { AutoSave } from './autoSave.ts';
 import { notifySettingsChanged } from './settingsChanged.ts';
@@ -13,7 +14,8 @@ export const useAutoSave = <T>(
 ) => {
   const [state, setState] = useState<AutoSave<T>>(() => AutoSave.init(initial));
   const ref = useRef(state);
-  useUnsavedWarning(AutoSave.isPending(state));
+  useUnsavedWarning(AutoSave.isPending(state), { asksInPage: false });
+  const { isShown } = useScreenNavigation();
 
   const apply = (next: AutoSave<T>) => {
     ref.current = next;
@@ -34,7 +36,9 @@ export const useAutoSave = <T>(
       if (next.notice?.kind === 'saved') showToast('保存しました');
       notifySettingsChanged();
     } catch (error) {
-      apply(AutoSave.fail(ref.current!, errorMessage(error)));
+      const message = errorMessage(error);
+      apply(AutoSave.fail(ref.current!, message));
+      if (!isShown()) showToast(message, 'error');
     }
     await flush();
   };

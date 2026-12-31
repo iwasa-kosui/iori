@@ -7,9 +7,10 @@ import { hasActionOnScreen, ShortcutHelp, shownShortcuts } from '../components/S
 import { showToast } from '../components/toast.ts';
 import { HELP_ATTRIBUTE } from '../keyboard/attributes.ts';
 import { availableCommands, type CommandHandlers, registerShortcuts } from '../keyboard/keyboard.ts';
+import { NAVIGATED_EVENT, navigateTo } from '../router/navigate.ts';
 
 const navigate = (path: string): boolean => {
-  window.location.assign(path);
+  navigateTo(path);
   return true;
 };
 
@@ -44,6 +45,7 @@ const createHelp = () => {
       root = createRoot(host);
     }
     const current = root;
+    window.addEventListener(NAVIGATED_EVENT, () => current.render(null), { once: true });
     current.render(
       <ShortcutHelp
         shortcuts={shownShortcuts(availableCommands(), hasActionOnScreen)}

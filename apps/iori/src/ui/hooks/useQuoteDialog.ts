@@ -6,6 +6,7 @@ import { createStatus, updateMedia } from '../api/mastodonClient.ts';
 import { DEFAULT_POST_DESTINATION } from '../components/postDestination.ts';
 import { quoteParams, saveMediaDescriptions } from '../components/postSubmission.ts';
 import { useAttachments, type UseAttachmentsReturn } from '../components/upload/useAttachments.ts';
+import { useSendFailure } from '../router/useSendFailure.ts';
 import { canSendQuote, quoteErrorMessage } from './quoteDialog.ts';
 
 export type UseQuoteDialogReturn = Readonly<{
@@ -31,6 +32,7 @@ export const useQuoteDialog = ({ onQuoted }: UseQuoteDialogProps = {}): UseQuote
   const [content, setContent] = useState('');
   const [destination, setDestination] = useState<PostDestination>(DEFAULT_POST_DESTINATION);
   const [isSending, setIsSending] = useState(false);
+  const reportFailure = useSendFailure();
   const [errorText, setErrorText] = useState<string | undefined>(undefined);
   const sendingRef = useRef(false);
   const media = useAttachments();
@@ -76,7 +78,7 @@ export const useQuoteDialog = ({ onQuoted }: UseQuoteDialogProps = {}): UseQuote
       return true;
     } catch (error) {
       console.error('Failed to quote post:', error);
-      setErrorText(quoteErrorMessage(error));
+      reportFailure(quoteErrorMessage(error), setErrorText);
       return false;
     } finally {
       sendingRef.current = false;

@@ -6,10 +6,12 @@ import { timeZoneOptions } from '../../api/digestSettings.ts';
 import {
   fetchInstanceSettingsOrThrow,
   type InstanceSettingsBody,
+  isShownInFrame,
   readTranslator,
   saveInstanceSettings,
   supportedTimeZones,
 } from '../../api/instanceSettings.ts';
+import { requireFullLoad } from '../../router/navigate.ts';
 import { Notice } from '../Notice.tsx';
 import { SaveBar } from '../SaveBar.tsx';
 import { inputClass, selectClass } from '../styles.ts';
@@ -170,7 +172,9 @@ export const InstanceSettingsSection = ({ showsBotPersona }: Readonly<{ showsBot
       return { ...outcome.settings, botPersona: outcome.settings.botPersona ?? '' };
     },
     (error) => (error as Error).message,
-    (_saved, sent) => {
+    (saved, sent) => {
+      // 枠のサイト名と時刻帯は、HTML を取り直すまで替わらない
+      if (!isShownInFrame(document, saved)) requireFullLoad();
       setDrafts((current) => TextDrafts.settle(current, sent));
       focusTitleIfLost();
     },

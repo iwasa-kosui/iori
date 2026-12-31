@@ -1,4 +1,4 @@
-import { clearHomeSnapshot } from '../hooks/homeSnapshot.ts';
+import { clearHomeSnapshot } from '../hooks/homeSnapshotKey.ts';
 import { clearShownData } from './shownData.ts';
 
 export const clearViewerData = (): void => {

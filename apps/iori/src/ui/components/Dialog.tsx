@@ -1,5 +1,7 @@
 import { type Child, useEffect, useRef } from 'hono/jsx';
 
+import { isFocusLost } from './focusLost.ts';
+
 type Props = Readonly<{
   /** false の間も中身は残る。書きかけを保つダイアログで使う */
   open?: boolean;
@@ -30,7 +32,7 @@ export const Dialog = (
     if (!open || dialog === null) return;
     const focused = document.activeElement as HTMLElement | null;
     // '#…' への移動は、押したリンクからフォーカスを外す
-    const opener = focused === document.body && returnFocusSelector !== undefined
+    const opener = isFocusLost() && returnFocusSelector !== undefined
       ? [...document.querySelectorAll<HTMLElement>(returnFocusSelector)].find((element) =>
         element.getClientRects().length > 0
       )

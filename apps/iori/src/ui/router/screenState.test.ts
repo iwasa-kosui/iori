@@ -781,6 +781,55 @@ describe('画面を離れて戻ったとき', () => {
     expect(visibility().value).toBe('unlisted');
   });
 
+  describe('投稿の送信中に画面を離れたとき', () => {
+    const editor = () => document.querySelector<HTMLTextAreaElement>('#post textarea')!;
+    const submitAndLeave = async (respondToPost: () => unknown) => {
+      const wait = gate();
+      overrides = [
+        [/^\/api\/v1\/statuses$/, async () => {
+          await wait.opened;
+          return respondToPost();
+        }],
+        ...overrides,
+      ];
+      open(HomeScreen, '/');
+      await settle();
+      editor().value = '送る本文';
+      editor().dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+      document.querySelector('#post')!.dispatchEvent(
+        new CustomEvent('submit', { bubbles: true, cancelable: true, detail: {} }),
+      );
+      await settle(2);
+      open(NotificationsScreen, '/notifications');
+      await settle();
+      return wait;
+    };
+
+    it('送り終える前に戻っても、送った本文を下書きに残さない', async () => {
+      const wait = await submitAndLeave(() => ({ ...statusAt(0), id: 'post-900' }));
+      open(HomeScreen, '/');
+      await settle();
+      expect(editor().value).toBe('送る本文');
+
+      wait.open();
+      await settle();
+
+      expect(editor().value).toBe('');
+    });
+
+    it('失敗したら、下書きを残す', async () => {
+      const wait = await submitAndLeave(() => {
+        throw new TypeError('Failed to fetch');
+      });
+      wait.open();
+      await settle(2);
+
+      open(HomeScreen, '/');
+      expect(editor().value).toBe('送る本文');
+    });
+  });
+
   it('検索の語と結果を残し、検索し直さない', async () => {
     const searches = vi.fn((_url: URL) => ({
       statuses: [statusAt(7)],

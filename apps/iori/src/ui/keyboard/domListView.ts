@@ -1,3 +1,4 @@
+import { isFocusLost } from '../components/focusLost.ts';
 import {
   ACTION_ATTRIBUTE,
   BOTTOM_BAR_ATTRIBUTE,
@@ -62,7 +63,7 @@ export const domListView: ListView = {
     release(element);
     element.setAttribute(SELECTED_ATTRIBUTE, '');
     element.tabIndex = -1;
-    if (takeFocus || document.activeElement === null || document.activeElement === document.body) {
+    if (takeFocus || isFocusLost()) {
       element.focus({ preventScroll: true });
     }
   },

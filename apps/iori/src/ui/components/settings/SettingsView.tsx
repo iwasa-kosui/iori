@@ -46,7 +46,7 @@ export const SettingsView = ({ pageId }: Readonly<{ pageId: SettingsPageId | und
 
   useEffect(() => {
     document.title = `${title} | ${readSiteName(document, window.location.host)}`;
-  }, [title]);
+  }, [title, pageId]);
 
   return (
     <div>

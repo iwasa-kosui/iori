@@ -56,6 +56,7 @@ import type { IoriSearchStatusesResponse } from '../../adaptor/routes/workerIori
 import type { IoriTimelineSummaryResponse } from '../../adaptor/routes/workerIoriSummaryRouter.ts';
 import type { BlueskyReplyAudience } from '../../domain/blueskyCrosspost/blueskyInteraction.ts';
 import type { PostDestination } from '../../domain/post/postDestination.ts';
+import { fetchWithEarly } from './earlyResponses.ts';
 import { failureReasonOf, isRetryableStatus } from './failureReason.ts';
 
 export type PageCursors = Readonly<{
@@ -174,10 +175,8 @@ const request = async <T>(
   path: string,
   query: Query = {},
 ): Promise<Readonly<{ body: T; cursors: PageCursors }>> => {
-  const res = await fetch(requestUrl(path, query), {
-    headers: { Accept: 'application/json' },
-    credentials: 'same-origin',
-  });
+  const url = requestUrl(path, query);
+  const res = await fetchWithEarly(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
   if (!res.ok) throw await toApiError(res);
   return { body: await res.json() as T, cursors: parseLinkHeader(res.headers.get('Link')) };
 };

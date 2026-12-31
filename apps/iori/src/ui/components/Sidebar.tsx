@@ -41,15 +41,12 @@ export const Sidebar: FC<Props> = ({ isLoggedIn = false, locale, currentPath, si
       <a href='/' class='flex-shrink-0 truncate px-3 pb-4 text-[22px] font-bold text-ink'>{siteName}</a>
       <nav aria-label={t('nav.main')} class='flex flex-col'>
         {items.map((item) => {
-          const current = isCurrentNav(item.href, currentPath);
           return (
             <a
               key={item.href}
               href={item.href}
-              aria-current={current ? 'page' : undefined}
-              class={`flex h-11 flex-shrink-0 items-center gap-3.5 rounded-xl px-3 hover:bg-paper/70 ${
-                current ? 'font-bold text-ink [&_svg]:stroke-[2.2]' : 'text-muted'
-              }`}
+              aria-current={isCurrentNav(item.href, currentPath) ? 'page' : undefined}
+              class='flex h-11 flex-shrink-0 items-center gap-3.5 rounded-xl px-3 text-muted hover:bg-paper/70 aria-[current=page]:font-bold aria-[current=page]:text-ink [&[aria-current=page]_svg]:stroke-[2.2]'
             >
               <NavIcon paths={item.icon} class='h-[22px] w-[22px]' />
               <span class='min-w-0 truncate'>{item.label}</span>

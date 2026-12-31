@@ -151,6 +151,10 @@ export const createScreenStore = (
       if (saved === undefined || (owner !== undefined && saved.owner !== owner)) return undefined;
       return { value: saved.value as T };
     },
+    has: (screenKey: string): boolean => {
+      const key = keyFor(screenKey);
+      return screens.some((screen) => screen.key === key && isFresh(screen, now()));
+    },
     save: write(SavedScreens.save),
     saveLate: write(SavedScreens.saveLate),
     changePosts: (change: PostChange): void => {

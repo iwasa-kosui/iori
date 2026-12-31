@@ -1,13 +1,17 @@
 import { defineConfig } from 'vite';
 
+import { clientBuildPlugin } from './scripts/clientBuildPlugin.ts';
+import { plainDynamicImportPlugin } from './scripts/plainDynamicImportPlugin.ts';
 import { stylesheetPlugin } from './scripts/stylesheetPlugin.ts';
 
 export default defineConfig({
-  plugins: [stylesheetPlugin()],
+  plugins: [plainDynamicImportPlugin(), stylesheetPlugin(), clientBuildPlugin()],
   esbuild: {
     jsxImportSource: 'hono/jsx/dom',
   },
   build: {
+    // 一覧を埋め込むと約5KB 増える。押される前の先読みで補う
+    modulePreload: false,
     rollupOptions: {
       input: {
         home: './src/ui/entries/home.tsx',
@@ -39,6 +43,14 @@ export default defineConfig({
         entryFileNames: 'static/[name].js',
         chunkFileNames: 'static/chunks/[name]-[hash].js',
         assetFileNames: 'static/chunks/[name]-[hash][extname]',
+        // どの画面も読む小さい部品を1つにまとめ、要求の数と大きさを減らす
+        codeSplitting: {
+          groups: [{
+            name: 'navigation',
+            test:
+              /src\/ui\/(router\/(navigate|leaveGuard|screenUrl|historyEntry|useScreenNavigation|viewerData|shownData)|hooks\/homeSnapshotKey|components\/focusLost)\.ts$/,
+          }],
+        },
       },
     },
   },

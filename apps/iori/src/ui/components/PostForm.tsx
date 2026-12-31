@@ -5,7 +5,9 @@ import type { PostDestination } from '../../domain/post/postDestination.ts';
 import { createBlueskyPost, createStatus, updateMedia } from '../api/mastodonClient.ts';
 import { blueskyReplyRemaining } from '../hooks/blueskyReply.ts';
 import { useDefaultPostVisibility } from '../hooks/useDefaultPostVisibility.ts';
+import { useLeaveGuard } from '../router/useLeaveGuard.ts';
 import { useScreenState } from '../router/useScreenState.ts';
+import { useSendFailure } from '../router/useSendFailure.ts';
 import { blueskyCrosspostNotice, sendsTextToBluesky } from './blueskyCrosspostMark.ts';
 import { type BlueskyInteractionDraft, DEFAULT_BLUESKY_INTERACTION_DRAFT } from './blueskyInteractionDraft.ts';
 import { BlueskyInteractionSettings } from './BlueskyInteractionSettings.tsx';
@@ -14,6 +16,7 @@ import { MarkdownEditor } from './MarkdownEditor.tsx';
 import { Notice } from './Notice.tsx';
 import { DEFAULT_POST_DESTINATION } from './postDestination.ts';
 import { PostDestinationSelect } from './PostDestinationSelect.tsx';
+import { announcePostedDraft, onPostedDraft } from './postedDraft.ts';
 import { canSubmitPost, postedNotice, type PostNotice, submitPost } from './postSubmission.ts';
 import {
   type PostVisibility,
@@ -41,6 +44,8 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
   const [content, setContent] = useScreenState(`${draftName}:content`, () => '');
   const media = useAttachments();
   const { uploaded, isUploading, hasImages, blockReason } = media;
+  const reportFailure = useSendFailure();
+  useLeaveGuard(media.items.length > 0);
   const [isPosting, setIsPosting] = useState(false);
   const [destination, setDestination] = useScreenState<PostDestination>(
     `${draftName}:destination`,
@@ -79,6 +84,15 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
       })
     );
   }, [defaultVisibility]);
+
+  // 送信中に画面を離れて戻ると、送った本文が下書きとして残っている
+  useEffect(
+    () =>
+      onPostedDraft((posted) => {
+        if (posted.draftName === draftName) setContent((current) => current === posted.content ? '' : current);
+      }),
+    [draftName],
+  );
 
   const touchVisibility = (touched: boolean) => {
     visibilityTouched.current = touched;
@@ -122,9 +136,10 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
         },
       );
       if (result.kind === 'failed') {
-        setErrorText(result.message);
+        reportFailure(result.message, setErrorText);
       } else {
         setContent('');
+        announcePostedDraft({ draftName, content });
         media.clear();
         setDestination(DEFAULT_POST_DESTINATION);
         touchVisibility(false);

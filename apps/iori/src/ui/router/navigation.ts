@@ -1,0 +1,106 @@
+import type { HistoryEntry } from './historyEntry.ts';
+import { inPageRouteOfPath, type InPageScreen, isInPageScreen, type ScreenRoute } from './inPageRoutes.ts';
+
+/** HTML を取り直さずに移れる行き先 */
+export type ScreenTarget = Readonly<{
+  /** パスから後ろの URL */
+  url: string;
+  pathname: string;
+  hash: string;
+  route: ScreenRoute;
+  screen: InPageScreen;
+  /** 同じ値の URL の間では、画面を作り直さない */
+  screenKey: string;
+}>;
+
+const screenKeyOf = (screen: InPageScreen, { pathname, searchParams }: URL): string => {
+  if (screen === 'settings') return 'settings';
+  // 記事の一覧は、だれの記事かを開いたときにだけ読む
+  return screen === 'articles' ? `${pathname}?author=${searchParams.get('author') ?? ''}` : pathname;
+};
+
+export const ScreenTarget = {
+  of: (href: string, base: string, isLoggedIn: boolean): ScreenTarget | undefined => {
+    if (!URL.canParse(href, base)) return undefined;
+    const url = new URL(href, base);
+    if (url.origin !== new URL(base).origin) return undefined;
+    const route = inPageRouteOfPath(url.pathname);
+    if (route === undefined || !isInPageScreen(route.screen)) return undefined;
+    if (route.access === 'signedIn' && !isLoggedIn) return undefined;
+    return {
+      url: `${url.pathname}${url.search}${url.hash}`,
+      pathname: url.pathname,
+      hash: url.hash,
+      route,
+      screen: route.screen,
+      screenKey: screenKeyOf(route.screen, url),
+    };
+  },
+  /** 設定のメニューは、設定の中で移っても残す */
+  keepsMounted: (from: ScreenTarget, to: ScreenTarget): boolean =>
+    from.screen === 'settings' && to.screen === 'settings',
+} as const;
+
+export type LinkPress = Readonly<{
+  href: string;
+  linkTarget: string;
+  isDownload: boolean;
+  button: number;
+  hasModifier: boolean;
+  isPrevented: boolean;
+  currentHref: string;
+  isLoggedIn: boolean;
+}>;
+
+export type LinkDecision =
+  | Readonly<{ kind: 'browser' }>
+  /** 表示中の画面のリンクを押した。先頭へ移して更新する */
+  | Readonly<{ kind: 'sameScreen'; target: ScreenTarget }>
+  | Readonly<{ kind: 'move'; target: ScreenTarget }>;
+
+const BROWSER: LinkDecision = { kind: 'browser' };
+
+export const decideMove = (href: string, currentHref: string, isLoggedIn: boolean): LinkDecision => {
+  const target = ScreenTarget.of(href, currentHref, isLoggedIn);
+  if (target === undefined) return BROWSER;
+  const next = new URL(href, currentHref);
+  const current = new URL(currentHref);
+  if (next.pathname !== current.pathname || next.search !== current.search) return { kind: 'move', target };
+  return next.hash === '' ? { kind: 'sameScreen', target } : BROWSER;
+};
+
+export const decideLink = (press: LinkPress): LinkDecision => {
+  if (press.isPrevented || press.button !== 0 || press.hasModifier || press.isDownload) return BROWSER;
+  if (press.linkTarget !== '' && press.linkTarget !== '_self') return BROWSER;
+  return decideMove(press.href, press.currentHref, press.isLoggedIn);
+};
+
+export type PopDecision =
+  /** '#…' への移動などで、ブラウザーが目印の無い履歴を足した */
+  | Readonly<{ kind: 'adopt' }>
+  /** 表示中の履歴に戻った */
+  | Readonly<{ kind: 'settled' }>
+  | Readonly<{ kind: 'reload' }>
+  /** 同じ画面の中の移動。中身は画面が URL を読んで替える */
+  | Readonly<{ kind: 'withinScreen'; target: ScreenTarget; entry: HistoryEntry }>
+  /** popstate は取り消せないので、いったん元の履歴へ戻してから確認する */
+  | Readonly<{ kind: 'ask'; entry: HistoryEntry; stepsBack: number }>
+  | Readonly<{ kind: 'move'; target: ScreenTarget; entry: HistoryEntry }>;
+
+export const decidePop = (
+  { shown, entry, target, needsConfirmation }: Readonly<{
+    shown: Readonly<{ target: ScreenTarget; entry: HistoryEntry }>;
+    entry: HistoryEntry | undefined;
+    target: ScreenTarget | undefined;
+    needsConfirmation: boolean;
+  }>,
+): PopDecision => {
+  if (entry?.key === shown.entry.key) return { kind: 'settled' };
+  if (target === undefined) return { kind: 'reload' };
+  if (entry === undefined) return { kind: 'adopt' };
+  if (target.screenKey === shown.target.screenKey && target.pathname === shown.target.pathname) {
+    return { kind: 'withinScreen', target, entry };
+  }
+  const stepsBack = shown.entry.index - entry.index;
+  return needsConfirmation && stepsBack !== 0 ? { kind: 'ask', entry, stepsBack } : { kind: 'move', target, entry };
+};

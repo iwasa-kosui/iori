@@ -4,8 +4,11 @@ import { readMeCache, writeMeCache } from '../api/pageCache.ts';
 import { syncThisDevice } from '../api/pushResubscribe.ts';
 import { clearAllCache } from '../api/responseCache.ts';
 import { applySidebarAccount } from '../api/sidebarAccount.ts';
+import { screenStore } from '../router/screenStore.ts';
+import { watchViewer } from '../router/viewerWatch.ts';
 
 if (globalThis.window) {
+  watchViewer();
   if (!readIsLoggedIn(document)) {
     clearAllCache();
   } else {
@@ -27,6 +30,7 @@ if (globalThis.window) {
         return readSaveData(navigator);
       },
       isLoggedIn: true,
+      hasSavedScreen: screenStore.has,
     });
     const onIntent = (event: Event) => {
       const pathname = pathnameOfNavLink(event.target, window.location.origin);

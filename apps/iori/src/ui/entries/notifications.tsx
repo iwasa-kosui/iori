@@ -1,4 +1,4 @@
 import { NotificationsScreen } from '../pages/notifications.tsx';
-import { bootScreen } from '../router/boot.tsx';
+import { bootInPageScreen } from '../router/bootInPage.tsx';
 
-bootScreen(NotificationsScreen);
+bootInPageScreen('notifications', NotificationsScreen);

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'hono/jsx';
 
 import { readTranslator } from '../../api/instanceSettings.ts';
 import { useBlueskyStatus } from '../../hooks/useBlueskyStatus.ts';
-import { clearViewerData } from '../../router/viewerData.ts';
+import { hideAfterSignOut } from '../../router/viewerWatch.ts';
 import { BlueskyCredentialSection } from '../BlueskyCredentialSection.tsx';
 import { BlueskyStatusNotice } from '../BlueskyStatusNotice.tsx';
 import { Notice } from '../Notice.tsx';
@@ -111,7 +111,7 @@ export const AccountSettingsPage = ({ facts }: Readonly<{ facts: SettingsFacts }
       <PasskeySettingsSection key='passkeys' state={signInMethods} />
       <SettingsSection key='sign-out' id='sign-out'>
         <SettingRow label='この端末'>
-          <form method='post' action='/auth/sign-out' onSubmit={clearViewerData}>
+          <form method='post' action='/auth/sign-out' onSubmit={hideAfterSignOut}>
             <button type='submit' class={secondaryButtonClass}>{t('securitySettings.signOut')}</button>
           </form>
         </SettingRow>

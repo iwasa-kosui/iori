@@ -43,7 +43,8 @@ export const MarkdownEditor = ({
     const textarea = mention.textareaRef.current;
     if (!autoGrow || textarea === null) return;
     textarea.style.height = 'auto';
-    textarea.style.height = `${textarea.scrollHeight}px`;
+    // 空なら auto の高さと同じ。測ると、画面全体の配置を計算し直す
+    if (value !== '') textarea.style.height = `${textarea.scrollHeight}px`;
   }, [autoGrow, value, activeTab]);
 
   const boxClass = bare

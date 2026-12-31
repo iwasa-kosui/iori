@@ -1,5 +1,6 @@
 import { type Child, useEffect, useRef } from 'hono/jsx';
 
+import { isFocusLost } from './focusLost.ts';
 import { secondaryButtonClass } from './styles.ts';
 
 type Props = Readonly<{
@@ -15,7 +16,7 @@ export const Notice = ({ tone, class: className, takeFocus = false, children }: 
   const ref = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
-    if (takeFocus && (document.activeElement === null || document.activeElement === document.body)) {
+    if (takeFocus && isFocusLost()) {
       ref.current?.focus();
     }
   }, []);

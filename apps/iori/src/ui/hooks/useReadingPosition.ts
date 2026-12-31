@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'hono/jsx';
 
 import { NAV_LINK_SELECTOR } from '../api/speculationRules.ts';
+import { handleSameScreenPress } from '../router/navigate.ts';
 import { type HomeItem, homeItemKey } from './homeFeed.ts';
 import { isHomeNavClickOnHome } from './homeNavClick.ts';
 import { type ReadingAnchor, writeHomeSnapshot } from './homeSnapshot.ts';
@@ -217,6 +218,8 @@ export const useReadingPosition = (
     isRestoringRef.current = false;
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
+
+  useEffect(() => handleSameScreenPress(scrollToTop), [scrollToTop]);
 
   // ホームを開いたままナビのホームボタンを押したら、読み直さずに最新の投稿までスクロールする
   useEffect(() => {

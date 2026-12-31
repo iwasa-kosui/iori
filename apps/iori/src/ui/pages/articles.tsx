@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'hono/jsx';
 
 import type { Article } from '../../domain/article/article.ts';
+import { fetchWithEarly } from '../api/earlyResponses.ts';
 import { ARTICLES_URL, failureMessage, toApiError } from '../api/mastodonClient.ts';
 import { keepsCachedView } from '../api/pageCache.ts';
 import { readCache, writeCache } from '../api/responseCache.ts';
@@ -92,7 +93,7 @@ export const ArticlesScreen = () => {
 
   const fetchArticles = async () => {
     try {
-      const res = await fetch(articlesUrl);
+      const res = await fetchWithEarly(articlesUrl);
       const isUnauthorized = res.status === 401;
       if (isUnauthorized) clearShownData();
       const data = (await res.json()) as ArticlesResponse | { error: string };

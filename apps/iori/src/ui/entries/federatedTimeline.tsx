@@ -1,4 +1,4 @@
 import { FederatedTimelineScreen } from '../pages/federatedTimeline.tsx';
-import { bootScreen } from '../router/boot.tsx';
+import { bootInPageScreen } from '../router/bootInPage.tsx';
 
-bootScreen(FederatedTimelineScreen);
+bootInPageScreen('federatedTimeline', FederatedTimelineScreen);
