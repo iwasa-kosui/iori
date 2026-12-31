@@ -116,6 +116,11 @@ export const createOnCreate = (deps: OnCreateDeps) => async (ctx: InboxContext<u
     return;
   }
   const objectUri = object.id.href;
+  // リレーは、自分が送った投稿も配り直してくる
+  if (object.id.origin === new URL(deps.origin).origin) {
+    getLogger().info(`Ignoring a Create for a post of this server: ${objectUri}`);
+    return;
+  }
 
   const attachments = await extractAttachments(object, documentLoader);
   const inReplyToUri = object.replyTargetId?.href ?? null;
