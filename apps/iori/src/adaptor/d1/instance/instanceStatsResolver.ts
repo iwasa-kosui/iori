@@ -24,6 +24,12 @@ const uriHost = sql<
   string
 >`CASE WHEN instr(${uriRest}, '/') = 0 THEN ${uriRest} ELSE substr(${uriRest}, 1, instr(${uriRest}, '/') - 1) END`;
 
+// inner join では、受信した投稿まで全件を読む実行計画になる
+export const localPostCountQuery = (db: IoriD1Db) =>
+  db.select({ count: count() }).from(localPostsTable)
+    .crossJoin(postsTable)
+    .where(and(eq(postsTable.postId, localPostsTable.postId), isNull(postsTable.deletedAt)));
+
 export const createD1InstanceStatsResolver = (
   db: IoriD1Db,
   now: () => Instant = Instant.now,
@@ -35,8 +41,14 @@ export const createD1InstanceStatsResolver = (
       const threshold = since(days);
       const activeUserIds = union(
         db.select({ userId: localPostsTable.userId }).from(localPostsTable)
-          .innerJoin(postsTable, eq(postsTable.postId, localPostsTable.postId))
-          .where(and(isNull(postsTable.deletedAt), gte(localPostsTable.createdAt, threshold))),
+          .crossJoin(postsTable)
+          .where(
+            and(
+              eq(postsTable.postId, localPostsTable.postId),
+              isNull(postsTable.deletedAt),
+              gte(localPostsTable.createdAt, threshold),
+            ),
+          ),
         db.select({ userId: sql<string>`${oauthAccessTokensTable.userId}`.as('userId') }).from(oauthAccessTokensTable)
           .where(and(isNotNull(oauthAccessTokensTable.userId), gte(oauthAccessTokensTable.lastUsedAt, threshold))),
         db.select({ userId: passkeyCredentialsTable.userId }).from(passkeyCredentialsTable)
@@ -47,9 +59,7 @@ export const createD1InstanceStatsResolver = (
     };
     const [users, posts, domains, activeMonth, activeHalfYear] = await Promise.all([
       db.select({ count: count() }).from(localActorsTable),
-      db.select({ count: count() }).from(localPostsTable)
-        .innerJoin(postsTable, eq(postsTable.postId, localPostsTable.postId))
-        .where(isNull(postsTable.deletedAt)),
+      localPostCountQuery(db),
       db.select({ count: sql<number>`count(DISTINCT lower(${uriHost}))` }).from(remoteActorsTable)
         .innerJoin(actorsTable, eq(actorsTable.actorId, remoteActorsTable.actorId)),
       activeUsersSince(MONTH_DAYS),
