@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import { updateStatusesByPostId } from '../api/status.ts';
-import { runOptimisticBookmark, withRestoredBookmark } from './optimisticBookmark.ts';
-import { runExclusive } from './optimisticFavourite.ts';
+import { createLatestToggle } from './latestToggle.ts';
+import { runOptimisticBookmark } from './optimisticBookmark.ts';
 
 const status = (id: string, overrides: Partial<Status> = {}): Status =>
   ({
@@ -35,94 +35,86 @@ const deferred = <T>() => {
   return { promise, resolve, reject };
 };
 
-describe('withRestoredBookmark', () => {
-  it('restores bookmarked from the status shown before, on a plain status', () => {
-    const restored = withRestoredBookmark(status('p1', { bookmarked: true }), status('p1', { bookmarked: false }));
-
-    expect(restored.bookmarked).toBe(false);
-  });
-
-  it('restores bookmarked on both the boost and the original when the status is a boost', () => {
-    const before = status('r1', { reblog: status('p1', { bookmarked: false }) });
-    const current = status('r1', { bookmarked: true, reblog: status('p1', { bookmarked: true }) });
-
-    const restored = withRestoredBookmark(current, before);
-
-    expect(restored.bookmarked).toBe(false);
-    expect(restored.reblog?.bookmarked).toBe(false);
-  });
-});
-
 describe('runOptimisticBookmark', () => {
-  it('shows the bookmark before the server answers, then takes the server status', async () => {
+  const unused = () => Promise.reject(new Error('呼ばれないはずの送信'));
+
+  it('応答を待たずに表示を変え、応答からはブックマークだけを受け取る', async () => {
     const timeline = createList([status('p1')]);
     const response = deferred<Status>();
-    const request = vi.fn(() => response.promise);
 
     const running = runOptimisticBookmark({
       postId: 'p1',
       bookmarked: true,
-      request,
+      bookmark: () => response.promise,
+      unbookmark: unused,
       updateTimelineItem: timeline.update,
     });
-
     expect(timeline.get()[0]?.bookmarked).toBe(true);
-    const server = status('p1', { bookmarked: true, favourited: true });
-    response.resolve(server);
+
+    timeline.update('p1', (current) => ({ ...current, favourited: true, favourites_count: 1 }));
+    response.resolve(status('p1', { bookmarked: true, favourited: false, favourites_count: 0 }));
     await running;
-    expect(request).toHaveBeenCalledWith('p1');
-    expect(timeline.get()[0]).toBe(server);
+
+    expect(timeline.get()[0]).toMatchObject({ bookmarked: true, favourited: true, favourites_count: 1 });
   });
 
-  it('puts the timeline and the thread back when the request fails, and rethrows', async () => {
-    const timeline = createList([status('p1')]);
-    const thread = createList([status('p1')]);
-    const failure = new Error('network');
-
-    await expect(
-      runOptimisticBookmark({
-        postId: 'p1',
-        bookmarked: true,
-        request: () => Promise.reject(failure),
-        updateTimelineItem: timeline.update,
-        updateThreadPost: thread.update,
-      }),
-    ).rejects.toBe(failure);
-
-    expect(timeline.get()[0]?.bookmarked).toBe(false);
-    expect(thread.get()[0]?.bookmarked).toBe(false);
-  });
-
-  it('removes the bookmark optimistically on a boost and restores it on failure', async () => {
+  it('失敗したら、一覧とスレッドの両方を元に戻し、送れなかった操作を返す', async () => {
     const boost = status('r1', { bookmarked: true, reblog: status('p1', { bookmarked: true }) });
     const timeline = createList([boost]);
-    const response = deferred<Status>();
+    const thread = createList([status('p1', { bookmarked: true })]);
+    const failure = new Error('network');
 
     const running = runOptimisticBookmark({
       postId: 'p1',
       bookmarked: false,
-      request: () => response.promise,
+      bookmark: unused,
+      unbookmark: () => Promise.reject(failure),
       updateTimelineItem: timeline.update,
+      updateThreadPost: thread.update,
     });
-
-    expect(timeline.get()[0]?.bookmarked).toBe(false);
     expect(timeline.get()[0]?.reblog?.bookmarked).toBe(false);
-    response.reject(new Error('boom'));
-    await expect(running).rejects.toThrow('boom');
-    expect(timeline.get()[0]?.bookmarked).toBe(true);
-    expect(timeline.get()[0]?.reblog?.bookmarked).toBe(true);
+
+    await expect(running).resolves.toEqual({ kind: 'failed', value: false, error: failure });
+    expect(timeline.get()[0]).toEqual(boost);
+    expect(thread.get()[0]?.bookmarked).toBe(true);
   });
 
-  it('ignores a second call for the same post while the first is in flight', async () => {
-    const inFlight = new Set<string>();
-    const response = deferred<void>();
-    const task = vi.fn(() => response.promise);
+  it('別の画面から続けて押しても、送信は1つずつで、最後に押した値になる', async () => {
+    const home = createList([status('p1')]);
+    const likes = createList([status('p1', { bookmarked: true })]);
+    const first = deferred<Status>();
+    const toggle = createLatestToggle<Status>();
+    const sent: string[] = [];
+    const requests = {
+      bookmark: () => {
+        sent.push('bookmark');
+        return first.promise;
+      },
+      unbookmark: async () => {
+        sent.push('unbookmark');
+        return status('p1', { bookmarked: false });
+      },
+    };
 
-    const first = runExclusive(inFlight, 'p1', task);
-    await runExclusive(inFlight, 'p1', task);
-    response.resolve();
-    await first;
+    const running = runOptimisticBookmark({
+      postId: 'p1',
+      bookmarked: true,
+      ...requests,
+      updateTimelineItem: home.update,
+      toggle,
+    });
+    await runOptimisticBookmark({
+      postId: 'p1',
+      bookmarked: false,
+      ...requests,
+      updateTimelineItem: likes.update,
+      toggle,
+    });
+    expect(sent).toEqual(['bookmark']);
+    first.resolve(status('p1', { bookmarked: true }));
+    await running;
 
-    expect(task).toHaveBeenCalledTimes(1);
+    expect(sent).toEqual(['bookmark', 'unbookmark']);
+    expect(likes.get()[0]?.bookmarked).toBe(false);
   });
 });

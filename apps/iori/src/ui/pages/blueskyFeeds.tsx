@@ -28,7 +28,11 @@ import { TabList } from '../components/Tabs.tsx';
 import { isStaleGeneration, startGeneration } from '../hooks/generation.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { savedKind } from '../router/screenStore.ts';
+import { pushScreenUrl, replaceScreenUrl } from '../router/screenUrl.ts';
+import { leaveForSignIn } from '../router/shownData.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
+import { useScreenState } from '../router/useScreenState.ts';
 import {
   type BlueskyFeedView,
   fallbackFeedUriOf,
@@ -45,6 +49,13 @@ type FeedsState =
   | Readonly<{ kind: 'loading' }>
   | Readonly<{ kind: 'error'; message: string }>
   | Readonly<{ kind: 'ready'; feeds: readonly BlueskySavedFeedView[] }>;
+
+const savedFeedsKind = savedKind<FeedsState>({
+  scope: 'path',
+  countOf: (state) => state.kind === 'ready' ? state.feeds.length : 0,
+  toSaved: (state) => state.kind === 'ready' ? state : undefined,
+});
+const draftKind = savedKind<string>({ scope: 'path' });
 
 const emptyPostsMessageOf = (feed: BlueskySavedFeedView): string =>
   feed.kind === 'list' ? 'このリストにはまだ投稿がありません' : 'このフィードにはまだ投稿がありません';
@@ -126,7 +137,7 @@ export const FeedUrlFormView = (
 );
 
 const FeedUrlForm = ({ onResolved }: Readonly<{ onResolved: (uri: string) => void }>) => {
-  const [value, setValue] = useState('');
+  const [value, setValue] = useScreenState('feeds:urlDraft', () => '', draftKind);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
 
@@ -141,7 +152,7 @@ const FeedUrlForm = ({ onResolved }: Readonly<{ onResolved: (uri: string) => voi
       setValue('');
     } catch (cause) {
       if (isUnauthorizedError(cause)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       console.error('Failed to resolve the Bluesky feed URL:', cause);
@@ -163,19 +174,26 @@ const FeedUrlForm = ({ onResolved }: Readonly<{ onResolved: (uri: string) => voi
 };
 
 const FeedsContent = () => {
-  const [state, setState] = useState<FeedsState>({ kind: 'loading' });
+  const [state, setState, isRestored] = useScreenState<FeedsState>(
+    'feeds:list',
+    () => ({ kind: 'loading' }),
+    savedFeedsKind,
+  );
   const [requestedUri, setRequestedUri] = useState(() => feedUriOfSearch(window.location.search));
   const [requestedView, setRequestedView] = useState(() => feedViewOfSearch(window.location.search));
-  const [unsavedFeed, setUnsavedFeed] = useState<BlueskySavedFeedView | undefined>(undefined);
+  const [unsavedFeed, setUnsavedFeed] = useScreenState<BlueskySavedFeedView | undefined>(
+    'feeds:unsavedFeed',
+    () => undefined,
+  );
   const [unsavedError, setUnsavedError] = useState<Readonly<{ uri: string; message: string }> | undefined>(undefined);
   const [unsavedAttempt, setUnsavedAttempt] = useState(0);
   const generationRef = useRef<number | null>(null);
   const unsavedGenerationRef = useRef<number | null>(null);
   const navigation = useScreenNavigation();
 
-  const loadFeeds = useCallback(async () => {
+  const loadFeeds = useCallback(async (keepsShown: boolean) => {
     const generation = startGeneration(generationRef);
-    setState({ kind: 'loading' });
+    if (!keepsShown) setState({ kind: 'loading' });
     try {
       const feeds = await fetchBlueskySavedFeeds();
       if (isStaleGeneration(generationRef, generation)) return;
@@ -183,16 +201,16 @@ const FeedsContent = () => {
     } catch (error) {
       if (isStaleGeneration(generationRef, generation)) return;
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       console.error('Failed to load saved Bluesky feeds:', error);
-      setState({ kind: 'error', message: blueskySavedFeedsFailureMessage(error) });
+      if (!keepsShown) setState({ kind: 'error', message: blueskySavedFeedsFailureMessage(error) });
     }
   }, []);
 
   useEffect(() => {
-    void loadFeeds();
+    void loadFeeds(isRestored);
   }, [loadFeeds]);
 
   useEffect(() => {
@@ -220,7 +238,7 @@ const FeedsContent = () => {
     }, (error: unknown) => {
       if (isStaleGeneration(unsavedGenerationRef, generation)) return;
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       console.error('Failed to load the unsaved Bluesky feed:', error);
@@ -246,28 +264,20 @@ const FeedsContent = () => {
     if (state.kind !== 'ready') return;
     const fallbackUri = fallbackFeedUriOf(state.feeds, requestedUri);
     if (fallbackUri === undefined) return;
-    window.history.replaceState(
-      null,
-      '',
-      `${window.location.pathname}${withFeedUri(window.location.search, fallbackUri)}`,
-    );
+    replaceScreenUrl(`${window.location.pathname}${withFeedUri(window.location.search, fallbackUri)}`);
     setRequestedUri(fallbackUri);
   }, [state, requestedUri]);
 
   const openUri = (uri: string) => {
     if (uri === selectedUri) return;
-    window.history.pushState(
-      null,
-      '',
-      `${window.location.pathname}${withFeedView(withFeedUri(window.location.search, uri), 'posts')}`,
-    );
+    pushScreenUrl(`${window.location.pathname}${withFeedView(withFeedUri(window.location.search, uri), 'posts')}`);
     setRequestedUri(uri);
     setRequestedView('posts');
   };
 
   const handleSelectView = (next: BlueskyFeedView) => {
     if (next === view) return;
-    window.history.pushState(null, '', `${window.location.pathname}${withFeedView(window.location.search, next)}`);
+    pushScreenUrl(`${window.location.pathname}${withFeedView(window.location.search, next)}`);
     setRequestedView(next);
   };
 
@@ -289,7 +299,7 @@ const FeedsContent = () => {
     return (
       <>
         {urlForm}
-        <LoadFailure message={state.message} onRetry={loadFeeds} />
+        <LoadFailure message={state.message} onRetry={() => void loadFeeds(false)} />
       </>
     );
   }
@@ -330,6 +340,7 @@ const FeedsContent = () => {
               ? (
                 <PagedList
                   key={selected.uri}
+                  saveAs={`feeds:members:${selected.uri}`}
                   load={loadMembers}
                   keyOf={actorKey}
                   failureMessage={blueskyListMembersFailureMessage}
@@ -341,6 +352,8 @@ const FeedsContent = () => {
               )
               : (
                 <BlueskyPostList
+                  key={selected.uri}
+                  saveAs={`feeds:posts:${selected.uri}`}
                   load={loadPosts}
                   emptyMessage={emptyPostsMessageOf(selected)}
                   failureMessage={selected.kind === 'list' ? listPostsFailureMessage : feedPostsFailureMessage}
@@ -354,7 +367,7 @@ const FeedsContent = () => {
 
 export const BlueskyFeedsScreen = () => {
   useListShortcuts('posts');
-  const { status, loadFailed } = useBlueskyStatus();
+  const { status, loadFailed } = useBlueskyStatus('feeds:blueskyStatus');
   const isPending = status === undefined && !loadFailed;
 
   return (

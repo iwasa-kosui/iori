@@ -357,9 +357,9 @@ export const favourite = (id: string): Promise<Status> => post<Status>(statusAct
 export const unfavourite = (id: string): Promise<Status> =>
   post<Status>(statusActionPath(id, 'unfavourite'), KEEPALIVE);
 
-export const bookmark = (id: string): Promise<Status> => post<Status>(statusActionPath(id, 'bookmark'));
+export const bookmark = (id: string): Promise<Status> => post<Status>(statusActionPath(id, 'bookmark'), KEEPALIVE);
 
-export const unbookmark = (id: string): Promise<Status> => post<Status>(statusActionPath(id, 'unbookmark'));
+export const unbookmark = (id: string): Promise<Status> => post<Status>(statusActionPath(id, 'unbookmark'), KEEPALIVE);
 
 const reactionPath = (id: string, emoji: string) =>
   `/api/iori/v1/statuses/${encodeURIComponent(id)}/reactions/${encodeURIComponent(emoji)}`;

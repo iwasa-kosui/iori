@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'hono/jsx';
+import { useCallback, useState } from 'hono/jsx';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import {
@@ -16,18 +16,20 @@ import {
   unreblog,
   votePoll,
 } from '../api/mastodonClient.ts';
-import { withPoll, withUpdatedStatus } from '../api/status.ts';
+import { withPoll, withReactionsOf } from '../api/status.ts';
 import { confirmDialog } from '../components/askConfirmation.tsx';
 import { showToast } from '../components/toast.ts';
+import { publishPostChange } from '../router/postChanges.ts';
 import { createLatestToggle, onPageLeave } from './latestToggle.ts';
 import { runOptimisticBookmark } from './optimisticBookmark.ts';
-import { runExclusive, runOptimisticFavourite } from './optimisticFavourite.ts';
+import { runOptimisticFavourite } from './optimisticFavourite.ts';
 import { runOptimisticRepost } from './optimisticRepost.ts';
-import { likeActionLabel, repostActionLabel, toggleFailureMessage } from './toggleFailure.ts';
+import { bookmarkActionLabel, likeActionLabel, repostActionLabel, toggleFailureMessage } from './toggleFailure.ts';
 
 // 画面を移っても送信の順番を保つため、フックの外に置く
 const favouriteToggle = createLatestToggle<Status>(onPageLeave);
 const repostToggle = createLatestToggle<Status>(onPageLeave);
+const bookmarkToggle = createLatestToggle<Status>(onPageLeave);
 
 export type StatusUpdater = (
   postId: string,
@@ -57,31 +59,28 @@ export type UsePostActionsReturn = Readonly<{
 }>;
 
 type UsePostActionsProps = Readonly<{
-  updateTimelineItem: StatusUpdater;
+  /** useScreenState で残さない一覧を持つ画面が渡す */
+  updateStatus?: StatusUpdater;
   updateThreadPost?: StatusUpdater;
-  updateRepostedItem?: StatusUpdater;
-  onRepostUndone?: (original: Status) => void;
-  removePost: (postId: string) => void;
-  removeAccountPosts: (accountId: string) => void;
-  refreshTimeline: () => Promise<void>;
+  refreshTimeline?: () => Promise<void>;
   onPostDeleted?: (postId: string) => void;
 }>;
 
+const resolved = async () => {};
+
 export const usePostActions = ({
-  updateTimelineItem,
+  updateStatus,
   updateThreadPost,
-  updateRepostedItem,
-  onRepostUndone,
-  removePost,
-  removeAccountPosts,
-  refreshTimeline,
+  refreshTimeline = resolved,
   onPostDeleted,
 }: UsePostActionsProps): UsePostActionsReturn => {
+  const updateTimelineItem: StatusUpdater = useCallback((postId, update) => {
+    publishPostChange({ kind: 'statusUpdated', postId, update });
+    updateStatus?.(postId, update);
+  }, [updateStatus]);
   const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
   const [emojiReactingPostId, setEmojiReactingPostId] = useState<string | null>(null);
   const [myReactions, setMyReactions] = useState<Map<string, string[]>>(new Map());
-  const bookmarkInFlightRef = useRef<Set<string>>(null);
-  const bookmarkInFlight = () => (bookmarkInFlightRef.current ??= new Set<string>());
 
   const setLiked = useCallback(
     async (postId: string, favourited: boolean) => {
@@ -104,43 +103,26 @@ export const usePostActions = ({
   const like = useCallback((postId: string) => setLiked(postId, true), [setLiked]);
   const undoLike = useCallback((postId: string) => setLiked(postId, false), [setLiked]);
 
-  const bookmarkPost = useCallback(
-    (postId: string) =>
-      runExclusive(bookmarkInFlight(), postId, async () => {
-        try {
-          await runOptimisticBookmark({
-            postId,
-            bookmarked: true,
-            request: bookmark,
-            updateTimelineItem,
-            updateThreadPost,
-          });
-        } catch (error) {
-          console.error('Failed to bookmark:', error);
-          showToast(failureMessage('ブックマーク', error), 'error');
-        }
-      }),
+  const setBookmarked = useCallback(
+    async (postId: string, bookmarked: boolean) => {
+      const outcome = await runOptimisticBookmark({
+        postId,
+        bookmarked,
+        bookmark,
+        unbookmark,
+        updateTimelineItem,
+        updateThreadPost,
+        toggle: bookmarkToggle,
+      });
+      const message = toggleFailureMessage(outcome, bookmarkActionLabel, failureMessage);
+      if (message === undefined) return;
+      console.error('Failed to toggle the bookmark:', outcome);
+      showToast(message, 'error');
+    },
     [updateTimelineItem, updateThreadPost],
   );
-
-  const undoBookmarkPost = useCallback(
-    (postId: string) =>
-      runExclusive(bookmarkInFlight(), postId, async () => {
-        try {
-          await runOptimisticBookmark({
-            postId,
-            bookmarked: false,
-            request: unbookmark,
-            updateTimelineItem,
-            updateThreadPost,
-          });
-        } catch (error) {
-          console.error('Failed to remove bookmark:', error);
-          showToast(failureMessage('ブックマークの削除', error), 'error');
-        }
-      }),
-    [updateTimelineItem, updateThreadPost],
-  );
+  const bookmarkPost = useCallback((postId: string) => setBookmarked(postId, true), [setBookmarked]);
+  const undoBookmarkPost = useCallback((postId: string) => setBookmarked(postId, false), [setBookmarked]);
 
   const setReposted = useCallback(
     async (postId: string, reposted: boolean) => {
@@ -149,10 +131,11 @@ export const usePostActions = ({
         reposted,
         reblog,
         unreblog,
-        updateTimelineItem: updateRepostedItem,
+        updateTimelineItem,
         updateThreadPost,
         refreshTimeline,
-        onRepostUndone,
+        onRepostMade: () => publishPostChange({ kind: 'repostMade', postId }),
+        onRepostUndone: (original) => publishPostChange({ kind: 'repostUndone', original }),
         toggle: repostToggle,
       });
       const message = toggleFailureMessage(outcome, repostActionLabel, failureMessage);
@@ -160,7 +143,7 @@ export const usePostActions = ({
       console.error('Failed to toggle the repost:', outcome);
       showToast(message, 'error');
     },
-    [refreshTimeline, updateThreadPost, updateRepostedItem, onRepostUndone],
+    [refreshTimeline, updateTimelineItem, updateThreadPost],
   );
   const repost = useCallback((postId: string) => setReposted(postId, true), [setReposted]);
   const undoRepost = useCallback((postId: string) => setReposted(postId, false), [setReposted]);
@@ -170,7 +153,7 @@ export const usePostActions = ({
       setDeletingPostId(postId);
       try {
         await deleteStatus(postId);
-        removePost(postId);
+        publishPostChange({ kind: 'statusRemoved', postId });
         onPostDeleted?.(postId);
       } catch (error) {
         console.error('Failed to delete:', error);
@@ -179,7 +162,7 @@ export const usePostActions = ({
         setDeletingPostId(null);
       }
     },
-    [removePost, onPostDeleted],
+    [onPostDeleted],
   );
 
   const muteAccount = useCallback(
@@ -193,13 +176,13 @@ export const usePostActions = ({
       if (!confirmed) return;
       try {
         await mute(accountId);
-        removeAccountPosts(accountId);
+        publishPostChange({ kind: 'accountHidden', accountId, by: 'mute' });
       } catch (error) {
         console.error('Failed to mute:', error);
         showToast(failureMessage('ミュート', error), 'error');
       }
     },
-    [removeAccountPosts],
+    [],
   );
 
   const blockAccount = useCallback(
@@ -213,21 +196,21 @@ export const usePostActions = ({
       if (!confirmed) return;
       try {
         await block(accountId);
-        removeAccountPosts(accountId);
+        publishPostChange({ kind: 'accountHidden', accountId, by: 'block' });
       } catch (error) {
         console.error('Failed to block:', error);
         showToast(failureMessage('ブロック', error), 'error');
       }
     },
-    [removeAccountPosts],
+    [],
   );
 
   const emojiReact = useCallback(async (postId: string, emoji: string) => {
     setEmojiReactingPostId(postId);
     try {
       const updated = await react(postId, emoji);
-      updateTimelineItem(postId, (status) => withUpdatedStatus(status, updated));
-      updateThreadPost?.(postId, (status) => withUpdatedStatus(status, updated));
+      updateTimelineItem(postId, (status) => withReactionsOf(status, updated));
+      updateThreadPost?.(postId, (status) => withReactionsOf(status, updated));
       setMyReactions((prev) => {
         const newMap = new Map(prev);
         const existing = newMap.get(postId) ?? [];
@@ -248,8 +231,8 @@ export const usePostActions = ({
     setEmojiReactingPostId(postId);
     try {
       const updated = await unreact(postId, emoji);
-      updateTimelineItem(postId, (status) => withUpdatedStatus(status, updated));
-      updateThreadPost?.(postId, (status) => withUpdatedStatus(status, updated));
+      updateTimelineItem(postId, (status) => withReactionsOf(status, updated));
+      updateThreadPost?.(postId, (status) => withReactionsOf(status, updated));
       setMyReactions((prev) => {
         const newMap = new Map(prev);
         const existing = newMap.get(postId) ?? [];

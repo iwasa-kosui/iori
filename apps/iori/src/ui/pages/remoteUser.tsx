@@ -47,7 +47,9 @@ import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useReplyDialog, type UseReplyDialogReturn } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { publishPostChange } from '../router/postChanges.ts';
 import type { ScreenProps } from '../router/screen.ts';
+import { replaceScreenUrl } from '../router/screenUrl.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 import { shouldReloadStatuses } from './remoteUserStatuses.ts';
 import {
@@ -351,9 +353,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
 
   const selectTab = useCallback((next: RemoteUserTab) => {
     setTab(next);
-    history.replaceState(
-      history.state,
-      '',
+    replaceScreenUrl(
       `${window.location.pathname}${withRemoteUserTab(window.location.search, next)}${window.location.hash}`,
     );
   }, []);
@@ -480,6 +480,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
     setIsMuting(true);
     try {
       const relationship = await mute(data.account.id);
+      publishPostChange({ kind: 'accountHidden', accountId: data.account.id, by: 'mute' });
       setData((prev) => prev === null || 'error' in prev ? prev : { ...prev, isMuted: relationship.muting });
     } catch (error) {
       console.error('Failed to mute:', error);
@@ -494,6 +495,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
     setIsMuting(true);
     try {
       const relationship = await unmute(data.account.id);
+      publishPostChange({ kind: 'accountShown', accountId: data.account.id, by: 'mute' });
       setData((prev) => prev === null || 'error' in prev ? prev : { ...prev, isMuted: relationship.muting });
     } catch (error) {
       console.error('Failed to unmute:', error);
@@ -546,6 +548,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
     setIsBlocking(true);
     try {
       const relationship = await block(data.account.id);
+      publishPostChange({ kind: 'accountHidden', accountId: data.account.id, by: 'block' });
       setData((prev) =>
         prev === null || 'error' in prev
           ? prev
@@ -564,6 +567,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
     setIsBlocking(true);
     try {
       const relationship = await unblock(data.account.id);
+      publishPostChange({ kind: 'accountShown', accountId: data.account.id, by: 'block' });
       setData((prev) =>
         prev === null || 'error' in prev
           ? prev

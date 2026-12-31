@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'hono/jsx';
 
 import type { Status, Translation } from '../../adaptor/mastodon/entities.ts';
-import { Instant } from '../../domain/instant/instant.ts';
+import type { Instant } from '../../domain/instant/instant.ts';
 import type { Visibility } from '../../domain/post/visibility.ts';
 import { safeUrl } from '../../helper/safeUrl.ts';
 import { isMastodonApiError, translate } from '../api/mastodonClient.ts';
@@ -24,6 +24,7 @@ import { PostMenu, type PostMenuItem } from './PostMenu.tsx';
 import { ActionButton, ActionCount, PostActions, PostAvatar, PostHeader } from './PostParts.tsx';
 import { QuotedPostCard } from './QuotedPostCard.tsx';
 import { QuoteIcon } from './QuoteIcon.tsx';
+import { RelativeTime } from './RelativeTime.tsx';
 import {
   actionButtonClass,
   actionSlotClass,
@@ -51,7 +52,7 @@ type Props = Readonly<{
   currentAccountId?: string;
   isLoggedIn?: boolean;
   isEmojiPickerOpen?: boolean;
-  onToggleEmojiPicker?: () => void;
+  onToggleEmojiPicker?: (statusId: string) => void;
   onReply?: (postId: string, username: string, visibility?: Visibility, status?: Status) => void;
   onQuote?: (post: Status) => void;
   onEdit?: (post: Status) => void;
@@ -334,11 +335,7 @@ export const PostView = (
           profileHref={accountHref(post.account)}
           timeHref={postDetailLink}
           timeTitle={new Date(post.created_at).toLocaleString()}
-          time={
-            <time dateTime={new Date(post.created_at).toISOString()}>
-              {Instant.formatRelative(Date.parse(post.created_at) as Instant)}
-            </time>
-          }
+          time={<RelativeTime at={Date.parse(post.created_at) as Instant} />}
         >
           {post.edited_at != null && (
             <span
@@ -615,7 +612,7 @@ export const PostView = (
                 type='button'
                 onClick={(e) => {
                   e.stopPropagation();
-                  onToggleEmojiPicker?.();
+                  onToggleEmojiPicker?.(status.id);
                 }}
                 class={actionButtonClass(isEmojiReacting ? 'pending' : 'idle')}
                 title={isEmojiReacting ? 'リアクション中...' : 'リアクション (e)'}
@@ -629,10 +626,10 @@ export const PostView = (
               <EmojiPicker
                 isOpen={isEmojiPickerOpen ?? false}
                 anchor={reactionButtonRef}
-                onClose={() => onToggleEmojiPicker?.()}
+                onClose={() => onToggleEmojiPicker?.(status.id)}
                 onSelect={(emoji) => {
                   onEmojiReact(post.id, emoji);
-                  onToggleEmojiPicker?.();
+                  onToggleEmojiPicker?.(status.id);
                 }}
                 isLoading={isEmojiReacting}
               />

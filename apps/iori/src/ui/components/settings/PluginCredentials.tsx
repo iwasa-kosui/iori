@@ -7,6 +7,7 @@ import {
   isUnauthorizedError,
   type PluginSecretsProblem,
 } from '../../api/mastodonClient.ts';
+import { leaveForSignIn } from '../../router/shownData.ts';
 import { dangerTextButtonClass, inputClass, primaryButtonClass } from '../styles.ts';
 import { useUnsavedWarning } from './useUnsavedWarning.ts';
 
@@ -115,7 +116,7 @@ export const PluginActorSecretsEditor = ({ idPrefix, load, save, remove }: Actor
       else setProblem(outcome.problem);
     }, (error) => {
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       setLoadFailed(true);
@@ -143,7 +144,7 @@ export const PluginActorSecretsEditor = ({ idPrefix, load, save, remove }: Actor
       }
     } catch (error) {
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       setErrorText(error instanceof Error ? error.message : String(error));
@@ -210,7 +211,7 @@ export const PluginInstanceSecretsPanel = ({ load }: InstancePanelProps) => {
   useEffect(() => {
     load().then(setSecrets, (error) => {
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       setLoadFailed(true);

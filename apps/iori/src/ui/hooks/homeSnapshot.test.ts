@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import type { CredentialAccount, Status } from '../../adaptor/mastodon/entities.ts';
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
 import type { HomeFeedPaging } from './homeFeed.ts';
-import { parseSnapshot, SNAPSHOT_MAX_AGE_MS, snapshotOf, trimPagingForSnapshot } from './homeSnapshot.ts';
+import {
+  parseSnapshot,
+  SNAPSHOT_MAX_AGE_MS,
+  snapshotOf,
+  trimPagingForReturn,
+  trimPagingForSnapshot,
+} from './homeSnapshot.ts';
 
 const at = (second: number) => Date.UTC(2026, 10, 8, 12, 0, 0) + second * 1000;
 const status = (id: string, second: number, uri: string = `https://example.com/notes/${id}`) =>
@@ -24,6 +30,29 @@ const pagingOf = (count: number): HomeFeedPaging => {
     },
   };
 };
+
+const countOf = (paging: HomeFeedPaging) => paging.statuses.length + paging.bluesky.items.length;
+
+describe('trimPagingForReturn', () => {
+  it('300件より下を読んでいるときは、読んでいる位置の少し下までを残す', () => {
+    // 先頭から s110 まで 391件 + 下に 20件
+    const trimmed = trimPagingForReturn(pagingOf(500), 's110');
+
+    expect(countOf(trimmed)).toBe(411);
+    expect(trimmed.nextMaxId).toBe(trimmed.statuses.at(-1)?.id);
+  });
+
+  it('読んでいる位置が300件より上なら、300件までを残す', () => {
+    expect(countOf(trimPagingForReturn(pagingOf(500), 's490'))).toBe(300);
+    expect(countOf(trimPagingForReturn(pagingOf(500), undefined))).toBe(300);
+  });
+
+  it('300件以内なら、同じ一覧を返す', () => {
+    const paging = pagingOf(300);
+
+    expect(trimPagingForReturn(paging, 's10')).toBe(paging);
+  });
+});
 
 describe('trimPagingForSnapshot', () => {
   it('読んでいる位置の少し下までを残し、残した最後のアイテムを次のカーソルにする', () => {

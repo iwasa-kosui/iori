@@ -3,6 +3,7 @@ import { BlueskyPostList } from './BlueskyPostList.tsx';
 
 export const BlueskyLikedPosts = () => (
   <BlueskyPostList
+    saveAs='likes:bluesky'
     load={fetchBlueskyLikedPosts}
     emptyMessage='Bluesky でいいねした投稿はまだありません'
     failureMessage={blueskyLikedPostsFailureMessage}

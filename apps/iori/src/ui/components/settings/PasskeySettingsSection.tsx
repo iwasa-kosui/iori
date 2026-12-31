@@ -23,6 +23,7 @@ import {
   RESULT_UNKNOWN_MESSAGE,
   withRecoverySignInGuide,
 } from '../../pages/passkeyUi.ts';
+import { leaveForSignIn } from '../../router/shownData.ts';
 import { Loading, Notice } from '../Notice.tsx';
 import { dangerButtonClass, inputClass, primaryButtonClass, secondaryButtonClass, textButtonClass } from '../styles.ts';
 import { showToast } from '../toast.ts';
@@ -33,7 +34,7 @@ import { SettingsSection } from './SettingsSection.tsx';
 import type { SignInMethodsState } from './useSignInMethods.ts';
 
 const redirectToSignIn = () => {
-  window.location.href = '/sign-in';
+  leaveForSignIn();
 };
 
 const valueOf = (event: Event): string => (event.target as HTMLInputElement).value;

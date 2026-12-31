@@ -12,6 +12,7 @@ import {
   saveInstancePluginSettings,
   setInstancePluginEnabled,
 } from '../../api/mastodonClient.ts';
+import { leaveForSignIn } from '../../router/shownData.ts';
 import { Notice } from '../Notice.tsx';
 import { hintClass, textButtonClass } from '../styles.ts';
 import { showToast } from '../toast.ts';
@@ -174,7 +175,7 @@ export const PluginInstallationsSettingsSection = () => {
       error,
     ): PluginEventHandlersState => {
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
       }
       return { status: 'failed' };
     }).then((state) => setEventHandlers((current) => ({ ...current, [pluginId]: state })));
@@ -186,7 +187,7 @@ export const PluginInstallationsSettingsSection = () => {
       for (const plugin of loaded.plugins) if (plugin.hasEventHandlers) void loadEventHandlers(plugin.id);
     }, (error) => {
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       setLoadFailed(true);
@@ -202,7 +203,7 @@ export const PluginInstallationsSettingsSection = () => {
       setRejected(loaded.rejected);
     }, (error) => {
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       setErrorText(error instanceof Error ? error.message : String(error));
@@ -225,7 +226,7 @@ export const PluginInstallationsSettingsSection = () => {
       if (plugin.hasEventHandlers) void loadEventHandlers(plugin.id);
     } catch (error) {
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       setEnabled(plugin.enabled);
@@ -245,7 +246,7 @@ export const PluginInstallationsSettingsSection = () => {
       await reloadPlugins();
     } catch (error) {
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       setErrorText('停止を解除できませんでした');

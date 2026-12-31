@@ -6,6 +6,7 @@ import {
   type PluginSettingsIssueBody,
   type SavePluginSettingsOutcome,
 } from '../../api/mastodonClient.ts';
+import { leaveForSignIn } from '../../router/shownData.ts';
 import { Notice } from '../Notice.tsx';
 import { inputClass, labelClass, primaryButtonClass } from '../styles.ts';
 import { hasChanges } from './hasChanges.ts';
@@ -317,7 +318,7 @@ export const PluginSettingsEditor = ({ idPrefix, load, save, onSaved }: EditorPr
       setIssues(loaded.issues);
     }, (error) => {
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       setLoadFailed(true);
@@ -353,7 +354,7 @@ export const PluginSettingsEditor = ({ idPrefix, load, save, onSaved }: EditorPr
       }
     } catch (error) {
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       setErrorText(error instanceof Error ? error.message : String(error));

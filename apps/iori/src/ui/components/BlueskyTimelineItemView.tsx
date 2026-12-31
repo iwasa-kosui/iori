@@ -1,6 +1,6 @@
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
 import type { BlueskyTimelineEmbed } from '../../domain/blueskyTimeline/blueskyTimelineItem.ts';
-import { Instant } from '../../domain/instant/instant.ts';
+import type { Instant } from '../../domain/instant/instant.ts';
 import {
   blueskyPostUrl,
   blueskyPostUrlOfUri,
@@ -17,6 +17,7 @@ import { PostImages } from './PostImages.tsx';
 import { PostMenu, type PostMenuItem } from './PostMenu.tsx';
 import { ActionButton, PostActions, PostAvatar, PostHeader } from './PostParts.tsx';
 import { QuoteIcon } from './QuoteIcon.tsx';
+import { RelativeTime } from './RelativeTime.tsx';
 import { postContextClass, quoteBoxClass, timelinePostClass } from './styles.ts';
 
 type Props = Readonly<{
@@ -250,11 +251,6 @@ export const BlueskyTimelineItemView = ({
   const bskyHref = blueskyPostUrl(item.authorDid, item.uri);
   const profileHref = blueskyProfilePathOf(item.authorDid);
   const displayName = item.authorDisplayName ?? item.authorHandle;
-  const posted = (
-    <time dateTime={new Date(item.postedAt).toISOString()}>
-      {Instant.formatRelative(item.postedAt as Instant)}
-    </time>
-  );
   const canModerate = !item.isOwn;
   const menuItems: readonly PostMenuItem[] = [
     ...(bskyHref === undefined ? [] : [
@@ -364,7 +360,7 @@ export const BlueskyTimelineItemView = ({
           name={displayName}
           handle={item.authorHandle}
           profileHref={profileHref}
-          time={posted}
+          time={<RelativeTime at={item.postedAt as Instant} />}
           timeHref={postHref}
           timeTitle={new Date(item.postedAt).toLocaleString()}
         />

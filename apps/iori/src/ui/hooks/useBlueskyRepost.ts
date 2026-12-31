@@ -16,6 +16,7 @@ import { createLatestToggle, onPageLeave } from './latestToggle.ts';
 import type { BlueskyItemsUpdater } from './optimisticBlueskyLike.ts';
 import { runOptimisticBlueskyRepost } from './optimisticBlueskyRepost.ts';
 import { repostActionLabel, toggleFailureMessage } from './toggleFailure.ts';
+import { useBlueskyItemsChange } from './useBlueskyItemsChange.ts';
 
 // 画面を移っても送信の順番を保つため、フックの外に置く
 const repostToggle = createLatestToggle<Readonly<{ reposted: boolean }>>(onPageLeave);
@@ -41,9 +42,10 @@ export const BLUESKY_REPOST_BY_URI_REQUESTS: BlueskyRepostRequests = {
 };
 
 export const useBlueskyRepost = (
-  updateItems: BlueskyItemsUpdater,
+  shownItems?: BlueskyItemsUpdater,
   requests: BlueskyRepostRequests = FEED_ITEM_REQUESTS,
 ): UseBlueskyRepostReturn => {
+  const updateItems = useBlueskyItemsChange(shownItems);
   const run = useCallback(
     async (item: IoriBlueskyTimelineItemBody, reposted: boolean) => {
       const send = (value: boolean) => () => (value ? requests.repost(item) : requests.undoRepost(item));

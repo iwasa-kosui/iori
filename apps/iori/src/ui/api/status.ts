@@ -62,19 +62,37 @@ export const withRepostOf = (status: Status, source: Status): Status => {
   return { ...status, reblogged, reblog: { ...status.reblog, reblogged, reblogs_count } };
 };
 
+export const withBookmarkOf = (status: Status, source: Status): Status =>
+  withBookmarked(status, displayStatus(source).bookmarked);
+
+const mapDisplayed = (status: Status, change: (post: Status) => Status): Status =>
+  status.reblog === null ? change(status) : { ...status, reblog: change(status.reblog) };
+
+export const withReactionsOf = (status: Status, source: Status): Status => {
+  const { iori } = displayStatus(source);
+  return mapDisplayed(status, (post) => ({
+    ...post,
+    iori: { ...(post.iori ?? { link_previews: [] }), reactions: iori?.reactions ?? [] },
+  }));
+};
+
+/** 編集の応答は、送信中のいいねなどより古いことがある。本文だけを受け取り、反応は今の表示を残す */
+export const withEditOf = (status: Status, source: Status): Status =>
+  mapDisplayed(status, (post) => {
+    const edited: Status = {
+      ...displayStatus(source),
+      favourited: post.favourited,
+      favourites_count: post.favourites_count,
+      reblogged: post.reblogged,
+      reblogs_count: post.reblogs_count,
+      bookmarked: post.bookmarked,
+      replies_count: post.replies_count,
+    };
+    return withReactionsOf(edited, post);
+  });
+
 export const withPoll = (status: Status, poll: Poll): Status =>
   status.reblog === null ? { ...status, poll } : { ...status, reblog: { ...status.reblog, poll } };
-
-export const withUpdatedStatus = (status: Status, updated: Status): Status =>
-  status.reblog === null
-    ? updated
-    : {
-      ...status,
-      favourited: updated.favourited,
-      reblogged: updated.reblogged,
-      bookmarked: updated.bookmarked,
-      reblog: updated,
-    };
 
 export const updateStatusesByPostId = (
   statuses: readonly Status[],
@@ -96,7 +114,7 @@ export const removeStatusesByAccountId = (
 /** 同じ投稿の行がほかにあれば自分のリポストの行を外し、無ければ元の投稿の行にする */
 export const withRepostUndone = (
   statuses: readonly Status[],
-  viewerAccountId: string,
+  viewerAccountId: string | undefined,
   original: Status,
 ): readonly Status[] => {
   const isOwnRepost = (status: Status): boolean =>

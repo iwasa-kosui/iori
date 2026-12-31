@@ -4,7 +4,13 @@ import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
 import type { BlueskyTimelinePage, Page } from '../api/mastodonClient.ts';
 import type { HomeFeedPaging } from './homeFeed.ts';
-import { fetchNewerBluesky, fetchNewerStatuses, MAX_REFRESH_PAGES, pagingAfterRefresh } from './homeFeedRefresh.ts';
+import {
+  fetchNewerBluesky,
+  fetchNewerStatuses,
+  MAX_REFRESH_PAGES,
+  pagingAfterRefresh,
+  withLatestBluesky,
+} from './homeFeedRefresh.ts';
 
 const at = (second: number) => Date.UTC(2026, 10, 8, 12, 0, second);
 const status = (id: string, second = 0, uri: string = `https://example.com/notes/${id}`) =>
@@ -169,5 +175,17 @@ describe('pagingAfterRefresh', () => {
     );
 
     expect(result.newCount).toBe(1);
+  });
+});
+
+describe('withLatestBluesky', () => {
+  it('手元にある投稿だけを新しい内容にし、変わらない投稿は同じオブジェクトのまま残す', () => {
+    const source = { items: [bluesky('b2', 2), bluesky('b1', 1)], cursor: { before: at(1), beforeId: 'b1' } };
+
+    const next = withLatestBluesky(source, [bluesky('b3', 3), { ...bluesky('b2', 2), liked: true }, bluesky('b1', 1)]);
+
+    expect(next.items.map(({ feedItemId, liked }) => [feedItemId, liked])).toEqual([['b2', true], ['b1', undefined]]);
+    expect(next.items[1]).toBe(source.items[1]);
+    expect(next.cursor).toBe(source.cursor);
   });
 });

@@ -63,7 +63,9 @@ import { useBlueskyQuoteDialog } from '../hooks/useBlueskyQuoteDialog.ts';
 import { useBlueskyUriActions } from '../hooks/useBlueskyUriActions.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { publishPostChange } from '../router/postChanges.ts';
 import type { ScreenProps } from '../router/screen.ts';
+import { replaceScreenUrl } from '../router/screenUrl.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 import {
   cachedFeedOf,
@@ -504,7 +506,7 @@ export const BlueskyProfileScreen = ({ pathname }: ScreenProps) => {
 
   const selectTab = useCallback((next: BlueskyProfileTab) => {
     setTab(next);
-    window.history.replaceState(null, '', `${window.location.pathname}${withProfileTab(window.location.search, next)}`);
+    replaceScreenUrl(`${window.location.pathname}${withProfileTab(window.location.search, next)}`);
   }, []);
 
   const toggleFollow = async (follow: boolean) => {
@@ -535,6 +537,11 @@ export const BlueskyProfileScreen = ({ pathname }: ScreenProps) => {
     setIsTogglingMute(true);
     try {
       const result = mute ? await muteBlueskyActor(loaded.profile.did) : await unmuteBlueskyActor(loaded.profile.did);
+      publishPostChange({
+        kind: mute ? 'blueskyActorHidden' : 'blueskyActorShown',
+        did: loaded.profile.did,
+        by: 'mute',
+      });
       setData((prev) =>
         prev === null || 'error' in prev || prev.moderation === null
           ? prev
@@ -567,6 +574,11 @@ export const BlueskyProfileScreen = ({ pathname }: ScreenProps) => {
       const result = block
         ? await blockBlueskyActor(loaded.profile.did)
         : await unblockBlueskyActor(loaded.profile.did, blockUri);
+      publishPostChange({
+        kind: block ? 'blueskyActorHidden' : 'blueskyActorShown',
+        did: loaded.profile.did,
+        by: 'block',
+      });
       setData((prev) =>
         prev === null || 'error' in prev || prev.moderation === null
           ? prev

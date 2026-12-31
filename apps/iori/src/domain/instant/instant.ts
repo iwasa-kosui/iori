@@ -18,6 +18,16 @@ const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+const relativeFormatters = new Map<string, Intl.RelativeTimeFormat>();
+
+const relativeFormatterFor = (locale: string): Intl.RelativeTimeFormat => {
+  const cached = relativeFormatters.get(locale);
+  if (cached !== undefined) return cached;
+  const created = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  relativeFormatters.set(locale, created);
+  return created;
+};
+
 /**
  * Instantを相対時間文字列にフォーマットする
  * @param instant フォーマット対象のInstant
@@ -33,7 +43,7 @@ const formatRelative = (instant: Instant, locale: string = 'ja-JP'): string => {
     return new Date(instant).toLocaleDateString(locale);
   }
 
-  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  const rtf = relativeFormatterFor(locale);
 
   if (diff < MINUTE) {
     return rtf.format(0, 'second'); // "たった今" or "now"

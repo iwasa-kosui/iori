@@ -3,7 +3,7 @@ import { useEffect, useState } from 'hono/jsx';
 import type { Article } from '../../domain/article/article.ts';
 import { ARTICLES_URL, failureMessage, toApiError } from '../api/mastodonClient.ts';
 import { keepsCachedView } from '../api/pageCache.ts';
-import { clearAllCache, readCache, writeCache } from '../api/responseCache.ts';
+import { readCache, writeCache } from '../api/responseCache.ts';
 import { confirmDialog } from '../components/askConfirmation.tsx';
 import { Dialog } from '../components/Dialog.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
@@ -21,6 +21,9 @@ import {
   textButtonClass,
 } from '../components/styles.ts';
 import { showToast } from '../components/toast.ts';
+import { savedKind } from '../router/screenStore.ts';
+import { clearShownData } from '../router/shownData.ts';
+import { useScreenState } from '../router/useScreenState.ts';
 import { articleHref } from './articleHref.ts';
 
 type ArticleWithStatus = Article & {
@@ -55,18 +58,35 @@ const readCachedArticles = (url: string): ArticlesResponse | null => {
     : null;
 };
 
+/** 読み込みに失敗した一覧は空なので残さない */
+const savedArticlesKind = savedKind<ArticleWithStatus[]>({
+  countOf: (articles) => articles.length,
+  toSaved: (articles) =>
+    articles.length === 0
+      ? undefined
+      : articles.map((article) => ({ ...article, isPublishing: false, isUnpublishing: false, isDeleting: false })),
+});
+
 export const ArticlesScreen = () => {
   const [authorFilter] = useState(getAuthorFilter);
   const [articlesUrl] = useState(() => articlesUrlFor(authorFilter));
   const [cached] = useState(() => readCachedArticles(articlesUrl));
-  const [articles, setArticles] = useState<ArticleWithStatus[]>(cached?.articles ?? []);
-  const [authorUsername, setAuthorUsername] = useState<string | null>(cached?.authorUsername ?? null);
-  const [isLoading, setIsLoading] = useState(cached === null);
+  const [articles, setArticles, isRestored] = useScreenState(
+    'articles:list',
+    () => cached?.articles ?? [],
+    savedArticlesKind,
+  );
+  const [authorUsername, setAuthorUsername] = useScreenState(
+    'articles:authorUsername',
+    () => cached?.authorUsername ?? null,
+  );
+  const hasShown = isRestored || cached !== null;
+  const [isLoading, setIsLoading] = useState(!hasShown);
   const [error, setError] = useState<string | null>(null);
   const [isLoggedIn] = useState(() => getIsLoggedIn());
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [newArticlePostId, setNewArticlePostId] = useState('');
-  const [newArticleTitle, setNewArticleTitle] = useState('');
+  const [newArticlePostId, setNewArticlePostId] = useScreenState('articles:newPostId', () => '');
+  const [newArticleTitle, setNewArticleTitle] = useScreenState('articles:newTitle', () => '');
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -74,18 +94,18 @@ export const ArticlesScreen = () => {
     try {
       const res = await fetch(articlesUrl);
       const isUnauthorized = res.status === 401;
-      if (isUnauthorized) clearAllCache();
+      if (isUnauthorized) clearShownData();
       const data = (await res.json()) as ArticlesResponse | { error: string };
 
       if ('error' in data) {
-        if (!keepsCachedView(cached !== null, isUnauthorized)) setError(data.error);
+        if (!keepsCachedView(hasShown, isUnauthorized)) setError(data.error);
       } else {
         if (res.ok && isLoggedIn) writeCache(articlesUrl, data);
         setArticles(data.articles);
         setAuthorUsername(data.authorUsername ?? null);
       }
     } catch (err) {
-      if (cached === null) setError((err as Error).message);
+      if (!hasShown) setError((err as Error).message);
     } finally {
       setIsLoading(false);
     }

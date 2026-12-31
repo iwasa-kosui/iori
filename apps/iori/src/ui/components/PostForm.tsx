@@ -5,6 +5,7 @@ import type { PostDestination } from '../../domain/post/postDestination.ts';
 import { createBlueskyPost, createStatus, updateMedia } from '../api/mastodonClient.ts';
 import { blueskyReplyRemaining } from '../hooks/blueskyReply.ts';
 import { useDefaultPostVisibility } from '../hooks/useDefaultPostVisibility.ts';
+import { useScreenState } from '../router/useScreenState.ts';
 import { blueskyCrosspostNotice, sendsTextToBluesky } from './blueskyCrosspostMark.ts';
 import { type BlueskyInteractionDraft, DEFAULT_BLUESKY_INTERACTION_DRAFT } from './blueskyInteractionDraft.ts';
 import { BlueskyInteractionSettings } from './BlueskyInteractionSettings.tsx';
@@ -36,21 +37,30 @@ type Props = Readonly<{
 }>;
 
 export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLinked = false }: Props) => {
-  const [content, setContent] = useState('');
+  const draftName = `draft:${formId ?? id ?? 'post-form'}`;
+  const [content, setContent] = useScreenState(`${draftName}:content`, () => '');
   const media = useAttachments();
   const { uploaded, isUploading, hasImages, blockReason } = media;
   const [isPosting, setIsPosting] = useState(false);
-  const [destination, setDestination] = useState<PostDestination>(DEFAULT_POST_DESTINATION);
+  const [destination, setDestination] = useScreenState<PostDestination>(
+    `${draftName}:destination`,
+    () => DEFAULT_POST_DESTINATION,
+  );
   const { defaultVisibility, isLoading: isLoadingDefault } = useDefaultPostVisibility();
-  const [visibility, setVisibility] = useState<PostVisibility>(defaultVisibility);
-  const visibilityTouched = useRef(false);
+  const [visibility, setVisibility] = useScreenState<PostVisibility>(
+    `${draftName}:visibility`,
+    () => defaultVisibility,
+  );
+  const [isVisibilityTouched, setIsVisibilityTouched] = useScreenState(`${draftName}:visibilityTouched`, () => false);
+  const visibilityTouched = useRef(isVisibilityTouched);
   const [notice, setNotice] = useState<PostNotice | undefined>(undefined);
   const [errorText, setErrorText] = useState('');
-  const [cwEnabled, setCwEnabled] = useState(false);
-  const [cw, setCw] = useState('');
+  const [cwEnabled, setCwEnabled] = useScreenState(`${draftName}:cwEnabled`, () => false);
+  const [cw, setCw] = useScreenState(`${draftName}:cw`, () => '');
   const [sensitiveChecked, setSensitiveChecked] = useState(false);
-  const [blueskyInteraction, setBlueskyInteraction] = useState<BlueskyInteractionDraft>(
-    DEFAULT_BLUESKY_INTERACTION_DRAFT,
+  const [blueskyInteraction, setBlueskyInteraction] = useScreenState<BlueskyInteractionDraft>(
+    `${draftName}:blueskyInteraction`,
+    () => DEFAULT_BLUESKY_INTERACTION_DRAFT,
   );
 
   const hasCw = cwEnabled && cw.trim() !== '';
@@ -70,8 +80,13 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
     );
   }, [defaultVisibility]);
 
+  const touchVisibility = (touched: boolean) => {
+    visibilityTouched.current = touched;
+    setIsVisibilityTouched(touched);
+  };
+
   const handleVisibilityChange = (next: PostVisibility) => {
-    visibilityTouched.current = true;
+    touchVisibility(true);
     setVisibility(next);
   };
 
@@ -112,7 +127,7 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
         setContent('');
         media.clear();
         setDestination(DEFAULT_POST_DESTINATION);
-        visibilityTouched.current = false;
+        touchVisibility(false);
         setVisibility(defaultVisibility);
         setCwEnabled(false);
         setCw('');

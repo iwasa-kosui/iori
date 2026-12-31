@@ -26,9 +26,9 @@ import {
 import { isUnauthorizedError } from '../api/mastodonClient.ts';
 import { PasskeyInterruptedError } from '../api/passkeyCeremony.ts';
 import { proveWithPasskey } from '../api/passwordClient.ts';
-import { clearAllCache } from '../api/responseCache.ts';
-import { clearHomeSnapshot } from '../hooks/homeSnapshot.ts';
 import { passkeyRegistrationFailureMessage } from '../pages/passkeyUi.ts';
+import { leaveForSignIn } from '../router/shownData.ts';
+import { clearViewerData } from '../router/viewerData.ts';
 import { Loading, Notice } from './Notice.tsx';
 import { focusTitleIfLost } from './settings/focus.ts';
 import { rowPaddingClass, sectionActionClass, SettingRow } from './settings/SettingRow.tsx';
@@ -327,7 +327,7 @@ export const BlueskyCredentialSection = (
       setState({ kind: 'ready', status: await fetchBlueskyCredential() });
     } catch (cause) {
       if (isUnauthorizedError(cause)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       console.error('Failed to load the Bluesky credential status:', cause);
@@ -340,7 +340,7 @@ export const BlueskyCredentialSection = (
       setState({ kind: 'ready', status: await fetchBlueskyCredential() });
     } catch (cause) {
       if (isUnauthorizedError(cause)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       console.error('Failed to refresh the Bluesky credential status:', cause);
@@ -352,7 +352,7 @@ export const BlueskyCredentialSection = (
       setSwitchState(await fetchBlueskyAccountSwitch());
     } catch (cause) {
       if (isUnauthorizedError(cause)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       console.error('Failed to load the Bluesky account switch state:', cause);
@@ -370,7 +370,7 @@ export const BlueskyCredentialSection = (
       }
     } catch (cause) {
       if (isUnauthorizedError(cause)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       console.error('Failed to poll the Bluesky account switch state:', cause);
@@ -383,7 +383,7 @@ export const BlueskyCredentialSection = (
       setPreview({ kind: 'ready', counts: (await fetchBlueskyAccountSwitchPreview()).counts });
     } catch (cause) {
       if (isUnauthorizedError(cause)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       console.error('Failed to load the Bluesky account switch preview:', cause);
@@ -433,7 +433,7 @@ export const BlueskyCredentialSection = (
       focusTitleIfLost();
     } catch (cause) {
       if (isUnauthorizedError(cause)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       const mismatch = blueskyDidMismatchOf(cause);
@@ -472,8 +472,7 @@ export const BlueskyCredentialSection = (
         toDid: pending.mismatch.next.did,
       });
       closeConfirm();
-      clearAllCache();
-      clearHomeSnapshot();
+      clearViewerData();
       setSwitchState(next);
       setSwitchFinished(false);
       setIsUpdating(false);
@@ -481,7 +480,7 @@ export const BlueskyCredentialSection = (
       focusTitleIfLost();
     } catch (cause) {
       if (isUnauthorizedError(cause)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       if (cause instanceof PasskeyInterruptedError) {
@@ -516,7 +515,7 @@ export const BlueskyCredentialSection = (
       focusTitleIfLost();
     } catch (cause) {
       if (isUnauthorizedError(cause)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       console.error('Failed to delete the Bluesky credential:', cause);

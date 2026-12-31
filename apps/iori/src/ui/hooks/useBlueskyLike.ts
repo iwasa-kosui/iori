@@ -16,6 +16,7 @@ import { createLatestToggle, onPageLeave } from './latestToggle.ts';
 import type { BlueskyItemsUpdater } from './optimisticBlueskyLike.ts';
 import { runOptimisticBlueskyLike } from './optimisticBlueskyLike.ts';
 import { likeActionLabel, toggleFailureMessage } from './toggleFailure.ts';
+import { useBlueskyItemsChange } from './useBlueskyItemsChange.ts';
 
 // 画面を移っても送信の順番を保つため、フックの外に置く
 const likeToggle = createLatestToggle<Readonly<{ liked: boolean }>>(onPageLeave);
@@ -41,9 +42,10 @@ export const BLUESKY_LIKE_BY_URI_REQUESTS: BlueskyLikeRequests = {
 };
 
 export const useBlueskyLike = (
-  updateItems: BlueskyItemsUpdater,
+  shownItems?: BlueskyItemsUpdater,
   requests: BlueskyLikeRequests = FEED_ITEM_REQUESTS,
 ): UseBlueskyLikeReturn => {
+  const updateItems = useBlueskyItemsChange(shownItems);
   const run = useCallback(
     async (item: IoriBlueskyTimelineItemBody, liked: boolean) => {
       const send = (value: boolean) => () => (value ? requests.like(item) : requests.unlike(item));

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
+import { useEffect, useRef, useState } from 'hono/jsx';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import { readTimeZone } from '../api/instanceSettings.ts';
@@ -9,9 +9,7 @@ import {
   searchStatuses,
   type SearchStatusesResult,
   summarizeTimeline,
-  type TimelineSummary,
 } from '../api/mastodonClient.ts';
-import { updateStatusesByPostId } from '../api/status.ts';
 import {
   buildSummaryRequest,
   summaryErrorMessage,
@@ -37,10 +35,15 @@ import {
 } from '../components/styles.ts';
 import { SummaryText } from '../components/SummaryText.tsx';
 import { TabList } from '../components/Tabs.tsx';
+import { PostChange } from '../hooks/postChange.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { registerShortcuts } from '../keyboard/keyboard.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { savedKind } from '../router/screenStore.ts';
+import { pushScreenUrl, replaceScreenUrl } from '../router/screenUrl.ts';
+import { leaveForSignIn } from '../router/shownData.ts';
+import { useScreenState } from '../router/useScreenState.ts';
 import { isRemoteImportFailure, type RemoteImportResult, remoteSearchUrl } from './searchRemoteUrl.ts';
 import {
   parseSearchSource,
@@ -49,34 +52,54 @@ import {
   shouldRerunIoriSearch,
   withSearchSource,
 } from './searchSource.ts';
-import { updateSearchedStatuses, updateSummaryCitations } from './searchStatusUpdate.ts';
+import { changeSearchedPosts, changeSummaryPosts, type SearchSummary } from './searchStatusUpdate.ts';
 
 const noticeClass = 'text-sm text-muted';
 
+const savedSearchedKind = savedKind<SearchStatusesResult | null>({
+  countOf: (searched) => searched?.statuses.length ?? 0,
+  withPostChange: changeSearchedPosts,
+});
+const savedRemoteStatusesKind = savedKind<readonly Status[]>({
+  countOf: (statuses) => statuses.length,
+  withPostChange: (statuses, change) => PostChange.applyToStatuses(statuses, change),
+});
+const savedSummaryKind = savedKind<SearchSummary | null>({
+  countOf: (summary) => summary?.result.citations.length ?? 0,
+  withPostChange: changeSummaryPosts,
+});
+
 const redirectToSignIn = () => {
-  window.location.href = '/sign-in';
+  leaveForSignIn();
 };
 
 export const SearchScreen = () => {
   useListShortcuts('posts');
   const timeZone = readTimeZone(document);
   const [source, setSource] = useState<SearchSource>(() => parseSearchSource(window.location.search));
-  const [submitted, setSubmitted] = useState({ q: '', seq: 0 });
-  const [query, setQuery] = useState('');
-  const [since, setSince] = useState('');
-  const [until, setUntil] = useState('');
-  const [searched, setSearched] = useState<SearchStatusesResult | null>(null);
-  const [searchedQuery, setSearchedQuery] = useState('');
+  const [submitted, setSubmitted] = useScreenState('search:submitted', () => ({ q: '', seq: 0 }));
+  const [query, setQuery] = useScreenState('search:query', () => '');
+  const [since, setSince] = useScreenState('search:since', () => '');
+  const [until, setUntil] = useScreenState('search:until', () => '');
+  const [searched, setSearched] = useScreenState('search:searched', () => null, savedSearchedKind);
+  const [searchedQuery, setSearchedQuery] = useScreenState('search:searchedQuery', () => '');
   const isSearchingRef = useRef(false);
-  const lastIoriQueryRef = useRef<string | undefined>(undefined);
+  const lastIoriQueryRef = useRef<string | undefined>(searchedQuery === '' ? undefined : searchedQuery);
   const isSummarizingRef = useRef(false);
   const [isSearching, setIsSearching] = useState(false);
-  const [remoteStatuses, setRemoteStatuses] = useState<readonly Status[]>([]);
+  const [remoteStatuses, setRemoteStatuses] = useScreenState(
+    'search:remoteStatuses',
+    () => [],
+    savedRemoteStatusesKind,
+  );
   const [isLoadingRemote, setIsLoadingRemote] = useState(false);
-  const [remoteImportResult, setRemoteImportResult] = useState<RemoteImportResult | undefined>(undefined);
+  const [remoteImportResult, setRemoteImportResult] = useScreenState<RemoteImportResult | undefined>(
+    'search:remoteImportResult',
+    () => undefined,
+  );
   const remoteSeqRef = useRef(0);
   const [searchError, setSearchError] = useState('');
-  const [summary, setSummary] = useState<{ result: TimelineSummary; target: string } | null>(null);
+  const [summary, setSummary] = useScreenState('search:summary', () => null, savedSummaryKind);
   const [isSummarizing, setIsSummarizing] = useState(false);
   const [summaryError, setSummaryError] = useState('');
 
@@ -87,19 +110,13 @@ export const SearchScreen = () => {
       return true;
     };
     if (window.location.hash === '#focus') {
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      replaceScreenUrl(window.location.pathname + window.location.search);
       focusQuery();
     }
     return registerShortcuts({ search: focusQuery });
   }, []);
 
-  const updateStatus = useCallback((postId: string, updater: (status: Status) => Status) => {
-    setSearched((prev) => updateSearchedStatuses(prev, postId, updater));
-    setRemoteStatuses((prev) => updateStatusesByPostId(prev, postId, updater));
-    setSummary((prev) => updateSummaryCitations(prev, postId, updater));
-  }, []);
-
-  const actions = useStatusListActions(updateStatus);
+  const actions = useStatusListActions();
   const reply = useReplyDialog();
 
   useEffect(() => {
@@ -110,7 +127,7 @@ export const SearchScreen = () => {
 
   const handleSelectSource = (next: SearchSource) => {
     if (next === source) return;
-    window.history.pushState(null, '', `${window.location.pathname}${withSearchSource(window.location.search, next)}`);
+    pushScreenUrl(`${window.location.pathname}${withSearchSource(window.location.search, next)}`);
     setSource(next);
   };
 

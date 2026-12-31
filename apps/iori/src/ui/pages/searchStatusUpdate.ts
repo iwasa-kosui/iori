@@ -1,29 +1,26 @@
-import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { SearchStatusesResult, TimelineSummary } from '../api/mastodonClient.ts';
-import { displayStatus, updateStatusesByPostId } from '../api/status.ts';
-
-type StatusUpdater = (status: Status) => Status;
+import { PostChange } from '../hooks/postChange.ts';
 
 export type SearchSummary = Readonly<{ result: TimelineSummary; target: string }>;
 
-export const updateSearchedStatuses = (
+export const changeSearchedPosts = (
   searched: SearchStatusesResult | null,
-  postId: string,
-  updater: StatusUpdater,
-): SearchStatusesResult | null =>
-  searched === null ? null : { ...searched, statuses: [...updateStatusesByPostId(searched.statuses, postId, updater)] };
+  change: PostChange,
+): SearchStatusesResult | null => {
+  if (searched === null) return null;
+  const statuses = PostChange.applyToStatuses(searched.statuses, change);
+  return statuses === searched.statuses ? searched : { ...searched, statuses: [...statuses] };
+};
 
-export const updateSummaryCitations = <T extends SearchSummary>(
-  summary: T | null,
-  postId: string,
-  updater: StatusUpdater,
-): T | null =>
-  summary === null ? null : {
-    ...summary,
-    result: {
-      ...summary.result,
-      citations: summary.result.citations.map((citation) =>
-        displayStatus(citation.status).id === postId ? { ...citation, status: updater(citation.status) } : citation
-      ),
-    },
-  };
+export const changeSummaryPosts = (summary: SearchSummary | null, change: PostChange): SearchSummary | null => {
+  if (summary === null) return null;
+  const { citations } = summary.result;
+  const changed = citations.flatMap((citation) => {
+    const [status] = PostChange.applyToStatuses([citation.status], change);
+    if (status === undefined) return [];
+    return [status === citation.status ? citation : { ...citation, status }];
+  });
+  const isSame = changed.length === citations.length
+    && changed.every((citation, index) => citation === citations[index]);
+  return isSame ? summary : { ...summary, result: { ...summary.result, citations: changed } };
+};

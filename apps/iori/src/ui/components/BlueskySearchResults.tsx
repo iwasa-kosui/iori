@@ -3,8 +3,14 @@ import type {
   IoriBlueskyTimelineItemBody,
 } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
 import { searchBlueskyActors, searchBlueskyPosts } from '../api/mastodonClient.ts';
+import { PostChange } from '../hooks/postChange.ts';
 import { useBlueskyQuoteDialog } from '../hooks/useBlueskyQuoteDialog.ts';
-import { type BlueskySearchPage, type BlueskySearchView, useBlueskySearch } from '../hooks/useBlueskySearch.ts';
+import {
+  type BlueskySearchPage,
+  type BlueskySearchView,
+  savedSearchKind,
+  useBlueskySearch,
+} from '../hooks/useBlueskySearch.ts';
 import { useBlueskyUriActions } from '../hooks/useBlueskyUriActions.ts';
 import { blueskySearchErrorMessage } from '../pages/searchSource.ts';
 import { BlueskyActorRow } from './BlueskyActorRow.tsx';
@@ -29,6 +35,9 @@ const fetchActorsPage = async (
   const page = await searchBlueskyActors(q, cursor);
   return { items: page.actors, cursor: page.cursor };
 };
+
+const savedPostsKind = savedSearchKind<IoriBlueskyTimelineItemBody>(PostChange.applyToBlueskyItems);
+const savedActorsKind = savedSearchKind<IoriBlueskyActorBody>();
 
 const postKey = (item: IoriBlueskyTimelineItemBody): string => item.feedItemId;
 const actorKey = (actor: IoriBlueskyActorBody): string => actor.did;
@@ -71,8 +80,15 @@ export const BlueskySearchPostItem = (
 ) => <BlueskyTimelineItemView item={item} {...blueskyItemActionProps(actions)} />;
 
 export const BlueskyPostSearchResults = ({ submitted }: Readonly<{ submitted: Submitted }>) => {
-  const view = useBlueskySearch({ query: submitted.q, seq: submitted.seq, fetchPage: fetchPostsPage, keyOf: postKey });
-  const { actions: uriActions, replyDialog, reportDialog, notice } = useBlueskyUriActions(view.updateItems);
+  const view = useBlueskySearch({
+    saveAs: 'search:blueskyPosts',
+    kind: savedPostsKind,
+    query: submitted.q,
+    seq: submitted.seq,
+    fetchPage: fetchPostsPage,
+    keyOf: postKey,
+  });
+  const { actions: uriActions, replyDialog, reportDialog, notice } = useBlueskyUriActions();
   const quoteDialog = useBlueskyQuoteDialog();
   const actions: BlueskyPostActions = { ...uriActions, onQuote: quoteDialog.open };
   return (
@@ -91,6 +107,8 @@ export const BlueskyPostSearchResults = ({ submitted }: Readonly<{ submitted: Su
 
 export const BlueskyActorSearchResults = ({ submitted }: Readonly<{ submitted: Submitted }>) => {
   const view = useBlueskySearch({
+    saveAs: 'search:blueskyActors',
+    kind: savedActorsKind,
     query: submitted.q,
     seq: submitted.seq,
     fetchPage: fetchActorsPage,

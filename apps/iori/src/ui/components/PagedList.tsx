@@ -33,6 +33,7 @@ export const PagedListBody = <T,>({ state, emptyMessage, renderItem, onRetryFirs
 };
 
 type Props<T> = Readonly<{
+  saveAs?: string;
   load: (cursor?: string) => Promise<PagedListPage<T>>;
   keyOf: (item: T) => string;
   failureMessage: (error: unknown, kind: 'first' | 'more') => string;
@@ -40,8 +41,8 @@ type Props<T> = Readonly<{
   renderItem: (item: T) => unknown;
 }>;
 
-export const PagedList = <T,>({ load, keyOf, failureMessage, emptyMessage, renderItem }: Props<T>) => {
-  const { state, loadFirstPage, loadMore } = usePagedList({ load, keyOf, failureMessage });
+export const PagedList = <T,>({ saveAs, load, keyOf, failureMessage, emptyMessage, renderItem }: Props<T>) => {
+  const { state, loadFirstPage, loadMore } = usePagedList({ saveAs, load, keyOf, failureMessage });
   return (
     <PagedListBody
       state={state}

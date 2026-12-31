@@ -11,7 +11,7 @@ import {
   fetchStatusInteractions,
   fetchVerifyCredentials,
 } from '../api/mastodonClient.ts';
-import { accountHref, displayStatus, isLocalAccount } from '../api/status.ts';
+import { accountHref, displayStatus, isLocalAccount, withEditOf } from '../api/status.ts';
 import { EditPostModal } from '../components/EditPostModal.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { Loading, Notice } from '../components/Notice.tsx';
@@ -27,6 +27,7 @@ import { useQuoteDialog } from '../hooks/useQuoteDialog.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { publishPostChange } from '../router/postChanges.ts';
 import type { ScreenProps } from '../router/screen.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 import {
@@ -172,22 +173,18 @@ export const LocalPostScreen = ({ pathname }: ScreenProps) => {
   const quote = useQuoteDialog({ onQuoted: () => void fetchThread() });
 
   const edit = useEditDialog({
-    onEdited: (updated) =>
-      setThreadData((prev) => {
-        if (prev === null) return prev;
-        const replace = (status: Status): Status => status.id === updated.id ? updated : status;
-        return {
-          currentPost: prev.currentPost === null ? null : replace(prev.currentPost),
-          ancestors: prev.ancestors.map(replace),
-          descendants: prev.descendants.map(replace),
-        };
-      }),
+    onEdited: (updated) => {
+      const update = (status: Status): Status => withEditOf(status, updated);
+      publishPostChange({ kind: 'statusUpdated', postId: updated.id, update });
+      updateStatus(updated.id, update);
+    },
   });
 
   const handleDelete = async (postId: string) => {
     setDeletingPostId(postId);
     try {
       await deleteStatus(postId);
+      publishPostChange({ kind: 'statusRemoved', postId });
       // If the deleted post is the current post, navigate back to user page
       if (threadData?.currentPost?.id === postId) {
         navigation.assign(accountHref(displayStatus(threadData.currentPost).account));

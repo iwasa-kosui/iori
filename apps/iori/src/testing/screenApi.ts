@@ -42,7 +42,7 @@ export const remoteAccount: Account = {
   uri: 'https://remote.example/users/bob',
 };
 
-const me: CredentialAccount = {
+export const me: CredentialAccount = {
   ...localAccount,
   source: {
     note: '',
@@ -56,7 +56,7 @@ const me: CredentialAccount = {
   },
 };
 
-const notification: Notification = {
+export const notification: Notification = {
   id: 'notification-1',
   type: 'favourite',
   created_at: new Date(NOW).toISOString(),
@@ -64,7 +64,7 @@ const notification: Notification = {
   status: localStatus,
 };
 
-const blueskyItem: IoriBlueskyTimelineItemBody = {
+export const blueskyItem: IoriBlueskyTimelineItemBody = {
   feedItemId: 'at://did:plc:author/app.bsky.feed.post/3kabc',
   uri: 'at://did:plc:author/app.bsky.feed.post/3kabc',
   cid: 'cid',
@@ -246,10 +246,13 @@ const responses: readonly (readonly [RegExp, unknown])[] = [
   [/^\/api\/iori\/v1\/bluesky\/chat\/convos$/, { convos: [blueskyConvo], cursor: null }],
 ];
 
-/** 画面が読む API の代役。表にないパスには 404 を返す */
-export const respondToScreen = (input: RequestInfo | URL): Response => {
+/** 画面が読む API の代役。表にないパスには 404 を返す。overrides は表より先に見る */
+export const respondToScreen = (
+  input: RequestInfo | URL,
+  overrides: readonly (readonly [RegExp, unknown])[] = [],
+): Response => {
   const { pathname } = new URL(input instanceof Request ? input.url : String(input), 'https://iori.test');
-  const found = responses.find(([pattern]) => pattern.test(pathname));
+  const found = [...overrides, ...responses].find(([pattern]) => pattern.test(pathname));
   return found === undefined
     ? Response.json({ error: 'Record not found' }, { status: 404 })
     : Response.json(found[1]);

@@ -33,6 +33,10 @@ describe('appendPageTo', () => {
     expect(next).toEqual({ kind: 'ready', items: [{ id: 'a' }, { id: 'b' }], cursor: 'c2', loadMoreFailed: null });
   });
 
+  it('続きを待つ間に一覧が置き換わっていたら、古い続きを足さない', () => {
+    expect(appendPageTo(prev, { items: [{ id: 'z' }], cursor: 'c9' }, 'c0', keyOf)).toBe(prev);
+  });
+
   it('続きが無いとき、または同じカーソルが返ったとき cursor を undefined にする', () => {
     expect(appendPageTo(prev, { items: [{ id: 'b' }], cursor: null }, 'c1', keyOf).cursor).toBeUndefined();
     expect(appendPageTo(prev, { items: [{ id: 'b' }], cursor: 'c1' }, 'c1', keyOf).cursor).toBeUndefined();

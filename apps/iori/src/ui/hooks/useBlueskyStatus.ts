@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
 
 import { type BlueskyStatus, fetchBlueskyStatus } from '../api/mastodonClient.ts';
+import { savedKind } from '../router/screenStore.ts';
+import { useScreenState } from '../router/useScreenState.ts';
 import { isStaleGeneration, startGeneration } from './generation.ts';
 
 export type UseBlueskyStatusReturn = Readonly<{
@@ -9,8 +11,10 @@ export type UseBlueskyStatusReturn = Readonly<{
   reload: () => Promise<void>;
 }>;
 
-export const useBlueskyStatus = (): UseBlueskyStatusReturn => {
-  const [status, setStatus] = useState<BlueskyStatus | undefined>(undefined);
+const statusKind = savedKind<BlueskyStatus | undefined>({ scope: 'path' });
+
+export const useBlueskyStatus = (saveAs?: string): UseBlueskyStatusReturn => {
+  const [status, setStatus] = useScreenState<BlueskyStatus | undefined>(saveAs, () => undefined, statusKind);
   const [loadFailed, setLoadFailed] = useState(false);
   const generationRef = useRef(0);
 

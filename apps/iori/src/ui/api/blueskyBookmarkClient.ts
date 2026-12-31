@@ -24,6 +24,8 @@ const BOOKMARKS_LOAD_FAILED_MESSAGE = 'Bluesky のブックマークを読み込
 
 const send = async (method: 'POST' | 'DELETE', url: string, body?: unknown): Promise<IoriBlueskyBookmarkResponse> => {
   const res = await fetch(url, {
+    // 送信中にページを離れても、ブラウザーに要求を破棄させない
+    keepalive: true,
     method,
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'same-origin',
