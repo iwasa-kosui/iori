@@ -97,6 +97,11 @@ const WAIT_MS = 5000;
 
 const USER_INPUTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
 
+let stopApplying: () => void = () => {};
+
+/** 画面が自分でスクロールするときに、前の位置へ戻す動きを止める */
+export const releasePosition = (): void => stopApplying();
+
 /** 利用者が操作するか、位置が落ち着くまで、apply を繰り返す。戻り値を呼ぶと止める */
 const keepApplying = (apply: () => boolean): () => void => {
   let deadline = setTimeout(() => stop(), WAIT_MS);
@@ -117,6 +122,7 @@ const keepApplying = (apply: () => boolean): () => void => {
   for (const type of USER_INPUTS) window.addEventListener(type, stop, { passive: true });
   const frame = requestAnimationFrame(run);
   observer?.observe(document.body);
+  stopApplying = stop;
   return stop;
 };
 

@@ -43,6 +43,7 @@ export const IN_PAGE_SCREENS = [
   'about',
   'blueskyPost',
   'blueskyProfile',
+  'messages',
 ] as const satisfies readonly ScreenName[];
 
 export type InPageScreen = (typeof IN_PAGE_SCREENS)[number];
@@ -72,6 +73,8 @@ export const signedInScreen = (screen: ScreenName, title: ScreenRoute['title']):
 
 const settingsRoute: ScreenRoute = { ...signedInScreen('settings', 'pageTitle.settings'), shell: 'wide' };
 
+const messagesRoute = signedInScreen('messages', 'pageTitle.messages');
+
 const routes: ReadonlyMap<string, ScreenRoute> = new Map([
   ['/', publicScreen('home')],
   ['/about', publicScreen('about', 'pageTitle.about')],
@@ -80,6 +83,7 @@ const routes: ReadonlyMap<string, ScreenRoute> = new Map([
   ['/federated', signedInScreen('federatedTimeline', 'pageTitle.federatedTimeline')],
   ['/feeds', signedInScreen('blueskyFeeds', 'pageTitle.feeds')],
   ['/likes', publicScreen('likedPosts', 'pageTitle.likes')],
+  ['/messages', messagesRoute],
   ['/notifications', publicScreen('notifications', 'pageTitle.notifications')],
   ['/search', publicScreen('search', 'pageTitle.search')],
   ['/settings', settingsRoute],
@@ -95,6 +99,8 @@ const patternRoutes: readonly (readonly [RegExp, ScreenRoute])[] = [
     /^\/bluesky\/profile\/did:[a-z]+:[^/]+\/post\/[^/]+\/?$/,
     signedInScreen('blueskyPost', 'pageTitle.blueskyPost'),
   ],
+  [/^\/messages\/fediverse\/[^/]+\/?$/, messagesRoute],
+  [/^\/messages\/(?!fediverse\/?$)[^/]+\/?$/, messagesRoute],
 ];
 
 export const inPageRouteOfPath = (pathname: string): ScreenRoute | undefined =>

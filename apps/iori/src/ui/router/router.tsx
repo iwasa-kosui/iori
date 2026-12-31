@@ -13,8 +13,17 @@ import { createBuildCheck, fetchClientBuild } from './clientBuild.ts';
 import { HistoryEntry, newEntryKey } from './historyEntry.ts';
 import { type InPageScreen, screenNameOf, titleOf } from './inPageRoutes.ts';
 import { leaveGuard } from './leaveGuard.ts';
+import { messagesAccess } from './messagesAccess.ts';
 import { NAVIGATED_EVENT, needsFullLoad, requireFullLoad, sameScreenPress, setInPageNavigator } from './navigate.ts';
-import { decideLink, decideMove, decidePop, type LinkDecision, losesInput, ScreenTarget } from './navigation.ts';
+import {
+  decideLink,
+  decideMove,
+  decidePop,
+  type LinkDecision,
+  losesInput,
+  ScreenTarget,
+  type Viewer,
+} from './navigation.ts';
 import { applyFrame, markCurrentNav } from './pageFrame.ts';
 import { pendingSaves } from './pendingSaves.ts';
 import { takeReload } from './reloadLimit.ts';
@@ -51,6 +60,7 @@ const SIGNED_IN_PREFETCHED: readonly InPageScreen[] = [
   'home',
   'localPost',
   'notifications',
+  'messages',
   'search',
   'settings',
   'remoteUser',
@@ -154,9 +164,12 @@ export const startRouter = (
   const host = document.getElementById('root')!;
   const main = document.querySelector<HTMLElement>('main');
   const isLoggedIn = readIsLoggedIn(document);
-  const first = ScreenTarget.of(window.location.href, window.location.href, isLoggedIn);
+  const viewer = (): Viewer => ({ isLoggedIn, canOpenMessages: messagesAccess.isAllowed() });
+  // サーバーが画面の HTML を返したので、メッセージも開ける
+  const first = ScreenTarget.of(window.location.href, window.location.href, { isLoggedIn, canOpenMessages: true });
   const FirstScreen = first === undefined ? undefined : modules.loaded(first.screen);
   if (first === undefined || FirstScreen === undefined) return undefined;
+  if (first.screen === 'messages') messagesAccess.set(true);
 
   const root = createRoot(host);
   const t = screenNamesOf(host.dataset.locale);
@@ -415,7 +428,7 @@ export const startRouter = (
       hasModifier: event.metaKey || event.ctrlKey || event.shiftKey || event.altKey,
       isPrevented: event.defaultPrevented,
       currentHref: window.location.href,
-      isLoggedIn,
+      viewer: viewer(),
     });
     if (follow(decision, 'push', originOf(link))) event.preventDefault();
   };
@@ -427,7 +440,7 @@ export const startRouter = (
 
   const prepare = (event: Event) => {
     const link = linkOf(event);
-    const target = link === undefined ? undefined : ScreenTarget.of(link.href, window.location.href, isLoggedIn);
+    const target = link === undefined ? undefined : ScreenTarget.of(link.href, window.location.href, viewer());
     if (target === undefined || modules.loaded(target.screen) !== undefined || readSaveData(navigator)) return;
     modules.load(target.screen).catch(() => {});
   };
@@ -458,7 +471,7 @@ export const startRouter = (
 
   const onPopState = () => {
     const entry = readHistoryEntry();
-    const target = ScreenTarget.of(window.location.href, window.location.href, isLoggedIn);
+    const target = ScreenTarget.of(window.location.href, window.location.href, viewer());
     const isAllowed = allowedKey !== undefined && entry?.key === allowedKey;
     const decision = decidePop({
       shown,
@@ -523,7 +536,9 @@ export const startRouter = (
 
   const prefetch = () => {
     const screens = isLoggedIn ? SIGNED_IN_PREFETCHED : SIGNED_OUT_PREFETCHED;
-    const next = screens.find((screen) => modules.loaded(screen) === undefined);
+    const next = screens.find((screen) =>
+      modules.loaded(screen) === undefined && (screen !== 'messages' || messagesAccess.isAllowed())
+    );
     if (next === undefined || signal.aborted || readSaveData(navigator)) return;
     whenIdle(() => {
       if (signal.aborted) return;
@@ -537,12 +552,12 @@ export const startRouter = (
   const stopWatchingUrl = watchScreenUrl({
     beforePush: savePosition,
     afterPush: (entry) => {
-      const target = ScreenTarget.of(window.location.href, window.location.href, isLoggedIn) ?? shown.target;
+      const target = ScreenTarget.of(window.location.href, window.location.href, viewer()) ?? shown.target;
       shown = { ...shown, entry, target };
     },
   });
   const unsetNavigator = setInPageNavigator({
-    move: (url, history) => follow(decideMove(url, window.location.href, isLoggedIn), history),
+    move: (url, history) => follow(decideMove(url, window.location.href, viewer()), history),
   });
   let isDiscarded = false;
   const stopWatchingClear = onShownDataCleared(() => {

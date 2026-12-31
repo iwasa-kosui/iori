@@ -23,6 +23,7 @@ export const screenLoaders: ScreenLoaders = {
   about: async () => (await import('../pages/about.tsx')).AboutScreen,
   blueskyPost: async () => (await import('../pages/blueskyPost.tsx')).BlueskyPostScreen,
   blueskyProfile: async () => (await import('../pages/blueskyProfile.tsx')).BlueskyProfileScreen,
+  messages: async () => (await import('../pages/messages.tsx')).MessagesScreen,
 };
 
 export type ScreenModules = Readonly<{

@@ -122,6 +122,7 @@ describe('pollUnreadMessages', () => {
       const third = await pollUnreadMessages(fetcher, second.polling);
 
       expect([first.unread, second.unread, third.unread]).toEqual([2, 2, 2]);
+      expect(second.fediverse).toBe(2);
       expect(first.polling).toEqual({ blueskyUnavailable: true });
       expect(callsTo(fetcher, BLUESKY_URL)).toBe(1);
       expect(callsTo(fetcher, FEDIVERSE_URL)).toBe(3);

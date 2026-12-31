@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { decideLink, decideMove, decidePop, type LinkPress, ScreenTarget } from './navigation.ts';
+import { decideLink, decideMove, decidePop, type LinkPress, ScreenTarget, type Viewer } from './navigation.ts';
 
 const BASE = 'https://iori.test';
+const OWNER: Viewer = { isLoggedIn: true, canOpenMessages: true };
 const press = (overrides: Partial<LinkPress> = {}): LinkPress => ({
   href: `${BASE}/likes`,
   linkTarget: '',
@@ -11,10 +12,10 @@ const press = (overrides: Partial<LinkPress> = {}): LinkPress => ({
   hasModifier: false,
   isPrevented: false,
   currentHref: `${BASE}/`,
-  isLoggedIn: true,
+  viewer: OWNER,
   ...overrides,
 });
-const targetOf = (path: string) => ScreenTarget.of(path, `${BASE}/`, true)!;
+const targetOf = (path: string) => ScreenTarget.of(path, `${BASE}/`, OWNER)!;
 
 describe('リンクを押したときの判定', () => {
   it.each<readonly [string, Partial<LinkPress>]>([
@@ -30,7 +31,11 @@ describe('リンクを押したときの判定', () => {
     ['対象外の設定', { href: `${BASE}/settings/passkeys` }],
     ['画像', { href: `${BASE}/uploads/a.png` }],
     ['同じ画面の中の位置', { href: `${BASE}/#post-modal` }],
-    ['未ログインで開けない画面', { href: `${BASE}/bookmarks`, isLoggedIn: false }],
+    ['未ログインで開けない画面', { href: `${BASE}/bookmarks`, viewer: { ...OWNER, isLoggedIn: false } }],
+    ['所有者でない利用者のメッセージ', {
+      href: `${BASE}/messages/fediverse/key`,
+      viewer: { ...OWNER, canOpenMessages: false },
+    }],
     ['URL ではない', { href: 'javascript:void(0)' }],
   ])('%s なら、ブラウザーに任せる', (_, overrides) => {
     expect(decideLink(press(overrides))).toEqual({ kind: 'browser' });
@@ -44,12 +49,13 @@ describe('リンクを押したときの判定', () => {
     ['/settings/profile', '/settings'],
     ['/users/alice/posts/post-1', '/users/alice'],
     ['/bluesky/profile/did:plc:abc/post/3kxyz', '/'],
+    ['/messages/fediverse/key', '/messages'],
   ])('%s へ %s から移る', (href, current) => {
-    expect(decideMove(href, `${BASE}${current}`, true)).toMatchObject({ kind: 'move', target: { url: href } });
+    expect(decideMove(href, `${BASE}${current}`, OWNER)).toMatchObject({ kind: 'move', target: { url: href } });
   });
 
   it('表示中の画面のリンクは、先頭から開き直す', () => {
-    expect(decideMove('/', `${BASE}/#post-modal`, true)).toMatchObject({ kind: 'sameScreen', target: { url: '/' } });
+    expect(decideMove('/', `${BASE}/#post-modal`, OWNER)).toMatchObject({ kind: 'sameScreen', target: { url: '/' } });
   });
 });
 
