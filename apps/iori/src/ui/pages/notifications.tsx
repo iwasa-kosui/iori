@@ -16,12 +16,13 @@ import { readMeCache, readPageCache, writeMeCache, writePageCache } from '../api
 import { clearAllCache } from '../api/responseCache.ts';
 import { BlueskyStatusNotice } from '../components/BlueskyStatusNotice.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
-import { NotificationItem } from '../components/NotificationItem.tsx';
+import { NotificationItem, ReactionsNotificationItem } from '../components/NotificationItem.tsx';
 import { cardClass, pageTitleClass, textButtonClass } from '../components/styles.ts';
 import { appendUniqueById } from '../hooks/appendUnique.ts';
 import { canStartPageLoadMore } from '../hooks/loadMoreGuard.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
+import { groupNotifications } from './notificationGroups.ts';
 import { latestBlueskyNotificationAt, unreadNotificationIds } from './notificationSeen.ts';
 
 type NotificationsData = Readonly<{
@@ -149,14 +150,18 @@ const NotificationsPage = () => {
       {data.notifications.length > 0
         ? (
           <div class={`${cardClass} space-y-0.5 p-1.5`}>
-            {data.notifications.map((notification) => (
-              <NotificationItem
-                key={notification.id}
-                notification={notification}
-                recipientUsername={data.username}
-                isUnread={unreadIds.has(notification.id)}
-              />
-            ))}
+            {groupNotifications(data.notifications, unreadIds).map((entry) =>
+              entry.type === 'single'
+                ? (
+                  <NotificationItem
+                    key={entry.key}
+                    notification={entry.notification}
+                    recipientUsername={data.username}
+                    isUnread={entry.isUnread}
+                  />
+                )
+                : <ReactionsNotificationItem key={entry.key} entry={entry} recipientUsername={data.username} />
+            )}
           </div>
         )
         : <EmptyText>通知はまだありません</EmptyText>}
