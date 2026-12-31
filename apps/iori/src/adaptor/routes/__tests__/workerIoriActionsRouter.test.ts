@@ -460,6 +460,30 @@ describe('GET と POST /api/iori/v1/relays', () => {
     expect(await listed.json()).toMatchObject({ relays: [{ actorUri: relayActor }] });
   });
 
+  it('POST は Follow を Queue に投入できないと、500 にせず失敗を返す', async () => {
+    const t = await seedReactions('read write');
+    serveRelayActor(t);
+    t.federation.sendActivity.mockRejectedValueOnce(new Error('queue down'));
+
+    const response = await subscribe(t, t.me.bearer, { url: relayActor });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ success: true, relay: { status: 'pending' }, follow: 'failed' });
+  });
+
+  it('POST は、同じ inbox のリレーが登録済みだと、その種類のエラーを返す', async () => {
+    const t = await seedReactions('read write');
+    const relayId = t.seed.addRelay();
+    t.federation.getDocumentLoader.mockResolvedValue(
+      async () => ({ document: { id: relayActor, inbox: `https://relay.example/${relayId}/inbox` } }),
+    );
+
+    const response = await subscribe(t, t.me.bearer, { url: relayActor });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ type: 'RelayAlreadyExistsError' });
+  });
+
   it('POST はリレーのアクターを取得できないと 400 にする', async () => {
     const t = await seedReactions('write');
 
@@ -507,6 +531,49 @@ describe('GET と POST /api/iori/v1/relays', () => {
 
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({ error: 'Validation failed: url' });
+    expect(t.federation.sendActivity).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/iori/v1/relays/:relayId/unsubscribe', () => {
+  const unsubscribe = (
+    t: Awaited<ReturnType<typeof seedReactions>>,
+    relayId: string,
+    headers: Record<string, string>,
+  ) => t.request(`/api/iori/v1/relays/${relayId}/unsubscribe`, { method: 'POST', headers });
+
+  it('解除したリレーは、解除済みとして一覧に残る', async () => {
+    const t = await seedReactions('read write');
+    const relayId = t.seed.addRelay();
+
+    const response = await unsubscribe(t, relayId, t.me.bearer);
+
+    expect(await response.json()).toEqual({ success: true, undoFollow: 'queued' });
+    const listed = await t.request('/api/iori/v1/relays', { headers: t.me.bearer });
+    expect(await listed.json()).toMatchObject({ relays: [{ relayId, status: 'unsubscribed' }] });
+  });
+
+  it('Undo を Queue に投入できないと、解除したうえで失敗を返す', async () => {
+    const t = await seedReactions('read write');
+    const relayId = t.seed.addRelay();
+    t.federation.sendActivity.mockRejectedValueOnce(new Error('queue down'));
+
+    const response = await unsubscribe(t, relayId, t.me.bearer);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true, undoFollow: 'failed' });
+  });
+
+  it('管理者でないユーザーには 403、登録のないリレーには 404 を返す', async () => {
+    const t = await seedReactions('read write');
+    const relayId = t.seed.addRelay();
+    const other = await t.issueUserToken('write');
+    t.seed.addLocalActor('other', other.userId);
+
+    const forbidden = await unsubscribe(t, relayId, { Authorization: `Bearer ${other.token}` });
+    const missing = await unsubscribe(t, crypto.randomUUID(), t.me.bearer);
+
+    expect([forbidden.status, missing.status]).toEqual([403, 404]);
     expect(t.federation.sendActivity).not.toHaveBeenCalled();
   });
 });

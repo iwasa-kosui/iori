@@ -1,20 +1,38 @@
 import { useCallback, useEffect, useState } from 'hono/jsx';
 
+import type { PlainMessageKey } from '../../../i18n/translator.ts';
 import { readTranslator } from '../../api/instanceSettings.ts';
-import { addRelay, fetchRelaysOrThrow, type Relay, relayHost } from '../../api/relays.ts';
+import {
+  addRelay,
+  fetchRelaysOrThrow,
+  type Relay,
+  relayHost,
+  type RelayOutcome,
+  unsubscribeRelay,
+} from '../../api/relays.ts';
 import { Loading, Notice } from '../Notice.tsx';
-import { inputClass, secondaryButtonClass } from '../styles.ts';
+import { dangerButtonClass, inputClass, secondaryButtonClass } from '../styles.ts';
 import { showToast } from '../toast.ts';
-import { rememberFocus } from './focus.ts';
+import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { focusTitleIfLost, rememberFocus } from './focus.ts';
 import { rowPaddingClass, SettingRow } from './SettingRow.tsx';
 import { notifySettingsChanged } from './settingsChanged.ts';
+
+const statusKeys: Readonly<Record<string, PlainMessageKey>> = {
+  accepted: 'relaysSettings.statusAccepted',
+  unsubscribed: 'relaysSettings.statusUnsubscribed',
+};
+
+const requestKey = (relay: Relay) => relay.status === 'unsubscribed' ? 'resubscribe' : 'resendRequest';
 
 export const RelaysSettingsSection = () => {
   const t = readTranslator(document);
   const [relays, setRelays] = useState<readonly Relay[] | undefined>(undefined);
   const [loadFailed, setLoadFailed] = useState(false);
   const [relayUri, setRelayUri] = useState('');
-  const [isSubscribing, setIsSubscribing] = useState(false);
+  const [isAdding, setIsAdding] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
+  const [confirming, setConfirming] = useState<Relay | undefined>(undefined);
   const [errorText, setErrorText] = useState('');
 
   const load = useCallback(async () => {
@@ -30,23 +48,28 @@ export const RelaysSettingsSection = () => {
     load();
   }, []);
 
-  const handleSubmit = async (e: Event) => {
-    e.preventDefault();
-    if (isSubscribing) return;
+  const operate = async (operation: () => Promise<RelayOutcome>, done: PlainMessageKey) => {
     const restoreFocus = rememberFocus();
     setErrorText('');
-    setIsSubscribing(true);
-    const outcome = await addRelay(relayUri);
-    setIsSubscribing(false);
+    setIsBusy(true);
+    const outcome = await operation();
+    if (outcome.ok) showToast(t(done));
+    else setErrorText(outcome.message);
+    await load();
+    setIsBusy(false);
+    notifySettingsChanged();
     restoreFocus();
-    if (outcome.ok) {
-      setRelayUri('');
-      showToast(t('relaysSettings.requested'));
-      await load();
-      notifySettingsChanged();
-    } else {
-      setErrorText(outcome.message);
-    }
+    focusTitleIfLost();
+    return outcome;
+  };
+
+  const handleSubmit = async (e: Event) => {
+    e.preventDefault();
+    if (isBusy) return;
+    setIsAdding(true);
+    const outcome = await operate(() => addRelay(relayUri), 'relaysSettings.requested');
+    setIsAdding(false);
+    if (outcome.ok) setRelayUri('');
   };
 
   return (
@@ -61,12 +84,46 @@ export const RelaysSettingsSection = () => {
           <ul>
             {relays.map((relay) => (
               <li key={relay.relayId}>
-                <SettingRow label={relayHost(relay)}>
-                  <span class='text-sm text-muted'>
-                    {relay.status === 'accepted'
-                      ? t('relaysSettings.statusAccepted')
-                      : t('relaysSettings.statusPending')}
-                  </span>
+                <SettingRow
+                  label={relayHost(relay)}
+                  hint={t(statusKeys[relay.status] ?? 'relaysSettings.statusPending')}
+                >
+                  <div class='flex flex-wrap gap-2'>
+                    {relay.status === 'unsubscribed' && (
+                      <button
+                        type='button'
+                        disabled={isBusy}
+                        onClick={() =>
+                          void operate(() => unsubscribeRelay(relay.relayId), 'relaysSettings.unsubscribeResent')}
+                        aria-label={t('relaysSettings.resendUnsubscribeLabel', { host: relayHost(relay) })}
+                        class={secondaryButtonClass}
+                      >
+                        {t('relaysSettings.resendUnsubscribe')}
+                      </button>
+                    )}
+                    {relay.status !== 'accepted' && (
+                      <button
+                        type='button'
+                        disabled={isBusy}
+                        onClick={() => void operate(() => addRelay(relay.actorUri), 'relaysSettings.requested')}
+                        aria-label={t(`relaysSettings.${requestKey(relay)}Label`, { host: relayHost(relay) })}
+                        class={secondaryButtonClass}
+                      >
+                        {t(`relaysSettings.${requestKey(relay)}`)}
+                      </button>
+                    )}
+                    {relay.status !== 'unsubscribed' && (
+                      <button
+                        type='button'
+                        disabled={isBusy}
+                        onClick={() => setConfirming(relay)}
+                        aria-label={t('relaysSettings.unsubscribeLabel', { host: relayHost(relay) })}
+                        class={dangerButtonClass}
+                      >
+                        {t('relaysSettings.unsubscribe')}
+                      </button>
+                    )}
+                  </div>
                 </SettingRow>
               </li>
             ))}
@@ -82,11 +139,25 @@ export const RelaysSettingsSection = () => {
           required
           class={inputClass}
         />
-        <button type='submit' disabled={isSubscribing} class={secondaryButtonClass}>
-          {isSubscribing ? t('relaysSettings.adding') : t('relaysSettings.add')}
+        <button type='submit' disabled={isBusy} class={secondaryButtonClass}>
+          {isAdding ? t('relaysSettings.adding') : t('relaysSettings.add')}
         </button>
       </form>
       {errorText && <Notice tone='error' class={`pb-2 ${rowPaddingClass}`}>{errorText}</Notice>}
+      {confirming && (
+        <ConfirmDialog
+          title={t('relaysSettings.unsubscribeTitle', { host: relayHost(confirming) })}
+          confirmLabel={t('relaysSettings.unsubscribe')}
+          tone='danger'
+          onConfirm={() => {
+            setConfirming(undefined);
+            void operate(() => unsubscribeRelay(confirming.relayId), 'relaysSettings.unsubscribed');
+          }}
+          onCancel={() => setConfirming(undefined)}
+        >
+          {t('relaysSettings.unsubscribeDescription')}
+        </ConfirmDialog>
+      )}
     </div>
   );
 };

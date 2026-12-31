@@ -139,6 +139,7 @@ import type { UndoEmojiReactUseCase } from '../useCase/undoEmojiReact.ts';
 import type { UndoLikeUseCase } from '../useCase/undoLike.ts';
 import type { UndoRepostUseCase } from '../useCase/undoRepost.ts';
 import type { UnpublishArticleUseCase } from '../useCase/unpublishArticle.ts';
+import type { UnsubscribeRelayUseCase } from '../useCase/unsubscribeRelay.ts';
 import type { UpdateArticleBodyUseCase } from '../useCase/updateArticleBody.ts';
 import type { UpdateInstanceSettingsUseCase } from '../useCase/updateInstanceSettings.ts';
 import type { UpdateMediaDescriptionUseCase } from '../useCase/updateMediaDescription.ts';
@@ -317,6 +318,7 @@ export type IoriMutesRelaysRuntimePorts = Readonly<{
   createMuteUseCase: CreateMuteUseCase;
   deleteMuteUseCase: DeleteMuteUseCase;
   subscribeRelayUseCase: SubscribeRelayUseCase;
+  unsubscribeRelayUseCase: UnsubscribeRelayUseCase;
   allRelaysResolver: AllRelaysResolver;
   isInstanceAdmin: IsInstanceAdmin;
 }>;

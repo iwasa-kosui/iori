@@ -1,0 +1,1 @@
+ALTER TABLE `relays` ADD `followUri` text;

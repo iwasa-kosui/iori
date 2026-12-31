@@ -11,6 +11,7 @@ import { PostContent } from '../../domain/post/postContent.ts';
 import { PostId } from '../../domain/post/postId.ts';
 import type { Interactor } from '../../domain/postInteraction/postInteractions.ts';
 import type { AllRelaysResolver } from '../../domain/relay/relay.ts';
+import { RelayId } from '../../domain/relay/relayId.ts';
 import type { UserId } from '../../domain/user/userId.ts';
 import type { FetchRemoteContextUseCase } from '../../useCase/fetchRemoteContext.ts';
 import type { FetchRemoteOutboxUseCase } from '../../useCase/fetchRemoteOutbox.ts';
@@ -21,6 +22,7 @@ import type { SendEmojiReactUseCase } from '../../useCase/sendEmojiReact.ts';
 import type { SubscribePushUseCase } from '../../useCase/subscribePush.ts';
 import type { SubscribeRelayUseCase } from '../../useCase/subscribeRelay.ts';
 import type { UndoEmojiReactUseCase } from '../../useCase/undoEmojiReact.ts';
+import type { UnsubscribeRelayUseCase } from '../../useCase/unsubscribeRelay.ts';
 import type { InferUseCaseError } from '../../useCase/useCase.ts';
 import type { Account } from '../mastodon/entities.ts';
 import { toSafeApiUrl } from '../mastodon/safeApiUrl.ts';
@@ -41,6 +43,7 @@ export type WorkerIoriActionsRouterDeps = Readonly<{
   getPostInteractionsUseCase: GetPostInteractionsUseCase;
   listRemoteActorFollowsUseCase: ListRemoteActorFollowsUseCase;
   subscribeRelayUseCase: SubscribeRelayUseCase;
+  unsubscribeRelayUseCase: UnsubscribeRelayUseCase;
   subscribePushUseCase: SubscribePushUseCase;
   allRelaysResolver: AllRelaysResolver;
   isInstanceAdmin: IsInstanceAdmin;
@@ -133,6 +136,7 @@ export const createWorkerIoriActionsRouter = ({
   getPostInteractionsUseCase,
   listRemoteActorFollowsUseCase,
   subscribeRelayUseCase,
+  unsubscribeRelayUseCase,
   subscribePushUseCase,
   allRelaysResolver,
   isInstanceAdmin,
@@ -377,8 +381,22 @@ export const createWorkerIoriActionsRouter = ({
         ctx: createContext(c.req.raw),
       });
       return subscribed.ok
-        ? c.json({ success: true, relay: subscribed.val })
-        : c.json({ error: `Failed to subscribe to relay: ${JSON.stringify(subscribed.err)}` }, 400);
+        ? c.json({ success: true, relay: subscribed.val.relay, follow: subscribed.val.follow })
+        : c.json({
+          error: `Failed to subscribe to relay: ${JSON.stringify(subscribed.err)}`,
+          type: subscribed.err.type,
+        }, 400);
+    })
+    .post('/iori/v1/relays/:relayId/unsubscribe', authn.requireUser(write), async (c) => {
+      if (!await isAdmin(c)) return c.json(forbidden, 403);
+      const relayId = RelayId.parse(c.req.param('relayId'));
+      if (!relayId.ok) return c.json(recordNotFound, 404);
+      const unsubscribed = await unsubscribeRelayUseCase.run({ relayId: relayId.val, ctx: createContext(c.req.raw) });
+      return unsubscribed.ok
+        ? c.json({ success: true, undoFollow: unsubscribed.val.undoFollow })
+        : unsubscribed.err.type === 'RelayNotFoundError'
+        ? c.json(recordNotFound, 404)
+        : c.json({ error: unsubscribed.err.message }, 409);
     })
     .post('/iori/v1/push/subscribe', authn.requireUser(push), async (c) => {
       const userId = getMastodonPrincipal(c)?.userId;
