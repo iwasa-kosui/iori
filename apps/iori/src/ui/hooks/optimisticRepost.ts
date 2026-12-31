@@ -1,6 +1,6 @@
 import type { Status } from '../../adaptor/mastodon/entities.ts';
-import { displayStatus, withReblogged, withUpdatedStatus } from '../api/status.ts';
-import { createLatestToggle, type LatestToggle } from './latestToggle.ts';
+import { displayStatus, withReblogged, withRepostOf } from '../api/status.ts';
+import { createLatestToggle, type LatestToggle, type ToggleOutcome } from './latestToggle.ts';
 
 type StatusUpdater = (
   postId: string,
@@ -19,12 +19,6 @@ export const withOptimisticRepost = (status: Status, reposted: boolean): Status 
   return flagged.reblog === null
     ? withRebloggedCountDelta(flagged, delta)
     : { ...flagged, reblog: withRebloggedCountDelta(flagged.reblog, delta) };
-};
-
-export const withRestoredRepost = (current: Status, before: Status): Status => {
-  const { reblogged, reblogs_count } = displayStatus(before);
-  if (current.reblog === null) return { ...current, reblogged, reblogs_count };
-  return { ...current, reblogged, reblog: { ...current.reblog, reblogged, reblogs_count } };
 };
 
 export const runOptimisticRepost = async ({
@@ -46,8 +40,8 @@ export const runOptimisticRepost = async ({
   updateThreadPost?: StatusUpdater;
   refreshTimeline: () => Promise<void>;
   onRepostUndone?: (original: Status) => void;
-  toggle?: LatestToggle;
-}>): Promise<void> => {
+  toggle?: LatestToggle<Status>;
+}>): Promise<ToggleOutcome> => {
   let beforeTimeline: Status | undefined;
   let beforeThread: Status | undefined;
   const apply = (value: boolean) => {
@@ -60,17 +54,17 @@ export const runOptimisticRepost = async ({
       return withOptimisticRepost(status, value);
     });
   };
-  await toggle(postId, reposted, {
+  return toggle(postId, reposted, {
     apply,
     revert: (confirmed) => {
       if (confirmed === reposted) return apply(confirmed);
       const timelineBefore = beforeTimeline;
       if (timelineBefore !== undefined) {
-        updateTimelineItem?.(postId, (status) => withRestoredRepost(status, timelineBefore));
+        updateTimelineItem?.(postId, (status) => withRepostOf(status, timelineBefore));
       }
       const threadBefore = beforeThread;
       if (threadBefore !== undefined) {
-        updateThreadPost?.(postId, (status) => withRestoredRepost(status, threadBefore));
+        updateThreadPost?.(postId, (status) => withRepostOf(status, threadBefore));
       }
     },
     send: (value) => (value ? reblog : unreblog)(postId),
@@ -79,7 +73,7 @@ export const runOptimisticRepost = async ({
       // リポストの応答は自分のリポストで、取り消しの応答は元の投稿
       const original = value ? result.reblog : result;
       const applyResult = (status: Status) =>
-        original === null ? withReblogged(status, value) : withUpdatedStatus(status, original);
+        original === null ? withReblogged(status, value) : withRepostOf(status, original);
       updateTimelineItem?.(postId, applyResult);
       updateThreadPost?.(postId, applyResult);
       if (!value) onRepostUndone?.(result);

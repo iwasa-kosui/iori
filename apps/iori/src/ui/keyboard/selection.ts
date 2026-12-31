@@ -1,27 +1,35 @@
 export type Selection =
   | Readonly<{ kind: 'none' }>
   // order は、選択中の項目が消えたときの移し先を決めるために持つ
-  | Readonly<{ kind: 'selected'; id: string; order: readonly string[] }>;
+  | Readonly<{ kind: 'selected'; id: string; postId: string; order: readonly string[] }>;
 
 const none = { kind: 'none' } as Selection;
 
-const of = (id: string, order: readonly string[]): Selection => ({ kind: 'selected', id, order });
+const of = (id: string, order: readonly string[], postId = id): Selection => ({ kind: 'selected', id, postId, order });
 
 export const Selection = {
   none,
   of,
-  reconcile: (selection: Selection, ids: readonly string[]): Selection => {
+  reconcile: (
+    selection: Selection,
+    ids: readonly string[],
+    postIdOf: (id: string) => string = (id) => id,
+  ): Selection => {
     if (selection.kind === 'none') return none;
-    if (ids.includes(selection.id)) return of(selection.id, ids);
+    const selected = (id: string) => of(id, ids, postIdOf(id));
+    if (ids.includes(selection.id)) return selected(selection.id);
+    const samePost = ids.filter((id) => postIdOf(id) === selection.postId);
+    const replaced = samePost.find((id) => !selection.order.includes(id)) ?? samePost[0];
+    if (replaced !== undefined) return selected(replaced);
     const index = selection.order.indexOf(selection.id);
     const survives = (id: string) => ids.includes(id);
     const next = selection.order.slice(index + 1).find(survives)
       ?? selection.order.slice(0, index).reverse().find(survives);
-    return next === undefined ? none : of(next, ids);
+    return next === undefined ? none : selected(next);
   },
 } as const;
 
-export type ItemBox = Readonly<{ id: string; top: number; bottom: number }>;
+export type ItemBox = Readonly<{ id: string; postId?: string; top: number; bottom: number }>;
 
 export type Viewport = Readonly<{ top: number; bottom: number }>;
 

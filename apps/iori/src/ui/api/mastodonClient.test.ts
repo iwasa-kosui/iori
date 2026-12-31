@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { Status } from '../../adaptor/mastodon/entities.ts';
+import { createLatestToggle, onPageLeave } from '../hooks/latestToggle.ts';
 import {
   blueskyFailureMessage,
   failureMessage,
+  favourite,
   fetchHomeTimeline,
   fetchRelationshipOrSignedOut,
   fetchRemoteFollows,
@@ -12,13 +15,21 @@ import {
   isUnauthorizedError,
   isUnprocessableError,
   likeBlueskyPost,
+  likeBlueskyPostByUri,
   parseLinkHeader,
   parseRetryAfter,
   quoteBlueskyPost,
   reblog,
   replyToBlueskyPost,
   replyToBlueskyPostByUri,
+  repostBlueskyPost,
+  repostBlueskyPostByUri,
   summarizeTimeline,
+  undoRepostBlueskyPost,
+  undoRepostBlueskyPostByUri,
+  unfavourite,
+  unlikeBlueskyPost,
+  unlikeBlueskyPostByUri,
   updateProfile,
   uploadMedia,
 } from './mastodonClient.ts';
@@ -173,7 +184,7 @@ describe('mastodon client requests', () => {
 
     expect(isUnprocessableError(error)).toBe(true);
     expect((error as Error).message).toBe('Validation failed: Reblog of this status is not allowed');
-    expect(failureMessage('リポスト', error)).toBe('リポストに失敗しました。もう一度お試しください。');
+    expect(failureMessage('リポスト', error)).toBe('リポストに失敗しました。');
   });
 
   it('uses the login message for a Bluesky like that failed to log in, and keeps the generic message otherwise', async () => {
@@ -201,6 +212,46 @@ describe('mastodon client requests', () => {
 
     const [, init] = (fetchMock.mock.calls as unknown[][])[0] as [string, RequestInit];
     expect(JSON.parse(init.body as string)).toEqual(base);
+  });
+
+  it('ページを離れるとき、まだ送っていないいいねの取り消しを keepalive で送る', () => {
+    const page = new EventTarget();
+    vi.stubGlobal('window', page);
+    const fetchMock = vi.fn((_url: string, _init: RequestInit) => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetchMock);
+    const toggle = createLatestToggle<Status>(onPageLeave);
+    const task = {
+      apply: () => {},
+      revert: () => {},
+      send: (value: boolean) => (value ? favourite : unfavourite)('p1'),
+      commit: () => {},
+    };
+    void toggle('p1', true, task);
+    void toggle('p1', false, task);
+
+    page.dispatchEvent(new Event('pagehide'));
+
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, init.keepalive])).toEqual([
+      ['/api/v1/statuses/p1/favourite', true],
+      ['/api/v1/statuses/p1/unfavourite', true],
+    ]);
+  });
+
+  it.each([
+    ['いいね', () => likeBlueskyPost('f1')],
+    ['いいねの取り消し', () => unlikeBlueskyPost('f1')],
+    ['uri でのいいね', () => likeBlueskyPostByUri('at://x')],
+    ['uri でのいいねの取り消し', () => unlikeBlueskyPostByUri('at://x')],
+    ['リポスト', () => repostBlueskyPost('f1')],
+    ['リポストの取り消し', () => undoRepostBlueskyPost('f1')],
+    ['uri でのリポスト', () => repostBlueskyPostByUri('at://x')],
+    ['uri でのリポストの取り消し', () => undoRepostBlueskyPostByUri('at://x')],
+  ])('Bluesky の%sは、ページを離れても送り切る', async (_name, send) => {
+    const fetchMock = stubFetch(jsonResponse({}));
+
+    await send();
+
+    expect((fetchMock.mock.calls as unknown[][])[0]?.[1]).toMatchObject({ keepalive: true });
   });
 
   it('carries Retry-After on a 429 from the summary request', async () => {

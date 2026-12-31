@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'hono/jsx';
+import { useCallback } from 'hono/jsx';
 
 import type {
   IoriBlueskyRepostResponse,
@@ -12,9 +12,13 @@ import {
   undoRepostBlueskyPostByUri,
 } from '../api/mastodonClient.ts';
 import { showToast } from '../components/toast.ts';
-import { createLatestToggle, type LatestToggle } from './latestToggle.ts';
+import { createLatestToggle, onPageLeave } from './latestToggle.ts';
 import type { BlueskyItemsUpdater } from './optimisticBlueskyLike.ts';
 import { runOptimisticBlueskyRepost } from './optimisticBlueskyRepost.ts';
+import { repostActionLabel, toggleFailureMessage } from './toggleFailure.ts';
+
+// 画面を移っても送信の順番を保つため、フックの外に置く
+const repostToggle = createLatestToggle<Readonly<{ reposted: boolean }>>(onPageLeave);
 
 export type UseBlueskyRepostReturn = Readonly<{
   repost: (item: IoriBlueskyTimelineItemBody) => Promise<void>;
@@ -40,27 +44,22 @@ export const useBlueskyRepost = (
   updateItems: BlueskyItemsUpdater,
   requests: BlueskyRepostRequests = FEED_ITEM_REQUESTS,
 ): UseBlueskyRepostReturn => {
-  const toggleRef = useRef<LatestToggle>(null);
-  const toggle = () => (toggleRef.current ??= createLatestToggle());
-
   const run = useCallback(
     async (item: IoriBlueskyTimelineItemBody, reposted: boolean) => {
       const send = (value: boolean) => () => (value ? requests.repost(item) : requests.undoRepost(item));
-      try {
-        await runOptimisticBlueskyRepost({
-          feedItemId: item.feedItemId,
-          uri: item.uri,
-          reposted,
-          request: send(reposted),
-          reverseRequest: send(!reposted),
-          updateItems,
-          toggle: toggle(),
-        });
-      } catch (error) {
-        const action = reposted ? 'リポスト' : 'リポストの取り消し';
-        console.error(`Failed: ${action}`, error);
-        showToast(blueskyFailureMessage(action, error), 'error');
-      }
+      const outcome = await runOptimisticBlueskyRepost({
+        feedItemId: item.feedItemId,
+        uri: item.uri,
+        reposted,
+        request: send(reposted),
+        reverseRequest: send(!reposted),
+        updateItems,
+        toggle: repostToggle,
+      });
+      const message = toggleFailureMessage(outcome, repostActionLabel, blueskyFailureMessage);
+      if (message === undefined) return;
+      console.error('Failed to toggle the Bluesky repost:', outcome);
+      showToast(message, 'error');
     },
     [updateItems, requests],
   );

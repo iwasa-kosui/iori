@@ -117,8 +117,8 @@ export const TimelineProvider: FC<PropsWithChildren> = ({ children }) => {
 
   const pullToRefresh = usePullToRefresh({
     onRefresh: async () => {
-      const [count] = await Promise.all([timeline.refresh(), blueskyStatus.reload()]);
-      return count;
+      const [result] = await Promise.all([timeline.refresh(), blueskyStatus.reload()]);
+      return result;
     },
   });
 

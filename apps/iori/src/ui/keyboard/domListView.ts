@@ -2,6 +2,7 @@ import {
   ACTION_ATTRIBUTE,
   BOTTOM_BAR_ATTRIBUTE,
   ITEM_ATTRIBUTE,
+  POST_ATTRIBUTE,
   SELECTED_ATTRIBUTE,
   TOP_BAR_ATTRIBUTE,
 } from './attributes.ts';
@@ -40,7 +41,7 @@ export const domListView: ListView = {
   boxes: () =>
     itemElements().map(({ id, element }) => {
       const { top, bottom } = element.getBoundingClientRect();
-      return { id, top, bottom };
+      return { id, postId: element.getAttribute(POST_ATTRIBUTE) ?? undefined, top, bottom };
     }),
   viewport: () => ({
     top: Math.max(MARGIN, ...shownRects(TOP_BAR_ATTRIBUTE).map((rect) => rect.bottom + MARGIN)),

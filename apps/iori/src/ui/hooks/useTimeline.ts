@@ -8,7 +8,6 @@ import {
   fetchHomeTimeline,
   fetchVerifyCredentials,
   HOME_TIMELINE_PAGE_LIMIT,
-  isMastodonApiError,
   isUnauthorizedError,
 } from '../api/mastodonClient.ts';
 import { writeMeCache } from '../api/pageCache.ts';
@@ -19,6 +18,7 @@ import {
   updateStatusesByPostId,
   withRepostUndone,
 } from '../api/status.ts';
+import { showToast } from '../components/toast.ts';
 import { currentGeneration, isStaleGeneration, startGeneration } from './generation.ts';
 import {
   type BlueskyCursor,
@@ -33,6 +33,7 @@ import { clearHomeSnapshot, type HomeSnapshot } from './homeSnapshot.ts';
 import { canStartLoadMore, isCurrentCursor } from './loadMoreGuard.ts';
 import type { BlueskyItemsUpdater } from './optimisticBlueskyLike.ts';
 import { prependUniqueById } from './prependUnique.ts';
+import type { RefreshResult } from './pullGesture.ts';
 import {
   initialTimelineState,
   readTimelineCache,
@@ -40,7 +41,7 @@ import {
   stateAfterFirstPageFailure,
   writeTimelineCache,
 } from './timelineCache.ts';
-import { stateAfterFetchFailure } from './timelineFailure.ts';
+import { planFirstPageFailure, stateAfterFetchFailure } from './timelineFailure.ts';
 
 const ACCOUNT_LIST_LIMIT = 80;
 
@@ -66,9 +67,9 @@ type StatusUpdater = (
 export type UseTimelineReturn = Readonly<{
   state: TimelineState;
   loadMore: (maxId: string) => Promise<void>;
-  /** 最新側を取得する。戻り値は先頭に追加された件数（置き換え・失敗時は undefined）。 */
-  reload: () => Promise<number | undefined>;
-  refresh: () => Promise<number | undefined>;
+  /** 最新側を取得する。 */
+  reload: () => Promise<RefreshResult>;
+  refresh: () => Promise<RefreshResult>;
   isRefreshing: boolean;
   isLoadingMore: boolean;
   isFirstPageSettled: boolean;
@@ -99,7 +100,6 @@ export const useTimeline = (snapshot?: HomeSnapshot): UseTimelineReturn => {
   const [blueskyLoadFailed, setBlueskyLoadFailed] = useState(false);
   const isLoadingMoreRef = useRef(false);
   const isReloadingRef = useRef(state.status === 'success');
-  const isShowingCacheRef = useRef(state.status === 'success');
   const nextMaxIdRef = useRef<string | undefined>(state.status === 'success' ? state.data.nextMaxId : undefined);
   const blueskyCursorRef = useRef<BlueskyCursor | undefined>(
     state.status === 'success' ? state.data.bluesky.cursor : undefined,
@@ -146,7 +146,6 @@ export const useTimeline = (snapshot?: HomeSnapshot): UseTimelineReturn => {
         blueskyResult.status === 'fulfilled' ? blueskyResult.value : undefined,
       );
       isReloadingRef.current = false;
-      isShowingCacheRef.current = false;
       nextMaxIdRef.current = paging.nextMaxId;
       blueskyCursorRef.current = paging.bluesky.cursor;
       writeMeCache(me);
@@ -167,7 +166,7 @@ export const useTimeline = (snapshot?: HomeSnapshot): UseTimelineReturn => {
   );
 
   const loadFirstPage = useCallback(
-    async (isManualRefresh: boolean): Promise<number | undefined> => {
+    async (isManualRefresh: boolean): Promise<RefreshResult> => {
       const generation = startGeneration(generationRef);
       isLoadingMoreRef.current = false;
       setIsLoadingMore(false);
@@ -191,7 +190,6 @@ export const useTimeline = (snapshot?: HomeSnapshot): UseTimelineReturn => {
         const blueskyPage = blueskyResult.status === 'fulfilled' ? blueskyResult.value : undefined;
         const bluesky = blueskySourceOf(blueskyPage);
         isReloadingRef.current = false;
-        isShowingCacheRef.current = false;
         nextMaxIdRef.current = page.nextMaxId;
         blueskyCursorRef.current = bluesky.cursor;
         writeTimelineCache(page, me, blueskyPage);
@@ -210,22 +208,19 @@ export const useTimeline = (snapshot?: HomeSnapshot): UseTimelineReturn => {
           clearAllCache();
           clearHomeSnapshot();
         }
-        if (!isManualRefresh) {
-          const showingCache = isShowingCacheRef.current === true;
-          if (!showingCache || isUnauthorized) {
-            nextMaxIdRef.current = undefined;
-            blueskyCursorRef.current = undefined;
-            isShowingCacheRef.current = false;
-          }
-          setState((prev) => stateAfterFirstPageFailure(prev, showingCache, isUnauthorized, errorMessage(error)));
-        } else if (isMastodonApiError(error)) {
+        console.error('Failed to load the timeline:', error);
+        const { keepsTimeline, notice } = planFirstPageFailure(
+          stateRef.current ?? { status: 'loading' },
+          isManualRefresh,
+          error,
+        );
+        if (!keepsTimeline) {
           nextMaxIdRef.current = undefined;
           blueskyCursorRef.current = undefined;
-          setState({ status: 'error', error: error.message });
-        } else {
-          console.error('Failed to refresh:', error);
         }
-        return undefined;
+        setState((prev) => stateAfterFirstPageFailure(prev, keepsTimeline, isUnauthorized, errorMessage(error)));
+        if (notice !== undefined) showToast(notice, 'error');
+        return 'failed';
       }
     },
     [loadAccountLists, loadNewer],

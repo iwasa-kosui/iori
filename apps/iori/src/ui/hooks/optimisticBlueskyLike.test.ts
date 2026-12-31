@@ -104,7 +104,7 @@ describe('runOptimisticBlueskyLike', () => {
     expect(list.get().map((entry) => entry.liked)).toEqual([false, false, false]);
   });
 
-  it('失敗したら押す前の表示に戻し、エラーを投げ直す', async () => {
+  it('失敗したら押す前の表示に戻し、失敗した値を返す', async () => {
     const list = createItems([item('plain', POST, true), item('repost', POST, true), item('o', OTHER, false)]);
     const failure = new Error('502');
 
@@ -116,7 +116,7 @@ describe('runOptimisticBlueskyLike', () => {
         throw failure;
       },
       updateItems: list.update,
-    })).rejects.toBe(failure);
+    })).resolves.toEqual({ kind: 'failed', value: false, error: failure });
 
     expect(list.get().map((entry) => entry.liked)).toEqual([true, true, false]);
   });
@@ -134,7 +134,7 @@ describe('runOptimisticBlueskyLike', () => {
     });
     list.update((current) => [...current, item('late', POST, true)]);
     pending.reject(new Error('502'));
-    await done.catch(() => undefined);
+    await done;
 
     expect(list.get().map((entry) => [entry.feedItemId, entry.liked])).toEqual([['plain', false], ['late', true]]);
   });

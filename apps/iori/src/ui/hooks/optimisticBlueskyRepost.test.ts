@@ -108,7 +108,7 @@ describe('runOptimisticBlueskyRepost', () => {
     expect(list.get().map((entry) => entry.reposted)).toEqual([false, false, false]);
   });
 
-  it('失敗したら押す前の表示に戻し、エラーを投げ直す', async () => {
+  it('失敗したら押す前の表示に戻し、失敗した値を返す', async () => {
     const list = createItems([item('plain', POST, true), item('repost', POST, true), item('o', OTHER, false)]);
     const failure = new Error('502');
 
@@ -120,7 +120,7 @@ describe('runOptimisticBlueskyRepost', () => {
         throw failure;
       },
       updateItems: list.update,
-    })).rejects.toBe(failure);
+    })).resolves.toEqual({ kind: 'failed', value: false, error: failure });
 
     expect(list.get().map((entry) => entry.reposted)).toEqual([true, true, false]);
   });
@@ -138,7 +138,7 @@ describe('runOptimisticBlueskyRepost', () => {
     });
     list.update((current) => [...current, item('late', POST, true)]);
     pending.reject(new Error('502'));
-    await done.catch(() => undefined);
+    await done;
 
     expect(list.get().map((entry) => [entry.feedItemId, entry.reposted])).toEqual([
       ['plain', false],

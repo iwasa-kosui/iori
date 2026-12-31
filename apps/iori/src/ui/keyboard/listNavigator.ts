@@ -23,10 +23,9 @@ export type ListNavigator = Readonly<{
 export const createListNavigator = (view: ListView): ListNavigator => {
   let selection = Selection.none;
 
-  const ids = () => view.boxes().map((box) => box.id);
-
   const select = (id: string, align: boolean) => {
-    selection = Selection.of(id, ids());
+    const boxes = view.boxes();
+    selection = Selection.of(id, boxes.map((box) => box.id), boxes.find((box) => box.id === id)?.postId);
     view.mark(id, true);
     const box = view.boxes().find((item) => item.id === id);
     if (align && box !== undefined) view.scrollBy(box.top - view.viewport().top);
@@ -68,7 +67,9 @@ export const createListNavigator = (view: ListView): ListNavigator => {
     },
     sync: () => {
       if (selection.kind === 'none') return;
-      selection = Selection.reconcile(selection, ids());
+      const boxes = view.boxes();
+      const postIds = new Map(boxes.map((box) => [box.id, box.postId ?? box.id]));
+      selection = Selection.reconcile(selection, boxes.map((box) => box.id), (id) => postIds.get(id) ?? id);
       if (selection.kind === 'none') view.unmark();
       else view.mark(selection.id, false);
     },

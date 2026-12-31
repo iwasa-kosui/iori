@@ -26,6 +26,26 @@ describe('Selection', () => {
     expect(Selection.reconcile(selected, ['a'])).toMatchObject({ id: 'a' });
   });
 
+  describe('自分のリポストを取り消したとき', () => {
+    const postIdOf = (id: string) => id.startsWith('r') ? 'b' : id;
+    const repost = Selection.of('r1', ['a', 'r1', 'c'], 'b');
+
+    it('元の投稿の行に置き換わったら、その行を選び続ける', () => {
+      expect(Selection.reconcile(repost, ['a', 'b', 'c'], postIdOf)).toMatchObject({ id: 'b', postId: 'b' });
+    });
+
+    it('行が消えたら、同じ投稿の別の行に移す', () => {
+      const listed = Selection.of('r1', ['a', 'r1', 'c', 'r2'], 'b');
+
+      expect(Selection.reconcile(listed, ['a', 'c', 'r2'], postIdOf)).toMatchObject({ id: 'r2', postId: 'b' });
+    });
+  });
+
+  it('自分のリポストの行が先頭に入っても、選んでいる行は変えない', () => {
+    expect(Selection.reconcile(selected, ['r1', 'a', 'b', 'c'], (id) => id === 'r1' ? 'b' : id))
+      .toMatchObject({ id: 'b' });
+  });
+
   it('残る投稿が無ければ選択を外す', () => {
     expect(Selection.reconcile(selected, ['y', 'z'])).toEqual(Selection.none);
   });

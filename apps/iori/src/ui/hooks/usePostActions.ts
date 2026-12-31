@@ -19,10 +19,15 @@ import {
 import { withPoll, withUpdatedStatus } from '../api/status.ts';
 import { confirmDialog } from '../components/askConfirmation.tsx';
 import { showToast } from '../components/toast.ts';
-import { createLatestToggle, type LatestToggle } from './latestToggle.ts';
+import { createLatestToggle, onPageLeave } from './latestToggle.ts';
 import { runOptimisticBookmark } from './optimisticBookmark.ts';
 import { runExclusive, runOptimisticFavourite } from './optimisticFavourite.ts';
 import { runOptimisticRepost } from './optimisticRepost.ts';
+import { likeActionLabel, repostActionLabel, toggleFailureMessage } from './toggleFailure.ts';
+
+// 画面を移っても送信の順番を保つため、フックの外に置く
+const favouriteToggle = createLatestToggle<Status>(onPageLeave);
+const repostToggle = createLatestToggle<Status>(onPageLeave);
 
 export type StatusUpdater = (
   postId: string,
@@ -75,30 +80,24 @@ export const usePostActions = ({
   const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
   const [emojiReactingPostId, setEmojiReactingPostId] = useState<string | null>(null);
   const [myReactions, setMyReactions] = useState<Map<string, string[]>>(new Map());
-  const favouriteToggleRef = useRef<LatestToggle>(null);
-  const favouriteToggle = () => (favouriteToggleRef.current ??= createLatestToggle());
-  const repostToggleRef = useRef<LatestToggle>(null);
-  const repostToggle = () => (repostToggleRef.current ??= createLatestToggle());
   const bookmarkInFlightRef = useRef<Set<string>>(null);
   const bookmarkInFlight = () => (bookmarkInFlightRef.current ??= new Set<string>());
 
   const setLiked = useCallback(
     async (postId: string, favourited: boolean) => {
-      try {
-        await runOptimisticFavourite({
-          postId,
-          favourited,
-          request: favourited ? favourite : unfavourite,
-          reverseRequest: favourited ? unfavourite : favourite,
-          updateTimelineItem,
-          updateThreadPost,
-          toggle: favouriteToggle(),
-        });
-      } catch (error) {
-        const action = favourited ? 'いいね' : 'いいねの取り消し';
-        console.error(`Failed: ${action}`, error);
-        showToast(failureMessage(action, error), 'error');
-      }
+      const outcome = await runOptimisticFavourite({
+        postId,
+        favourited,
+        request: favourited ? favourite : unfavourite,
+        reverseRequest: favourited ? unfavourite : favourite,
+        updateTimelineItem,
+        updateThreadPost,
+        toggle: favouriteToggle,
+      });
+      const message = toggleFailureMessage(outcome, likeActionLabel, failureMessage);
+      if (message === undefined) return;
+      console.error('Failed to toggle the favourite:', outcome);
+      showToast(message, 'error');
     },
     [updateTimelineItem, updateThreadPost],
   );
@@ -145,23 +144,21 @@ export const usePostActions = ({
 
   const setReposted = useCallback(
     async (postId: string, reposted: boolean) => {
-      try {
-        await runOptimisticRepost({
-          postId,
-          reposted,
-          reblog,
-          unreblog,
-          updateTimelineItem: updateRepostedItem,
-          updateThreadPost,
-          refreshTimeline,
-          onRepostUndone,
-          toggle: repostToggle(),
-        });
-      } catch (error) {
-        const action = reposted ? 'リポスト' : 'リポストの取り消し';
-        console.error(`Failed: ${action}`, error);
-        showToast(failureMessage(action, error), 'error');
-      }
+      const outcome = await runOptimisticRepost({
+        postId,
+        reposted,
+        reblog,
+        unreblog,
+        updateTimelineItem: updateRepostedItem,
+        updateThreadPost,
+        refreshTimeline,
+        onRepostUndone,
+        toggle: repostToggle,
+      });
+      const message = toggleFailureMessage(outcome, repostActionLabel, failureMessage);
+      if (message === undefined) return;
+      console.error('Failed to toggle the repost:', outcome);
+      showToast(message, 'error');
     },
     [refreshTimeline, updateThreadPost, updateRepostedItem, onRepostUndone],
   );

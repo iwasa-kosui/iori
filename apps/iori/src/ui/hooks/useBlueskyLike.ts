@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'hono/jsx';
+import { useCallback } from 'hono/jsx';
 
 import type {
   IoriBlueskyLikeResponse,
@@ -12,9 +12,13 @@ import {
   unlikeBlueskyPostByUri,
 } from '../api/mastodonClient.ts';
 import { showToast } from '../components/toast.ts';
-import { createLatestToggle, type LatestToggle } from './latestToggle.ts';
+import { createLatestToggle, onPageLeave } from './latestToggle.ts';
 import type { BlueskyItemsUpdater } from './optimisticBlueskyLike.ts';
 import { runOptimisticBlueskyLike } from './optimisticBlueskyLike.ts';
+import { likeActionLabel, toggleFailureMessage } from './toggleFailure.ts';
+
+// 画面を移っても送信の順番を保つため、フックの外に置く
+const likeToggle = createLatestToggle<Readonly<{ liked: boolean }>>(onPageLeave);
 
 export type UseBlueskyLikeReturn = Readonly<{
   like: (item: IoriBlueskyTimelineItemBody) => Promise<void>;
@@ -40,27 +44,22 @@ export const useBlueskyLike = (
   updateItems: BlueskyItemsUpdater,
   requests: BlueskyLikeRequests = FEED_ITEM_REQUESTS,
 ): UseBlueskyLikeReturn => {
-  const toggleRef = useRef<LatestToggle>(null);
-  const toggle = () => (toggleRef.current ??= createLatestToggle());
-
   const run = useCallback(
     async (item: IoriBlueskyTimelineItemBody, liked: boolean) => {
       const send = (value: boolean) => () => (value ? requests.like(item) : requests.unlike(item));
-      try {
-        await runOptimisticBlueskyLike({
-          feedItemId: item.feedItemId,
-          uri: item.uri,
-          liked,
-          request: send(liked),
-          reverseRequest: send(!liked),
-          updateItems,
-          toggle: toggle(),
-        });
-      } catch (error) {
-        const action = liked ? 'いいね' : 'いいねの取り消し';
-        console.error(`Failed: ${action}`, error);
-        showToast(blueskyFailureMessage(action, error), 'error');
-      }
+      const outcome = await runOptimisticBlueskyLike({
+        feedItemId: item.feedItemId,
+        uri: item.uri,
+        liked,
+        request: send(liked),
+        reverseRequest: send(!liked),
+        updateItems,
+        toggle: likeToggle,
+      });
+      const message = toggleFailureMessage(outcome, likeActionLabel, blueskyFailureMessage);
+      if (message === undefined) return;
+      console.error('Failed to toggle the Bluesky like:', outcome);
+      showToast(message, 'error');
     },
     [updateItems, requests],
   );

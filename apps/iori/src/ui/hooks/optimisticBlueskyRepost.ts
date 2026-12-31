@@ -1,5 +1,5 @@
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
-import { createLatestToggle, type LatestToggle } from './latestToggle.ts';
+import { createLatestToggle, type LatestToggle, type ToggleOutcome } from './latestToggle.ts';
 import type { BlueskyItemsUpdater } from './optimisticBlueskyLike.ts';
 
 type BlueskyItems = readonly IoriBlueskyTimelineItemBody[];
@@ -32,8 +32,8 @@ export const runOptimisticBlueskyRepost = async ({
   request: (feedItemId: string) => Promise<Readonly<{ reposted: boolean }>>;
   reverseRequest?: (feedItemId: string) => Promise<Readonly<{ reposted: boolean }>>;
   updateItems: BlueskyItemsUpdater;
-  toggle?: LatestToggle;
-}>): Promise<void> => {
+  toggle?: LatestToggle<Readonly<{ reposted: boolean }>>;
+}>): Promise<ToggleOutcome> => {
   const before = new Map<string, boolean>();
   const apply = (value: boolean) =>
     updateItems((items) => {
@@ -42,7 +42,7 @@ export const runOptimisticBlueskyRepost = async ({
       }
       return withBlueskyReposted(items, uri, value);
     });
-  await toggle(uri, reposted, {
+  return toggle(uri, reposted, {
     apply,
     revert: (confirmed) =>
       confirmed === reposted

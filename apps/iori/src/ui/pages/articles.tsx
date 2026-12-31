@@ -2,7 +2,7 @@ import { useEffect, useState } from 'hono/jsx';
 import { render } from 'hono/jsx/dom';
 
 import type { Article } from '../../domain/article/article.ts';
-import { ARTICLES_URL, failureMessage, japaneseMessageOr } from '../api/mastodonClient.ts';
+import { ARTICLES_URL, failureMessage, toApiError } from '../api/mastodonClient.ts';
 import { keepsCachedView } from '../api/pageCache.ts';
 import { clearAllCache, readCache, writeCache } from '../api/responseCache.ts';
 import { confirmDialog } from '../components/askConfirmation.tsx';
@@ -103,20 +103,15 @@ const ArticlesPage = () => {
       const res = await fetch(`/api/iori/v1/articles/${articleId}/publish`, {
         method: 'POST',
       });
+      if (!res.ok) throw await toApiError(res);
       const data = await res.json();
-
-      if ('error' in data) {
-        console.error('Failed to publish the article:', data.error);
-        showToast(japaneseMessageOr(data.error, '公開に失敗しました。もう一度お試しください。'), 'error');
-      } else {
-        setArticles((prev) =>
-          prev.map((a) =>
-            a.articleId === articleId
-              ? { ...data.article, authorUsername: a.authorUsername, isPublishing: false }
-              : a
-          )
-        );
-      }
+      setArticles((prev) =>
+        prev.map((a) =>
+          a.articleId === articleId
+            ? { ...data.article, authorUsername: a.authorUsername, isPublishing: false }
+            : a
+        )
+      );
     } catch (err) {
       console.error('Failed to publish the article:', err);
       showToast(failureMessage('公開', err), 'error');
@@ -132,20 +127,15 @@ const ArticlesPage = () => {
       const res = await fetch(`/api/iori/v1/articles/${articleId}/unpublish`, {
         method: 'POST',
       });
+      if (!res.ok) throw await toApiError(res);
       const data = await res.json();
-
-      if ('error' in data) {
-        console.error('Failed to unpublish the article:', data.error);
-        showToast(japaneseMessageOr(data.error, '非公開への変更に失敗しました。もう一度お試しください。'), 'error');
-      } else {
-        setArticles((prev) =>
-          prev.map((a) =>
-            a.articleId === articleId
-              ? { ...data.article, authorUsername: a.authorUsername, isUnpublishing: false }
-              : a
-          )
-        );
-      }
+      setArticles((prev) =>
+        prev.map((a) =>
+          a.articleId === articleId
+            ? { ...data.article, authorUsername: a.authorUsername, isUnpublishing: false }
+            : a
+        )
+      );
     } catch (err) {
       console.error('Failed to unpublish the article:', err);
       showToast(failureMessage('非公開への変更', err), 'error');
@@ -163,14 +153,8 @@ const ArticlesPage = () => {
       const res = await fetch(`/api/iori/v1/articles/${articleId}`, {
         method: 'DELETE',
       });
-      const data = await res.json();
-
-      if ('error' in data) {
-        console.error('Failed to delete the article:', data.error);
-        showToast(japaneseMessageOr(data.error, '削除に失敗しました。もう一度お試しください。'), 'error');
-      } else {
-        setArticles((prev) => prev.filter((a) => a.articleId !== articleId));
-      }
+      if (!res.ok) throw await toApiError(res);
+      setArticles((prev) => prev.filter((a) => a.articleId !== articleId));
     } catch (err) {
       console.error('Failed to delete the article:', err);
       showToast(failureMessage('削除', err), 'error');
@@ -199,19 +183,14 @@ const ArticlesPage = () => {
           title: newArticleTitle.trim(),
         }),
       });
+      if (!res.ok) throw await toApiError(res);
       const data = await res.json();
-
-      if ('error' in data) {
-        console.error('Failed to create the article:', data.error);
-        setCreateError(japaneseMessageOr(data.error, '作成に失敗しました。もう一度お試しください。'));
-      } else {
-        setArticles((
-          prev,
-        ) => [{ ...(data.article as ArticleWithStatus), authorUsername: authorUsername ?? undefined }, ...prev]);
-        setShowCreateModal(false);
-        setNewArticlePostId('');
-        setNewArticleTitle('');
-      }
+      setArticles((
+        prev,
+      ) => [{ ...(data.article as ArticleWithStatus), authorUsername: authorUsername ?? undefined }, ...prev]);
+      setShowCreateModal(false);
+      setNewArticlePostId('');
+      setNewArticleTitle('');
     } catch (err) {
       console.error('Failed to create the article:', err);
       setCreateError(failureMessage('作成', err));

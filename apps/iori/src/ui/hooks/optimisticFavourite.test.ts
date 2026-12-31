@@ -101,7 +101,7 @@ describe('runOptimisticFavourite', () => {
     await running;
   });
 
-  it('replaces the item with the server status on success', async () => {
+  it('takes the favourite fields from the server status on success', async () => {
     const timeline = createTimeline(status('p1', { favourites_count: 2 }));
     const pending = deferred<Status>();
     const updateThreadPost = vi.fn();
@@ -117,11 +117,11 @@ describe('runOptimisticFavourite', () => {
     pending.resolve(server);
     await running;
 
-    expect(timeline.get()).toBe(server);
+    expect(timeline.get()).toEqual(server);
     expect(updateThreadPost).toHaveBeenCalledTimes(2);
   });
 
-  it('restores the value saved before the press and rethrows when the request rejects', async () => {
+  it('restores the value saved before the press and returns the failure when the request rejects', async () => {
     const before = status('p1', { favourites_count: 2 });
     const timeline = createTimeline(before);
     const failure = new Error('network');
@@ -135,7 +135,7 @@ describe('runOptimisticFavourite', () => {
         updateTimelineItem: timeline.update,
         updateThreadPost,
       }),
-    ).rejects.toBe(failure);
+    ).resolves.toEqual({ kind: 'failed', value: true, error: failure });
 
     expect(timeline.get()).toEqual(before);
     expect(updateThreadPost).toHaveBeenCalledTimes(1);
@@ -155,7 +155,7 @@ describe('runOptimisticFavourite', () => {
         updateTimelineItem: timeline.update,
         updateThreadPost: thread.update,
       }),
-    ).rejects.toThrow('network');
+    ).resolves.toMatchObject({ kind: 'failed', value: true });
 
     expect(timeline.get()).toEqual(timelineBefore);
     expect(thread.get()).toEqual(threadBefore);
@@ -174,7 +174,7 @@ describe('runOptimisticFavourite', () => {
     timeline.update('p1', (current) => ({ ...current, reblogs_count: 4 }));
 
     pending.reject(new Error('network'));
-    await expect(running).rejects.toThrow('network');
+    await expect(running).resolves.toMatchObject({ kind: 'failed', value: true });
 
     expect(timeline.get().reblogs_count).toBe(4);
     expect(timeline.get().favourited).toBe(false);
@@ -198,7 +198,7 @@ describe('runOptimisticFavourite', () => {
     }));
 
     pending.reject(new Error('network'));
-    await expect(running).rejects.toThrow('network');
+    await expect(running).resolves.toMatchObject({ kind: 'failed', value: true });
 
     expect(timeline.get().favourited).toBe(false);
     expect(timeline.get().favourites_count).toBe(9);
@@ -229,7 +229,7 @@ describe('runOptimisticFavourite', () => {
       expect(items.map((item) => (item.reblog ?? item).favourites_count)).toEqual([5, 5]);
 
       pending.reject(new Error('network'));
-      await expect(running).rejects.toThrow('network');
+      await expect(running).resolves.toMatchObject({ kind: 'failed', value: true });
 
       const restored = list.get();
       const restoredBoost = restored[boostIndex === 0 ? 0 : 1];

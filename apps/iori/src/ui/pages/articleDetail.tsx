@@ -4,7 +4,7 @@ import { render } from 'hono/jsx/dom';
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { Article } from '../../domain/article/article.ts';
 import type { PostWithAuthor } from '../../domain/post/post.ts';
-import { failureMessage, japaneseMessageOr } from '../api/mastodonClient.ts';
+import { failureMessage, toApiError } from '../api/mastodonClient.ts';
 import { updateStatusesByPostId } from '../api/status.ts';
 import { MarkdownEditor } from '../components/MarkdownEditor.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
@@ -97,14 +97,9 @@ const ArticleDetailPage = () => {
       const res = await fetch(`/api/iori/v1/articles/${data.article.articleId}/publish`, {
         method: 'POST',
       });
+      if (!res.ok) throw await toApiError(res);
       const result = await res.json();
-
-      if ('error' in result) {
-        console.error('Failed to publish the article:', result.error);
-        showToast(japaneseMessageOr(result.error, '公開に失敗しました。もう一度お試しください。'), 'error');
-      } else {
-        setData((prev) => (prev ? { ...prev, article: result.article } : null));
-      }
+      setData((prev) => (prev ? { ...prev, article: result.article } : null));
     } catch (err) {
       console.error('Failed to publish the article:', err);
       showToast(failureMessage('公開', err), 'error');
@@ -121,14 +116,9 @@ const ArticleDetailPage = () => {
       const res = await fetch(`/api/iori/v1/articles/${data.article.articleId}/unpublish`, {
         method: 'POST',
       });
+      if (!res.ok) throw await toApiError(res);
       const result = await res.json();
-
-      if ('error' in result) {
-        console.error('Failed to unpublish the article:', result.error);
-        showToast(japaneseMessageOr(result.error, '非公開への変更に失敗しました。もう一度お試しください。'), 'error');
-      } else {
-        setData((prev) => (prev ? { ...prev, article: result.article } : null));
-      }
+      setData((prev) => (prev ? { ...prev, article: result.article } : null));
     } catch (err) {
       console.error('Failed to unpublish the article:', err);
       showToast(failureMessage('非公開への変更', err), 'error');
@@ -143,18 +133,13 @@ const ArticleDetailPage = () => {
     setIsLoadingEdit(true);
     try {
       const res = await fetch(`/api/iori/v1/articles/${data.article.articleId}/edit`);
+      if (!res.ok) throw await toApiError(res);
       const result = await res.json();
-
-      if ('error' in result) {
-        console.error('Failed to load the article:', result.error);
-        showToast(japaneseMessageOr(result.error, '本文の読み込みに失敗しました。もう一度お試しください。'), 'error');
-      } else {
-        setEditTitle(result.title);
-        setEditMarkdown(result.markdown);
-        setEditBaseUpdatedAt(result.updatedAt);
-        setSaveError('');
-        setIsEditing(true);
-      }
+      setEditTitle(result.title);
+      setEditMarkdown(result.markdown);
+      setEditBaseUpdatedAt(result.updatedAt);
+      setSaveError('');
+      setIsEditing(true);
     } catch (err) {
       console.error('Failed to load the article:', err);
       showToast(failureMessage('本文の読み込み', err), 'error');
@@ -174,15 +159,9 @@ const ArticleDetailPage = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title: editTitle, markdown: editMarkdown, baseUpdatedAt: editBaseUpdatedAt }),
       });
-      const result = await res.json();
-
-      if ('error' in result) {
-        console.error('Failed to save the article:', result.error);
-        setSaveError(japaneseMessageOr(result.error, '保存に失敗しました。もう一度お試しください。'));
-      } else {
-        await fetchArticle();
-        setIsEditing(false);
-      }
+      if (!res.ok) throw await toApiError(res);
+      await fetchArticle();
+      setIsEditing(false);
     } catch (err) {
       console.error('Failed to save the article:', err);
       setSaveError(failureMessage('保存', err));

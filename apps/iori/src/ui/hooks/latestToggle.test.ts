@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
+import { displayStatus, updateStatusesByPostId } from '../api/status.ts';
 import { createLatestToggle } from './latestToggle.ts';
 import { runOptimisticBlueskyLike } from './optimisticBlueskyLike.ts';
 import { runOptimisticFavourite } from './optimisticFavourite.ts';
@@ -45,7 +46,7 @@ const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 const favourite = () => {
   const timeline = holder(status());
   const api = requests<Status>();
-  const toggle = createLatestToggle();
+  const toggle = createLatestToggle<Status>();
   const press = (favourited: boolean) =>
     runOptimisticFavourite({
       postId: 'p1',
@@ -92,7 +93,7 @@ describe('いいねの連打', () => {
     expect(timeline.get()).toMatchObject({ favourited: true, favourites_count: 3 });
   });
 
-  it('送り直しが失敗したら、サーバーが受け付けた状態に戻す', async () => {
+  it('送り直しが失敗したら、サーバーが受け付けた状態に戻し、失敗した値を返す', async () => {
     const { timeline, api, press } = favourite();
 
     const first = press(true);
@@ -101,7 +102,7 @@ describe('いいねの連打', () => {
     await settle();
     api.sent[1]!.reject(new Error('network'));
 
-    await expect(first).rejects.toThrow('network');
+    await expect(first).resolves.toMatchObject({ kind: 'failed', value: false });
     expect(timeline.get()).toMatchObject({ favourited: true, favourites_count: 3 });
   });
 
@@ -110,11 +111,122 @@ describe('いいねの連打', () => {
 
     const first = press(true);
     api.sent[0]!.reject(new Error('network'));
-    await expect(first).rejects.toThrow('network');
+    await expect(first).resolves.toMatchObject({ kind: 'failed', value: true });
 
     expect(timeline.get()).toMatchObject({ favourited: false, favourites_count: 2 });
     void press(true);
     expect(api.sent).toHaveLength(2);
+  });
+});
+
+describe('いいねとリポストを続けて押したとき', () => {
+  const press = () => {
+    const boostedByOther = status({ id: 'b0', reblog: status() });
+    const timeline = holder<readonly Status[]>([status(), boostedByOther]);
+    const likes = requests<Status>();
+    const reposts = requests<Status>();
+    const updateTimelineItem = (id: string, updater: (status: Status) => Status) =>
+      timeline.set(updateStatusesByPostId(timeline.get(), id, updater));
+    const liked = runOptimisticFavourite({
+      postId: 'p1',
+      favourited: true,
+      request: likes.on,
+      updateTimelineItem,
+    });
+    const reposted = runOptimisticRepost({
+      postId: 'p1',
+      reposted: true,
+      reblog: reposts.on,
+      unreblog: reposts.off,
+      updateTimelineItem,
+      refreshTimeline: async () => {},
+    });
+    const shown = () =>
+      timeline.get().map(displayStatus).map((item) => [
+        item.favourited,
+        item.favourites_count,
+        item.reblogged,
+        item.reblogs_count,
+      ]);
+    return { likes, reposts, liked, reposted, shown };
+  };
+  const both = [[true, 3, true, 3], [true, 3, true, 3]];
+
+  it('いいねの応答で、リポストの表示を戻さない', async () => {
+    const { likes, liked, shown } = press();
+
+    likes.sent[0]!.resolve(status({ favourited: true, favourites_count: 3 }));
+    await liked;
+
+    expect(shown()).toEqual(both);
+  });
+
+  it('リポストの応答で、いいねの表示を戻さない', async () => {
+    const { reposts, reposted, shown } = press();
+
+    reposts.sent[0]!.resolve(status({ id: 'b1', reblog: status({ reblogged: true, reblogs_count: 3 }) }));
+    await reposted;
+
+    expect(shown()).toEqual(both);
+  });
+});
+
+describe('画面を移ったとき', () => {
+  const leaving = () => {
+    let leave = () => {};
+    const toggle = createLatestToggle<string>((listener) => {
+      leave = listener;
+    });
+    const api = requests<string>();
+    const screen = () => ({
+      apply: vi.fn(),
+      revert: vi.fn(),
+      send: (value: boolean) => (value ? api.on : api.off)(),
+      commit: vi.fn(),
+    });
+    return { toggle, api, screen, leave: () => leave() };
+  };
+  const values = (api: Readonly<{ sent: ReadonlyArray<Readonly<{ value: boolean }>> }>) =>
+    api.sent.map(({ value }) => value);
+
+  it('ページを離れるときに、まだ送っていない最後の値を送る', () => {
+    const { toggle, api, screen, leave } = leaving();
+    void toggle('p1', true, screen());
+    void toggle('p1', false, screen());
+
+    leave();
+
+    expect(values(api)).toEqual([true, false]);
+  });
+
+  it('最後の値を送信中のときと、送信が終わった後は、離れるときに送らない', async () => {
+    const { toggle, api, screen, leave } = leaving();
+    const first = toggle('p1', true, screen());
+    void toggle('p1', false, screen());
+    void toggle('p1', true, screen());
+
+    leave();
+    api.sent[0]!.resolve('ok');
+    await first;
+    leave();
+
+    expect(values(api)).toEqual([true]);
+  });
+
+  it('ページを読み直さない遷移では、残りを順番に送り、移った先の画面に反映する', async () => {
+    const { toggle, api, screen } = leaving();
+    const [before, after] = [screen(), screen()];
+    const first = toggle('p1', true, before);
+    void toggle('p1', false, after);
+
+    api.sent[0]!.resolve('first');
+    await settle();
+    api.sent[1]!.resolve('second');
+    await first;
+
+    expect(values(api)).toEqual([true, false]);
+    expect(before.commit).not.toHaveBeenCalled();
+    expect(after.commit).toHaveBeenCalledExactlyOnceWith('second', false);
   });
 });
 
@@ -124,7 +236,7 @@ describe('リポスト', () => {
     const api = requests<Status>();
     const refreshTimeline = vi.fn(async () => {});
     const onRepostUndone = vi.fn();
-    const toggle = createLatestToggle();
+    const toggle = createLatestToggle<Status>();
     const press = (reposted: boolean) =>
       runOptimisticRepost({
         postId: 'p1',
@@ -146,7 +258,7 @@ describe('リポスト', () => {
     expect(timeline.get()).toMatchObject({ reblogged: true, reblogs_count: 3 });
     api.sent[0]!.reject(new Error('network'));
 
-    await expect(running).rejects.toThrow('network');
+    await expect(running).resolves.toMatchObject({ kind: 'failed', value: true });
     expect(timeline.get()).toMatchObject({ reblogged: false, reblogs_count: 2 });
   });
 
@@ -173,7 +285,7 @@ describe('Bluesky のいいねの連打', () => {
       { feedItemId: 'f1', uri: 'at://a/1', liked: false } as IoriBlueskyTimelineItemBody,
     ]);
     const api = requests<{ liked: boolean }>();
-    const toggle = createLatestToggle();
+    const toggle = createLatestToggle<Readonly<{ liked: boolean }>>();
     const press = (liked: boolean) =>
       runOptimisticBlueskyLike({
         feedItemId: 'f1',

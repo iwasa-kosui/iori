@@ -6,6 +6,7 @@ const HEIGHT = 300;
 
 const createView = (initial: readonly string[]) => {
   let ids = initial;
+  const postIds = new Map<string, string>();
   let scrollY = 0;
   let marked: string | undefined;
   const click = vi.fn((_id: string, _action: string) => true);
@@ -13,7 +14,7 @@ const createView = (initial: readonly string[]) => {
     boxes: () =>
       ids.map((id, index) => {
         const top = 10 + index * HEIGHT - scrollY;
-        return { id, top, bottom: top + HEIGHT - 12 };
+        return { id, postId: postIds.get(id), top, bottom: top + HEIGHT - 12 };
       }),
     viewport: () => ({ top: 10, bottom: 810 }),
     scrollBy: (delta) => {
@@ -34,6 +35,9 @@ const createView = (initial: readonly string[]) => {
     marked: () => marked,
     setIds: (next: readonly string[]) => {
       ids = next;
+    },
+    repost: (id: string, postId: string) => {
+      postIds.set(id, postId);
     },
     wheel: (delta: number) => {
       scrollY += delta;
@@ -97,6 +101,19 @@ describe('createListNavigator', () => {
 
     expect(navigator.act('like')).toBe(false);
     expect(list.click).not.toHaveBeenCalled();
+  });
+
+  it('自分のリポストの行が元の投稿の行に置き換わっても、同じ投稿にいいねを送る', () => {
+    const list = createView(['r1', 'p2']);
+    list.repost('r1', 'p1');
+    const navigator = createListNavigator(list.view);
+    navigator.jump('top');
+
+    list.setIds(['p1', 'p2']);
+    navigator.sync();
+    navigator.act('like');
+
+    expect(list.click).toHaveBeenCalledExactlyOnceWith('p1', 'like');
   });
 
   it('選択が無ければ操作しない', () => {

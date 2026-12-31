@@ -110,7 +110,7 @@ const REFRESHING_HEIGHT_PX = 56;
 
 const PullToRefreshIndicator = () => {
   const { pullToRefresh } = useTimelineContext();
-  const { pullDistance, phase, isArmed, resultCount } = pullToRefresh;
+  const { pullDistance, phase, isArmed, result } = pullToRefresh;
   const isDragging = phase === 'pulling';
   const height = isDragging ? pullDistance : phase === 'refreshing' || phase === 'done' ? REFRESHING_HEIGHT_PX : 0;
   const progress = pullProgress(pullDistance);
@@ -137,7 +137,7 @@ const PullToRefreshIndicator = () => {
           : phase === 'done'
           ? (
             <span class='text-sm font-medium text-muted'>
-              {refreshResultLabel(resultCount)}
+              {refreshResultLabel(result)}
             </span>
           )
           : <PullProgressIcon progress={progress} isArmed={isArmed} />}

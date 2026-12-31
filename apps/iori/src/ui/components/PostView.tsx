@@ -8,7 +8,7 @@ import { isMastodonApiError, translate } from '../api/mastodonClient.ts';
 import { hideQuoteInline, quoteOf, quoteTargetUrls } from '../api/quote.ts';
 import { accountHandle, accountHref, detailHref, displayStatus, isLocalAccount } from '../api/status.ts';
 import { translationErrorMessage } from '../api/translation.ts';
-import { ACTION_ATTRIBUTE, ITEM_ATTRIBUTE } from '../keyboard/attributes.ts';
+import { ACTION_ATTRIBUTE, ITEM_ATTRIBUTE, POST_ATTRIBUTE } from '../keyboard/attributes.ts';
 import { HeartIcon, ReplyIcon, RepostIcon, SmileIcon } from './ActionIcons.tsx';
 import { confirmDialog } from './askConfirmation.tsx';
 import { BlueskyCrosspostIcon } from './BlueskyCrosspostIcon.tsx';
@@ -298,7 +298,7 @@ export const PostView = (
 
   return (
     <article
-      {...{ [ITEM_ATTRIBUTE]: status.id }}
+      {...{ [ITEM_ATTRIBUTE]: status.id, [POST_ATTRIBUTE]: post.id }}
       class={`${timelinePostClass(false)} ${canLike ? 'cursor-pointer' : ''}`}
       onTouchStart={canLike ? handleTouchStart : undefined}
       onTouchEnd={canLike ? handleTouchEnd : undefined}

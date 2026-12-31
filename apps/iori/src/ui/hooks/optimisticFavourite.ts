@@ -1,6 +1,6 @@
 import type { Status } from '../../adaptor/mastodon/entities.ts';
-import { displayStatus, withFavourited, withUpdatedStatus } from '../api/status.ts';
-import { createLatestToggle, type LatestToggle } from './latestToggle.ts';
+import { displayStatus, withFavourited, withFavouriteOf } from '../api/status.ts';
+import { createLatestToggle, type LatestToggle, type ToggleOutcome } from './latestToggle.ts';
 
 type StatusUpdater = (
   postId: string,
@@ -18,14 +18,6 @@ export const withOptimisticFavourite = (status: Status, favourited: boolean): St
   return flagged.reblog === null
     ? withFavouritesCountDelta(flagged, delta)
     : { ...flagged, reblog: withFavouritesCountDelta(flagged.reblog, delta) };
-};
-
-export const withRestoredFavourite = (current: Status, before: Status): Status => {
-  const { favourited, favourites_count } = displayStatus(before);
-  if (current.reblog === null) {
-    return { ...current, favourited, favourites_count };
-  }
-  return { ...current, favourited, reblog: { ...current.reblog, favourited, favourites_count } };
 };
 
 export const runExclusive = async (
@@ -57,8 +49,8 @@ export const runOptimisticFavourite = async ({
   reverseRequest?: (postId: string) => Promise<Status>;
   updateTimelineItem: StatusUpdater;
   updateThreadPost?: StatusUpdater;
-  toggle?: LatestToggle;
-}>): Promise<void> => {
+  toggle?: LatestToggle<Status>;
+}>): Promise<ToggleOutcome> => {
   let beforeTimeline: Status | undefined;
   let beforeThread: Status | undefined;
   const withValue = (status: Status, value: boolean): Status =>
@@ -73,23 +65,23 @@ export const runOptimisticFavourite = async ({
       return withValue(status, value);
     });
   };
-  await toggle(postId, favourited, {
+  return toggle(postId, favourited, {
     apply,
     revert: (confirmed) => {
       if (confirmed === favourited) return apply(confirmed);
       const timelineBefore = beforeTimeline;
       if (timelineBefore !== undefined) {
-        updateTimelineItem(postId, (status) => withRestoredFavourite(status, timelineBefore));
+        updateTimelineItem(postId, (status) => withFavouriteOf(status, timelineBefore));
       }
       const threadBefore = beforeThread;
       if (threadBefore !== undefined) {
-        updateThreadPost?.(postId, (status) => withRestoredFavourite(status, threadBefore));
+        updateThreadPost?.(postId, (status) => withFavouriteOf(status, threadBefore));
       }
     },
     send: (value) => (value === favourited ? request : reverseRequest)(postId),
     commit: (updated) => {
-      updateTimelineItem(postId, (status) => withUpdatedStatus(status, updated));
-      updateThreadPost?.(postId, (status) => withUpdatedStatus(status, updated));
+      updateTimelineItem(postId, (status) => withFavouriteOf(status, updated));
+      updateThreadPost?.(postId, (status) => withFavouriteOf(status, updated));
     },
   });
 };
