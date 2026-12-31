@@ -58,13 +58,15 @@ const setup = (getProfile: BlueskyProfileReader['getProfile'] = async () => RA.o
   const createFollow = vi.fn<BlueskyClient['createFollow']>(async () => RA.ok({ uri: CREATED }));
   const deleteFollow = vi.fn<BlueskyClient['deleteFollow']>(async () => RA.ok(undefined));
   const getRecord = vi.fn<BlueskyClient['getRecord']>(async () => RA.err(recordMissing));
+  const findFollow = vi.fn<BlueskyClient['findFollow']>(async () => RA.ok(undefined));
   return {
     reader,
     createFollow,
     deleteFollow,
     getRecord,
+    findFollow,
     follow: FollowBlueskyActorUseCase.create({ reader, client: { createFollow, getRecord } }),
-    unfollow: UnfollowBlueskyActorUseCase.create({ reader, client: { deleteFollow } }),
+    unfollow: UnfollowBlueskyActorUseCase.create({ reader, client: { deleteFollow, findFollow } }),
   };
 };
 
@@ -247,6 +249,23 @@ describe('UnfollowBlueskyActorUseCase', () => {
     expect(await second.unfollow.run({ did: DID, followUri: CREATED })).toEqual({ ok: false, err: failure });
     expect(first.deleteFollow).toHaveBeenCalledTimes(1);
     expect(second.deleteFollow).toHaveBeenCalledTimes(2);
+  });
+
+  it('getProfile がフォローをまだ返さなくても、自分の repo に記録があれば消す', async () => {
+    const t = setup();
+    t.findFollow.mockReturnValueOnce(RA.ok({ uri: CREATED }));
+
+    expect(await t.unfollow.run({ did: DID })).toEqual({ ok: true, val: { following: false } });
+    expect(t.findFollow).toHaveBeenCalledExactlyOnceWith(DID);
+    expect(t.deleteFollow).toHaveBeenCalledExactlyOnceWith(CREATED);
+  });
+
+  it('フォローの記録の有無を確認できなければ、解除したと返さない', async () => {
+    const t = setup();
+    t.findFollow.mockReturnValueOnce(RA.err(failure));
+
+    expect(await t.unfollow.run({ did: DID })).toEqual({ ok: false, err: failure });
+    expect(t.deleteFollow).not.toHaveBeenCalled();
   });
 
   it('フォローの記録が無ければ何もせず、following: false を返す', async () => {

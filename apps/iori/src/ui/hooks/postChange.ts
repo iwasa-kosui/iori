@@ -14,6 +14,9 @@ import { withoutBlueskyActor } from './blueskyAuthorModeration.ts';
 
 type BlueskyItems = readonly IoriBlueskyTimelineItemBody[];
 
+/** followUri は、フォローを変えた後だけ分かる */
+export type BlueskyActor = IoriBlueskyActorBody & Readonly<{ followUri?: string | null }>;
+
 type HiddenBy = 'mute' | 'block';
 
 export type AccountRelation = Readonly<{ isFollowing: boolean; isMuted: boolean; isBlocked: boolean }>;
@@ -73,13 +76,16 @@ const changedBlueskyItems = (items: BlueskyItems, change: PostChange): BlueskyIt
 };
 
 const changedBlueskyActors = (
-  actors: readonly IoriBlueskyActorBody[],
+  actors: readonly BlueskyActor[],
   change: PostChange,
-): readonly IoriBlueskyActorBody[] => {
+): readonly BlueskyActor[] => {
   if (change.kind !== 'blueskyRelationChanged' || change.relation.followUri === undefined) return actors;
-  const followedByMe = change.relation.followUri !== null;
+  const { followUri } = change.relation;
+  const followedByMe = followUri !== null;
   return actors.map((actor) =>
-    actor.did === change.did && actor.followedByMe !== followedByMe ? { ...actor, followedByMe } : actor
+    actor.did !== change.did || (actor.followedByMe === followedByMe && (actor.followUri ?? null) === followUri)
+      ? actor
+      : { ...actor, followedByMe, followUri }
   );
 };
 
@@ -103,8 +109,8 @@ export const PostChange = {
   applyToBlueskyItems: (items: BlueskyItems, change: PostChange): BlueskyItems =>
     unlessSame(items, changedBlueskyItems(items, change)),
   applyToBlueskyActors: (
-    actors: readonly IoriBlueskyActorBody[],
+    actors: readonly BlueskyActor[],
     change: PostChange,
-  ): readonly IoriBlueskyActorBody[] => unlessSame(actors, changedBlueskyActors(actors, change)),
+  ): readonly BlueskyActor[] => unlessSame(actors, changedBlueskyActors(actors, change)),
   isUndoneBy,
 } as const;

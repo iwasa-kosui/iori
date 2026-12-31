@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'hono/jsx';
+import { useState } from 'hono/jsx';
 
 import { favouritesUrl, fetchFavourites } from '../api/mastodonClient.ts';
 import { BlueskyLikedPosts } from '../components/BlueskyLikedPosts.tsx';
@@ -17,6 +17,7 @@ import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { useViewerStatuses } from '../hooks/useViewerStatuses.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import { pushScreenUrl } from '../router/screenUrl.ts';
+import { useScreenPop } from '../router/useScreenPop.ts';
 import {
   LIKED_POSTS_SOURCE_TABS,
   type LikedPostsSource,
@@ -80,11 +81,7 @@ export const LikedPostsScreen = () => {
   const isBlueskyPending = source === 'bluesky' && status === undefined && !loadFailed;
   const shown: LikedPostsSource = source === 'bluesky' && blueskyEnabled ? 'bluesky' : 'fediverse';
 
-  useEffect(() => {
-    const handlePopState = () => setSource(parseLikedPostsSource(window.location.search));
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  useScreenPop(() => setSource(parseLikedPostsSource(window.location.search)));
 
   const handleSelectSource = (next: LikedPostsSource) => {
     if (next === shown) return;

@@ -43,6 +43,7 @@ import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import { savedKind } from '../router/screenStore.ts';
 import { pushScreenUrl, replaceScreenUrl } from '../router/screenUrl.ts';
 import { leaveForSignIn } from '../router/shownData.ts';
+import { useScreenPop } from '../router/useScreenPop.ts';
 import { useScreenState } from '../router/useScreenState.ts';
 import { isRemoteImportFailure, type RemoteImportResult, remoteSearchUrl, unimportedUrl } from './searchRemoteUrl.ts';
 import {
@@ -119,11 +120,7 @@ export const SearchScreen = () => {
   const actions = useStatusListActions();
   const reply = useReplyDialog();
 
-  useEffect(() => {
-    const handlePopState = () => setSource(parseSearchSource(window.location.search));
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  useScreenPop(() => setSource(parseSearchSource(window.location.search)));
 
   const handleSelectSource = (next: SearchSource) => {
     if (next === source) return;

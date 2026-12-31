@@ -7,10 +7,15 @@ import type { Status } from '../../adaptor/mastodon/entities.ts';
 import { blueskyItem, localStatus, notification, remoteAccount, respondToScreen } from '../../testing/screenApi.ts';
 import { AboutScreen } from '../pages/about.tsx';
 import { ArticleDetailScreen } from '../pages/articleDetail.tsx';
+import { BlueskyFeedsScreen } from '../pages/blueskyFeeds.tsx';
 import { BlueskyPostScreen } from '../pages/blueskyPost.tsx';
 import { BlueskyProfileScreen } from '../pages/blueskyProfile.tsx';
+import { BookmarksScreen } from '../pages/bookmarks.tsx';
+import { HomeScreen } from '../pages/home.tsx';
+import { LikedPostsScreen } from '../pages/likedPosts.tsx';
 import { LocalPostScreen } from '../pages/localPost.tsx';
 import { LocalUserScreen } from '../pages/localUser.tsx';
+import { MessagesScreen } from '../pages/messages.tsx';
 import { NotificationsScreen } from '../pages/notifications.tsx';
 import { RemoteUserScreen } from '../pages/remoteUser.tsx';
 import { SearchScreen } from '../pages/search.tsx';
@@ -19,6 +24,8 @@ import { publishPostChange } from './postChanges.ts';
 import type { Screen } from './screenModules.ts';
 import { clearShownData } from './shownData.ts';
 import { ScreenPath } from './useScreenState.ts';
+
+vi.mock('../components/askConfirmation.tsx', () => ({ confirmDialog: async () => true }));
 
 const FRAME_MS = 16;
 const START = Date.UTC(2026, 0, 2, 12, 0, 0);
@@ -31,7 +38,7 @@ const statusOf = (id: string, values: Partial<Status> = {}): Status => ({
   ...values,
 });
 
-type Override = readonly [RegExp, (init: RequestInit | undefined) => unknown];
+type Override = readonly [RegExp, (init: RequestInit | undefined, url: URL) => unknown];
 
 let overrides: readonly Override[];
 let held: Array<() => void> | undefined;
@@ -39,10 +46,10 @@ let root: ReturnType<typeof createRoot>;
 let visits = 0;
 
 const respond = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-  const { pathname } = new URL(String(input), 'https://iori.test');
+  const url = new URL(String(input), 'https://iori.test');
   if (held !== undefined) await new Promise<void>((resolve) => held!.push(resolve));
-  const found = overrides.find(([pattern]) => pattern.test(pathname));
-  const body = await found?.[1](init);
+  const found = overrides.find(([pattern]) => pattern.test(url.pathname));
+  const body = await found?.[1](init, url);
   if (body instanceof Response) return body;
   return found === undefined ? respondToScreen(input) : Response.json(body);
 };
@@ -81,6 +88,18 @@ const goBackTo = async (url: string) => {
   window.dispatchEvent(new PopStateEvent('popstate'));
   await settle();
 };
+const chooseFromMenu = async (label: string, within: ParentNode = document) => {
+  within.querySelector<HTMLElement>('button[aria-haspopup="menu"]')!.click();
+  await settle(2);
+  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent === label)!.click();
+  await settle(2);
+};
+const scrollTo = async (y: number) => {
+  vi.stubGlobal('scrollY', y);
+  window.dispatchEvent(new Event('scroll'));
+  await settle();
+};
+const newItemsPill = () => document.querySelector<HTMLElement>('button[data-kbd-top-bar]');
 const selectedTab = () => document.querySelector('[role="tab"][aria-selected="true"]')?.textContent;
 
 describe('詳細の画面', () => {
@@ -98,6 +117,7 @@ describe('詳細の画面', () => {
     vi.stubGlobal('CSS', { escape: (value: string) => value });
     vi.stubGlobal('scrollTo', () => {});
     vi.stubGlobal('scrollBy', () => {});
+    vi.stubGlobal('scrollY', 0);
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     Object.assign(HTMLDialogElement.prototype, { showModal: () => {}, close: () => {} });
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -298,9 +318,9 @@ describe('詳細の画面', () => {
         });
         const responses = overrides;
         overrides = [
-          [/\/articles\/article-1$/, async (init) => {
+          [/\/articles\/article-1$/, async (init, url) => {
             if (init?.method === 'PUT') await saved;
-            return responses[1]![1](init);
+            return responses[1]![1](init, url);
           }],
           ...responses,
         ];
@@ -331,6 +351,127 @@ describe('詳細の画面', () => {
 
     await goBackTo(path);
     expect(selectedTab()).toBe('投稿');
+  });
+
+  it.each<readonly [string, Screen, string]>([
+    ['/bluesky/profile/carol.bsky.social?tab=media', BlueskyProfileScreen, 'メディア'],
+    ['/remote-users/account-2?tab=following', RemoteUserScreen, 'フォロー'],
+    ['/likes?source=bluesky', LikedPostsScreen, 'Bluesky'],
+    ['/bookmarks?source=bluesky', BookmarksScreen, 'Bluesky'],
+    ['/search?source=bluesky-actors', SearchScreen, 'Bluesky のユーザー'],
+    ['/messages?tab=bluesky', MessagesScreen, 'Bluesky1'],
+  ])('%s から戻って次の画面を待つ間は、タブを切り替えない', async (url, Screen, label) => {
+    open(Screen, url);
+    await settle();
+    expect(selectedTab()).toBe(label);
+
+    await goBackTo('/notifications');
+
+    expect(selectedTab()).toBe(label);
+  });
+
+  it('フィードから戻って次の画面を待つ間は、フィードを切り替えない', async () => {
+    const feedOf = (id: string) => ({
+      uri: `at://a/app.bsky.feed.generator/${id}`,
+      kind: 'feed',
+      pinned: true,
+      displayName: id,
+    });
+    overrides = [[/\/bluesky\/feeds$/, () => ({ feeds: [feedOf('one'), feedOf('two')] })]];
+    open(BlueskyFeedsScreen, `/feeds?uri=${encodeURIComponent('at://a/app.bsky.feed.generator/two')}`);
+    await settle();
+    expect(selectedTab()).toContain('two');
+
+    await goBackTo('/notifications');
+
+    expect(selectedTab()).toContain('two');
+  });
+
+  describe('投稿のメニューからのミュートとブロック', () => {
+    const bobsPost = statusOf('post-9', { account: remoteAccount });
+    const relation = { id: 'account-2', following: false, muting: false, blocking: false };
+    let state: { muted: boolean; blocked: boolean };
+
+    beforeEach(() => {
+      state = { muted: true, blocked: true };
+      const change = (next: Partial<typeof state>) => {
+        state = { ...state, ...next };
+        return {
+          ...relation,
+          muting: state.muted,
+          blocking: state.blocked,
+          muted: state.muted,
+          blockUri: state.blocked ? 'at://me/block/1' : null,
+        };
+      };
+      overrides = [
+        [/\/accounts\/account-2\/mute$/, () => change({ muted: true })],
+        [/\/accounts\/account-2\/unmute$/, () => change({ muted: false })],
+        [/\/accounts\/account-2\/block$/, () => change({ blocked: true })],
+        [/\/accounts\/account-2\/unblock$/, () => change({ blocked: false })],
+        [/\/bluesky\/mutes$/, (init) => change({ muted: init?.method === 'POST' })],
+        [/\/bluesky\/blocks$/, (init) => change({ blocked: init?.method === 'POST' })],
+        [/\/accounts\/relationships/, () => [change({})]],
+        [/\/bluesky\/moderation/, () => change({})],
+        [/\/accounts\/account-2\/statuses/, () => []],
+        [/\/profiles\/[^/]+\/feed$/, () => ({ items: [], cursor: null, unavailable: null })],
+        [/^\/api\/v1\/timelines\/home/, () => [bobsPost]],
+        [/\/bluesky\/timeline/, () => ({ items: [], cursor: null, nextBefore: null, nextBeforeId: null })],
+      ];
+    });
+
+    it.each<readonly [string, string, Screen, string, Screen, string]>([
+      [
+        'ミュート',
+        '/remote-users/account-2',
+        RemoteUserScreen,
+        '/',
+        HomeScreen,
+        '@bob@remote.example',
+      ],
+      [
+        'ブロック',
+        '/remote-users/account-2',
+        RemoteUserScreen,
+        '/',
+        HomeScreen,
+        '@bob@remote.example',
+      ],
+      [
+        'ミュート',
+        '/bluesky/profile/did:plc:author',
+        BlueskyProfileScreen,
+        BLUESKY_POST_PATH,
+        BlueskyPostScreen,
+        '@carol.bsky.social',
+      ],
+      [
+        'ブロック',
+        '/bluesky/profile/did:plc:author',
+        BlueskyProfileScreen,
+        BLUESKY_POST_PATH,
+        BlueskyPostScreen,
+        '@carol.bsky.social',
+      ],
+    ])(
+      '%sを解除した直後に投稿のメニューからやり直すと、%s に戻っても反映している',
+      async (action, url, Profile, postUrl, Post, handle) => {
+        open(Profile, url);
+        await settle();
+        await chooseFromMenu(`${action}解除`);
+        expect(text()).not.toContain(`${action}中`);
+        open(Post, postUrl);
+        await settle();
+        await chooseFromMenu(`${handle} を${action}`, document.querySelector('article')!);
+        holdResponses();
+
+        open(Profile, url);
+        expect(text()).toContain(`${action}中`);
+        await releaseResponses();
+
+        expect(text()).toContain(`${action}中`);
+      },
+    );
   });
 
   describe('フォローの操作', () => {
@@ -418,6 +559,31 @@ describe('詳細の画面', () => {
 
       expect(text()).toContain('@dave.bsky.social');
       expect(listButton()).toBeNull();
+    });
+
+    it('一覧でフォローして離れ、戻ってから解除すると、フォローの記録の URI を渡す', async () => {
+      const removed: Array<string | null> = [];
+      overrides = [
+        [/\/bluesky\/follows$/, (init, url) => {
+          if (init?.method === 'DELETE') removed.push(url.searchParams.get('followUri'));
+          return init?.method === 'POST' ? { followUri: 'at://me/follow/1' } : { following: false };
+        }],
+        ...overrides,
+      ];
+      open(BlueskyProfileScreen, LIST_URL);
+      await settle();
+      listButton()!.click();
+      await settle();
+      open(NotificationsScreen, '/notifications');
+      await settle();
+      open(BlueskyProfileScreen, LIST_URL);
+      await settle();
+
+      listButton()!.click();
+      await settle();
+
+      expect(removed).toEqual(['at://me/follow/1']);
+      expect(listButton()?.textContent).toBe('フォロー');
     });
 
     it('一覧を取得し直した結果が変わっていたら、ボタンに反映する', async () => {
@@ -625,6 +791,97 @@ describe('詳細の画面', () => {
 
         expect(imports).toBe(1);
         expect(text()).toContain('importedの本文。');
+      });
+    });
+
+    describe('途中で離れて戻り、先頭を離れて読んでいるとき', () => {
+      const url = '/remote-users/account-2';
+      const PAGE = 20;
+      const postOf = (index: number) =>
+        statusOf(`post-${index}`, {
+          account: remoteAccount,
+          created_at: new Date(START - index * 60_000).toISOString(),
+        });
+      const shownPosts = () =>
+        [...document.querySelectorAll('[data-kbd-post]')].map((post) => post.getAttribute('data-kbd-post'));
+      /** 応答する投稿の番号。新しい順 */
+      let before: readonly number[];
+      let after: readonly number[];
+      let finish: () => void;
+
+      const range = (from: number, to: number) => Array.from({ length: to - from }, (_, index) => from + index);
+      const returnAndRead = async () => {
+        respondToImport = () => new Promise(() => {});
+        overrides = [
+          [/\/accounts\/account-2\/statuses/, (_init, requested) => {
+            const all = isImported ? after : before;
+            const maxId = requested.searchParams.get('max_id');
+            const start = maxId === null ? 0 : all.indexOf(Number(maxId.split('-')[1])) + 1;
+            const page = all.slice(start, start + PAGE).map(postOf);
+            const headers = new Headers();
+            if (start + PAGE < all.length) {
+              headers.set('Link', `<https://iori.test${requested.pathname}?max_id=${page.at(-1)!.id}>; rel="next"`);
+            }
+            return Response.json(page, { headers });
+          }],
+          ...overrides,
+        ];
+        open(RemoteUserScreen, url);
+        await settle(80);
+        expect(shownPosts()).toEqual(before.map((index) => `post-${index}`));
+        open(NotificationsScreen, '/notifications');
+        await settle();
+        respondToImport = () =>
+          new Promise((resolve) => {
+            finish = () => {
+              isImported = true;
+              resolve({ fetched: 1 });
+            };
+          });
+        open(RemoteUserScreen, url);
+        await scrollTo(800);
+      };
+
+      it('見えている一覧の間に入る投稿は、先頭に戻るまで足さずに知らせる', async () => {
+        before = [1, 3, 5];
+        after = [0, 1, 2, 3, 5];
+        await returnAndRead();
+
+        finish();
+        await settle();
+        expect(shownPosts()).toEqual(['post-1', 'post-3', 'post-5']);
+        expect(newItemsPill()?.textContent).toBe('2件の新しい投稿');
+
+        await scrollTo(0);
+        expect(shownPosts()).toEqual(['post-0', 'post-1', 'post-2', 'post-3', 'post-5']);
+        expect(newItemsPill()).toBeNull();
+      });
+
+      it('続きまで読んだ一覧でも、最新のページに入った投稿を知らせて足す', async () => {
+        before = range(1, 31);
+        after = range(0, 31);
+        await returnAndRead();
+
+        finish();
+        await settle();
+        expect(shownPosts()[0]).toBe('post-1');
+        expect(newItemsPill()?.textContent).toBe('1件の新しい投稿');
+
+        await scrollTo(0);
+        expect(shownPosts()).toEqual(after.map((index) => `post-${index}`));
+        expect(imports).toBe(2);
+      });
+
+      it('最後まで読んだ一覧より古い投稿は、読んでいる位置を動かさずに後ろへ足す', async () => {
+        before = range(0, 30);
+        after = range(0, 60);
+        await returnAndRead();
+
+        finish();
+        await settle(120);
+
+        expect(shownPosts()).toEqual(after.map((index) => `post-${index}`));
+        expect(newItemsPill()).toBeNull();
       });
     });
   });

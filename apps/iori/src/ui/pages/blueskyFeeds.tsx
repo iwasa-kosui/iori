@@ -33,6 +33,7 @@ import { savedKind } from '../router/screenStore.ts';
 import { pushScreenUrl, replaceScreenUrl } from '../router/screenUrl.ts';
 import { leaveForSignIn } from '../router/shownData.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
+import { useScreenPop } from '../router/useScreenPop.ts';
 import { useScreenState } from '../router/useScreenState.ts';
 import {
   type BlueskyFeedView,
@@ -214,14 +215,10 @@ const FeedsContent = () => {
     void loadFeeds(isRestored);
   }, [loadFeeds]);
 
-  useEffect(() => {
-    const handlePopState = () => {
-      setRequestedUri(feedUriOfSearch(window.location.search));
-      setRequestedView(feedViewOfSearch(window.location.search));
-    };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  useScreenPop(() => {
+    setRequestedUri(feedUriOfSearch(window.location.search));
+    setRequestedView(feedViewOfSearch(window.location.search));
+  });
 
   const savedFeeds = state.kind === 'ready' ? state.feeds : [];
   const unsavedUri = state.kind === 'ready' ? unsavedFeedUriOf(savedFeeds, requestedUri) : undefined;

@@ -69,6 +69,8 @@ export type BlueskyClient = Readonly<{
   createReport: (input: BlueskyReportInput) => RA<void, BlueskyClientError>;
   createFollow: (subjectDid: string) => RA<Readonly<{ uri: string }>, BlueskyClientError>;
   deleteFollow: (followUri: string) => RA<void, BlueskyClientError>;
+  /** 自分の repo の新しいフォローから探す。getProfile への反映は遅れる */
+  findFollow: (subjectDid: string) => RA<Readonly<{ uri: string }> | undefined, BlueskyClientError>;
   updateSeen: (seenAt: Instant) => RA<void, BlueskyClientError>;
   createBookmark: (subject: BlueskyLikeSubject) => RA<void, BlueskyClientError>;
   deleteBookmark: (uri: string) => RA<void, BlueskyClientError>;

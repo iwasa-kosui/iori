@@ -33,6 +33,7 @@ import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { FollowToggleButton } from '../components/FollowToggleButton.tsx';
 import { KnownProfilePlaceholder } from '../components/KnownProfilePlaceholder.tsx';
 import { MessageButton } from '../components/MessageButton.tsx';
+import { NewItemsPill } from '../components/NewItemsPill.tsx';
 import { EmptyText, Notice } from '../components/Notice.tsx';
 import { PagedList } from '../components/PagedList.tsx';
 import { PostMenu, type PostMenuItem } from '../components/PostMenu.tsx';
@@ -48,7 +49,7 @@ import { fediverseChatPath, fediverseErrorMessageOf } from '../hooks/fediverseCo
 import type { AccountRelation, PostChange } from '../hooks/postChange.ts';
 import { ProfilePosts, savedProfileKind } from '../hooks/profilePosts.ts';
 import type { RefreshedList } from '../hooks/refreshedList.ts';
-import { useIsAtTop, useShowAtTop } from '../hooks/scrollTop.ts';
+import { scrollToTop, useIsAtTop, useShowAtTop } from '../hooks/scrollTop.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useReplyDialog, type UseReplyDialogReturn } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
@@ -58,8 +59,8 @@ import { postChangeLog, publishPostChange } from '../router/postChanges.ts';
 import type { ScreenProps } from '../router/screen.ts';
 import { replaceScreenUrl } from '../router/screenUrl.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
+import { useScreenPop } from '../router/useScreenPop.ts';
 import { useScreenState } from '../router/useScreenState.ts';
-import { shouldReloadStatuses } from './remoteUserStatuses.ts';
 import {
   isRemoteFollowListTab,
   type RemoteUserTab,
@@ -70,6 +71,7 @@ import {
 type Props = Readonly<{
   account: Account;
   statuses: readonly Status[];
+  newStatuses?: readonly Status[];
   isFollowing: boolean;
   isMuted: boolean;
   isBlocked: boolean;
@@ -114,6 +116,7 @@ const FOLLOW_LIST_HEADINGS: Readonly<Record<RemoteFollowListKind, string>> = {
 export const RemoteUserPage = ({
   account,
   statuses,
+  newStatuses = [],
   isFollowing,
   isMuted,
   isBlocked,
@@ -260,6 +263,12 @@ export const RemoteUserPage = ({
         ? <section aria-label={FOLLOW_LIST_HEADINGS[tab]}>{children}</section>
         : (
           <section aria-label='投稿'>
+            <NewItemsPill
+              count={newStatuses.length}
+              unit='投稿'
+              authors={newStatuses.map((status) => status.account)}
+              onShow={scrollToTop}
+            />
             {reply !== undefined && <FediverseReplyModal dialog={reply} />}
             {statuses.length === 0 ? <EmptyText>投稿はまだありません</EmptyText> : (
               statuses.map((status) => (
@@ -339,12 +348,12 @@ const changeProfile = (data: RemoteUserData, change: PostChange): RemoteUserData
     ? { ...data, ...change.relation }
     : ProfilePosts.changePosts(data, change);
 
-/** 続きまで読み込んだ一覧は、最新のページで置き換えない */
-const withRemoteStatuses = (data: RemoteUserData, page: Page<Status> | undefined): RemoteUserData => ({
-  ...data,
-  posts: page === undefined || data.posts.items.length > page.items.length ? data.posts : ProfilePosts.of(page),
-  hasRemoteStatuses: true,
-});
+const withRemoteStatuses = (data: RemoteUserData, page: Page<Status>, isAtTop: boolean): RemoteUserData =>
+  ProfilePosts.refresh(
+    ProfilePosts.resumeFromEnd(data),
+    { ...data, posts: ProfilePosts.of(page), hasRemoteStatuses: true },
+    isAtTop,
+  );
 
 const profileKind = savedProfileKind(changeProfile);
 
@@ -360,7 +369,6 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
   useListShortcuts('posts');
   const navigation = useScreenNavigation();
   const isFetchingMoreRef = useRef(false);
-  const hasLoadedMoreRef = useRef(false);
   const [isMuting, setIsMuting] = useState(false);
   const [isBlocking, setIsBlocking] = useState(false);
   const [isTogglingFollow, setIsTogglingFollow] = useState(false);
@@ -386,11 +394,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
     );
   }, []);
 
-  useEffect(() => {
-    const handlePopState = () => setTab(remoteUserTabOfSearch(window.location.search));
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  useScreenPop(() => setTab(remoteUserTabOfSearch(window.location.search)));
 
   useEffect(() => {
     const actorId = actorIdOfPath(pathname);
@@ -399,11 +403,15 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
       setIsLoadingRemoteStatuses(true);
       try {
         const remote = await fetchRemoteStatuses(actorId);
-        const page = shouldReloadStatuses(remote, hasLoadedMoreRef.current === true)
-          ? await fetchAccountStatuses(actorId, { excludeReblogs: true })
-          : undefined;
-        const latest = hasLoadedMoreRef.current === true ? undefined : page;
-        setData((prev) => prev === null ? prev : withRemoteStatuses(prev, latest));
+        if (remote.fetched === 0) {
+          setData((prev) => prev && { ...prev, hasRemoteStatuses: true });
+          return;
+        }
+        const startedAt = Date.now();
+        const page = await fetchAccountStatuses(actorId, { excludeReblogs: true });
+        setData((prev) =>
+          prev && postChangeLog.replay(withRemoteStatuses(prev, page, isAtTop()), startedAt, changeProfile)
+        );
       } catch (error) {
         console.error('Failed to load the remote statuses:', error);
       } finally {
@@ -451,7 +459,6 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
   const loadMore = useCallback(async (maxId: string) => {
     if (accountId === undefined || isFetchingMoreRef.current) return;
     isFetchingMoreRef.current = true;
-    hasLoadedMoreRef.current = true;
     try {
       const page = await fetchAccountStatuses(accountId, { maxId, excludeReblogs: true });
       setData((prev) => prev === null ? prev : ProfilePosts.append(prev, page, maxId));
@@ -626,6 +633,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
     <RemoteUserPage
       account={data.account}
       statuses={data.posts.items}
+      newStatuses={ProfilePosts.newPosts(data)}
       isFollowing={data.isFollowing}
       isMuted={data.isMuted}
       isBlocked={data.isBlocked}

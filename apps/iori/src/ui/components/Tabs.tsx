@@ -1,6 +1,7 @@
 import { type Child, useCallback, useEffect, useRef, useState } from 'hono/jsx';
 
 import { pushScreenUrl } from '../router/screenUrl.ts';
+import { useScreenPop } from '../router/useScreenPop.ts';
 import { nextTabByKey, searchWithTab, tabOfSearch } from './tabKeys.ts';
 
 export type Tab<T extends string> = Readonly<{
@@ -120,11 +121,7 @@ export const useTabParam = <T extends string>(
 ): readonly [T, (id: T) => void] => {
   const [search, setSearch] = useState(() => window.location.search);
 
-  useEffect(() => {
-    const onPopState = () => setSearch(window.location.search);
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  useScreenPop(() => setSearch(window.location.search));
 
   const select = useCallback((id: T) => {
     const next = searchWithTab(window.location.search, ids[0], id, param);

@@ -175,8 +175,9 @@ export const usePostActions = ({
       });
       if (!confirmed) return;
       try {
-        await mute(accountId);
+        const { muting } = await mute(accountId);
         publishPostChange({ kind: 'accountHidden', accountId, by: 'mute' });
+        publishPostChange({ kind: 'accountRelationChanged', accountId, relation: { isMuted: muting } });
       } catch (error) {
         console.error('Failed to mute:', error);
         showToast(failureMessage('ミュート', error), 'error');
@@ -195,8 +196,13 @@ export const usePostActions = ({
       });
       if (!confirmed) return;
       try {
-        await block(accountId);
+        const { blocking, following } = await block(accountId);
         publishPostChange({ kind: 'accountHidden', accountId, by: 'block' });
+        publishPostChange({
+          kind: 'accountRelationChanged',
+          accountId,
+          relation: { isBlocked: blocking, isFollowing: following },
+        });
       } catch (error) {
         console.error('Failed to block:', error);
         showToast(failureMessage('ブロック', error), 'error');

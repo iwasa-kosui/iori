@@ -28,6 +28,10 @@ export const ProfilePosts = {
       : { ...latest, posts: RefreshedList.refresh(shown.posts, latest.posts, statusKey, isAtTop) },
   append: <T extends Profile>(profile: T, page: Page<Status>, maxId: string): T =>
     mapPosts(profile, (posts) => RefreshedList.append(posts, pageOf(page), maxId, statusKey)),
+  /** 最後まで読んだ後に古い投稿が増えたとき、続きから読み込めるようにする */
+  resumeFromEnd: <T extends Profile>(profile: T): T =>
+    mapPosts(profile, (posts) => ({ ...posts, cursor: posts.cursor ?? posts.items.at(-1)?.id })),
+  newPosts: (profile: Profile): readonly Status[] => RefreshedList.newItems(profile.posts, statusKey),
   showHeld: <T extends Profile>(profile: T): T =>
     mapPosts(profile, (posts) => RefreshedList.showHeld(posts, statusKey)),
   /** ミュートやブロックをした相手のプロフィールには、その相手の投稿を残す */

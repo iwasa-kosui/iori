@@ -72,6 +72,7 @@ import type { ScreenProps } from '../router/screen.ts';
 import { savedKind } from '../router/screenStore.ts';
 import { replaceScreenUrl } from '../router/screenUrl.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
+import { useScreenPop } from '../router/useScreenPop.ts';
 import { useScreenState } from '../router/useScreenState.ts';
 import {
   cachedFeedOf,
@@ -441,7 +442,6 @@ export const BlueskyProfileScreen = ({ pathname }: ScreenProps) => {
   const filter = authorFeedFilterOfTab(tab);
   const removeItems = useCallback((did: string) => did !== profileDid, [profileDid]);
   const { actions: uriActions, replyDialog, reportDialog, notice } = useBlueskyUriActions(undefined, {
-    onModerated: publishRelation,
     removeItems,
   });
   const quoteDialog = useBlueskyQuoteDialog();
@@ -562,11 +562,7 @@ export const BlueskyProfileScreen = ({ pathname }: ScreenProps) => {
     }, [actor, filter]),
   );
 
-  useEffect(() => {
-    const handlePopState = () => setTab(profileTabOfSearch(window.location.search));
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  useScreenPop(() => setTab(profileTabOfSearch(window.location.search)));
 
   const selectTab = useCallback((next: BlueskyProfileTab) => {
     setTab(next);
