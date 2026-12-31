@@ -83,6 +83,11 @@ export const TimelineProvider: FC<PropsWithChildren> = ({ children }) => {
     },
   });
 
+  const { reload } = timeline;
+  const refreshTimeline = useCallback(async () => {
+    await reload();
+  }, [reload]);
+
   const actions = usePostActions({
     updateTimelineItem: timeline.updateTimelineItem,
     updateThreadPost: thread.updateThreadPost,
@@ -90,9 +95,7 @@ export const TimelineProvider: FC<PropsWithChildren> = ({ children }) => {
     onRepostUndone: timeline.undoOwnRepost,
     removePost: timeline.removePost,
     removeAccountPosts: timeline.removeAccountPosts,
-    refreshTimeline: async () => {
-      await timeline.reload();
-    },
+    refreshTimeline,
     onPostDeleted: thread.removeFromThread,
   });
 
@@ -193,6 +196,11 @@ export const TimelineProvider: FC<PropsWithChildren> = ({ children }) => {
 
   return <TimelineContext.Provider value={value}>{children}</TimelineContext.Provider>;
 };
+
+/** hono は Provider の値が変わると、中の memo をすべて描き直す。値を読まない行はこの中に置く */
+export const OutsideTimelineContext: FC<PropsWithChildren> = ({ children }) => (
+  <TimelineContext.Provider value={null}>{children}</TimelineContext.Provider>
+);
 
 export const useTimelineContext = (): TimelineContextValue => {
   const ctx = useContext(TimelineContext);

@@ -1,4 +1,3 @@
-import type { Child } from 'hono/jsx';
 import { useEffect, useState } from 'hono/jsx';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
@@ -7,11 +6,8 @@ import { safeUrl } from '../../helper/safeUrl.ts';
 import { readSiteName } from '../api/instanceSettings.ts';
 import { fetchPublicTimeline, fetchVerifyCredentials } from '../api/mastodonClient.ts';
 import { readIsLoggedIn } from '../api/navPrefetch.ts';
-import { displayStatus } from '../api/status.ts';
 import { BlueskyQuoteModal, BlueskyReplyModal } from '../components/BlueskyReplyModal.tsx';
 import { BlueskyReportPostModal } from '../components/BlueskyReportPostModal.tsx';
-import { BlueskyStatusNotice } from '../components/BlueskyStatusNotice.tsx';
-import { BlueskyTimelineItemView } from '../components/BlueskyTimelineItemView.tsx';
 import { CloseButton } from '../components/CloseButton.tsx';
 import { Dialog } from '../components/Dialog.tsx';
 import { EditPostModal } from '../components/EditPostModal.tsx';
@@ -29,16 +25,15 @@ import { PostView } from '../components/PostView.tsx';
 import { QuoteModal } from '../components/QuoteModal.tsx';
 import { ReplyVisibilityControl } from '../components/ReplyVisibilityField.tsx';
 import { ReportModal } from '../components/ReportModal.tsx';
+import { Spinner } from '../components/Spinner.tsx';
 import { statusActionProps } from '../components/statusActionProps.ts';
 import { postAvatarClass, primaryButtonClass, secondaryButtonClass, textButtonClass } from '../components/styles.ts';
 import { showToast } from '../components/toast.ts';
 import { AttachButton, AttachmentDropZone, AttachmentList } from '../components/upload/AttachmentViews.tsx';
 import { useAttachments } from '../components/upload/useAttachments.ts';
 import { TimelineProvider, useTimelineContext } from '../contexts/TimelineContext.tsx';
-import { homeItemKey } from '../hooks/homeFeed.ts';
 import { pullProgress, refreshResultLabel } from '../hooks/pullGesture.ts';
 import { usePublicTimeline } from '../hooks/usePublicTimeline.ts';
-import { ITEM_KEY_ATTRIBUTE } from '../hooks/useReadingPosition.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useReplyVisibility } from '../hooks/useReplyVisibility.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
@@ -47,6 +42,7 @@ import { listNavigator, registerShortcuts } from '../keyboard/keyboard.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import { replaceScreenUrl } from '../router/screenUrl.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
+import { HomeTimeline } from './homeTimeline.tsx';
 
 const usePostedHandler = () => {
   const { timeline, ui } = useTimelineContext();
@@ -55,20 +51,6 @@ const usePostedHandler = () => {
     ui.closeEmojiPicker();
   };
 };
-
-const Spinner = ({ class: className = 'h-5 w-5' }: { class?: string }) => (
-  <svg class={`animate-spin ${className}`} viewBox='0 0 24 24' aria-hidden='true'>
-    <circle class='opacity-20' cx='12' cy='12' r='9' stroke='currentColor' stroke-width='2.5' fill='none' />
-    <path
-      class='opacity-80'
-      d='M21 12a9 9 0 0 0-9-9'
-      stroke='currentColor'
-      stroke-width='2.5'
-      stroke-linecap='round'
-      fill='none'
-    />
-  </svg>
-);
 
 /** 引っ張り具合に合わせて円弧が伸び、しきい値を越えると矢印が反転するインジケーター。 */
 const PullProgressIcon = ({ progress, isArmed }: { progress: number; isArmed: boolean }) => {
@@ -536,134 +518,6 @@ const Composer = () => {
   );
 };
 
-const TimelineList = () => {
-  const {
-    data,
-    items,
-    actions,
-    reportPost,
-    blueskyLike,
-    blueskyRepost,
-    blueskyBookmark,
-    blueskyReply,
-    blueskyQuote,
-    blueskyModeration,
-    blueskyDelete,
-    blueskyStatus,
-    reply,
-    quote,
-    edit,
-    thread,
-    ui,
-    reading,
-    timeline,
-  } = useTimelineContext();
-
-  if (!data) return null;
-
-  const { me } = data;
-  const { actionState } = actions;
-  const { emojiPickerOpenFor, toggleEmojiPicker } = ui;
-
-  let enteringOrder = 0;
-  const wrap = (key: string, child: Child) => {
-    const isEntering = reading.enteringKeys.has(key);
-    const delay = isEntering ? Math.min(enteringOrder++, 8) * 40 : 0;
-    return (
-      <div
-        key={key}
-        {...{ [ITEM_KEY_ATTRIBUTE]: key }}
-        style={isEntering ? { animation: `iori-timeline-enter 180ms ease ${delay}ms both` } : {}}
-      >
-        {child}
-      </div>
-    );
-  };
-
-  const hasMore = data.nextMaxId !== undefined || data.bluesky.cursor !== undefined;
-
-  return (
-    <section>
-      <style>
-        {`@keyframes iori-timeline-enter {
-          from { opacity: 0; }
-          to { opacity: 1; }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          [${ITEM_KEY_ATTRIBUTE}] { animation: none !important; }
-        }`}
-      </style>
-      <BlueskyStatusNotice
-        status={blueskyStatus.status}
-        page='home'
-        clientLoadFailed={timeline.blueskyLoadFailed}
-      />
-      {items.map((item) => {
-        if (item.kind === 'bluesky') {
-          return wrap(
-            homeItemKey(item),
-            <BlueskyTimelineItemView
-              key={homeItemKey(item)}
-              item={item.item}
-              onReply={blueskyReply.open}
-              onQuote={blueskyQuote.open}
-              onLike={blueskyLike.like}
-              onUndoLike={blueskyLike.undoLike}
-              onRepost={blueskyRepost.repost}
-              onUndoRepost={blueskyRepost.undoRepost}
-              onBookmark={blueskyBookmark.bookmark}
-              onUndoBookmark={blueskyBookmark.unbookmark}
-              onMuteThread={blueskyModeration.onMuteThread}
-              onUnmuteThread={blueskyModeration.onUnmuteThread}
-              onMuteAuthor={blueskyModeration.onMuteAuthor}
-              onBlockAuthor={blueskyModeration.onBlockAuthor}
-              onReportPost={blueskyModeration.onReportPost}
-              onDeletePost={blueskyDelete.onDeletePost}
-            />,
-          );
-        }
-        const { status } = item;
-        const postId = displayStatus(status).id;
-
-        return wrap(
-          homeItemKey(item),
-          <PostView
-            status={status}
-            {...statusActionProps(actions)}
-            onDelete={actions.deletePost}
-            onMute={actions.muteAccount}
-            onBlock={actions.blockAccount}
-            onReport={reportPost.open}
-            isDeleting={actionState.deletingPostId === postId}
-            onEmojiReact={actions.emojiReact}
-            onUndoEmojiReact={actions.undoEmojiReact}
-            isEmojiReacting={actionState.emojiReactingPostId === postId}
-            myReactions={actionState.myReactions.get(postId)}
-            currentAccountId={me.id}
-            isLoggedIn
-            isEmojiPickerOpen={emojiPickerOpenFor === status.id}
-            onToggleEmojiPicker={() => toggleEmojiPicker(status.id)}
-            onReply={reply.openReplyDialog}
-            onQuote={quote.open}
-            onEdit={edit.open}
-            onShowThread={thread.showThread}
-          />,
-        );
-      })}
-      {hasMore && (
-        <div
-          class='flex justify-center py-6 text-muted'
-          aria-hidden={!timeline.isLoadingMore}
-        >
-          <span style={{ opacity: timeline.isLoadingMore ? 1 : 0, transition: 'opacity 150ms ease' }}>
-            <Spinner />
-          </span>
-        </div>
-      )}
-    </section>
-  );
-};
-
 const ServerTimeline = () => {
   const { items: posts, setFirstPage, updateItem } = usePublicTimeline('local');
   const actions = useStatusListActions(updateItem);
@@ -798,7 +652,7 @@ const HomePage = () => {
       <FediverseEditModal />
       <ReportPostModal />
       <BlueskyReportPostModal reportDialog={blueskyModeration.reportDialog} notice={blueskyModeration.notice} />
-      <TimelineList />
+      <HomeTimeline />
     </>
   );
 };

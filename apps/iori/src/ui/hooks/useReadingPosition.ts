@@ -24,6 +24,9 @@ export type UseReadingPositionReturn = Readonly<{
   /** 先頭で読んでいるときに届いた新着のキー。登場アニメーションをかける。 */
   enteringKeys: ReadonlySet<string>;
   scrollToTop: () => void;
+  /** 読んでいる投稿を、画面の中の元の位置に戻す */
+  keepPosition: () => void;
+  initialAnchorKey: string | undefined;
 }>;
 
 type UseReadingPositionProps = Readonly<{
@@ -209,5 +212,11 @@ export const useReadingPosition = (
     return () => document.removeEventListener('click', handleClick);
   }, [scrollToTop]);
 
-  return { unseenKeys, enteringKeys, scrollToTop } as const;
+  return {
+    unseenKeys,
+    enteringKeys,
+    scrollToTop,
+    keepPosition: applyAnchor,
+    initialAnchorKey: initialAnchor?.key,
+  } as const;
 };

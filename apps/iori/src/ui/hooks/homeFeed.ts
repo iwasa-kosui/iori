@@ -19,6 +19,9 @@ export type HomeItem =
 export const homeItemKey = (item: HomeItem): string =>
   item.kind === 'status' ? item.status.id : `bluesky:${item.item.feedItemId}`;
 
+export const homeItemPost = (item: HomeItem): Status | IoriBlueskyTimelineItemBody =>
+  item.kind === 'status' ? item.status : item.item;
+
 export const homeItemTime = (item: HomeItem): number => {
   if (item.kind === 'bluesky') return item.item.indexedAt;
   const time = Date.parse(item.status.created_at);

@@ -16,6 +16,7 @@ import { blueskyModerationNotice, withBlueskyThreadMuted, withoutBlueskyActor } 
 import type { BlueskyItemsUpdater } from './optimisticBlueskyLike.ts';
 
 const REPORTED_NOTICE_MS = 4000;
+const removeAlways = () => true;
 
 export type BlueskyModerationChange = Readonly<{ muted?: boolean; blockUri?: string | null }>;
 
@@ -49,7 +50,7 @@ export const useBlueskyAuthorModeration = (
   updateItems: BlueskyItemsUpdater,
   options: UseBlueskyAuthorModerationOptions = {},
 ): UseBlueskyAuthorModerationReturn => {
-  const { onModerated, removeItems = () => true, keptItemsNote } = options;
+  const { onModerated, removeItems = removeAlways, keptItemsNote } = options;
   const inFlightRef = useRef<boolean>(false);
   const reportInFlightRef = useRef<boolean>(false);
   const threadInFlightRef = useRef<boolean>(false);
