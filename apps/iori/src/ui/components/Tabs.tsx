@@ -1,5 +1,6 @@
 import { type Child, useCallback, useEffect, useRef, useState } from 'hono/jsx';
 
+import { pushScreenUrl } from '../router/screenUrl.ts';
 import { nextTabByKey, searchWithTab, tabOfSearch } from './tabKeys.ts';
 
 export type Tab<T extends string> = Readonly<{
@@ -128,7 +129,7 @@ export const useTabParam = <T extends string>(
   const select = useCallback((id: T) => {
     const next = searchWithTab(window.location.search, ids[0], id, param);
     if (next === window.location.search) return;
-    window.history.pushState(null, '', `${window.location.pathname}${next}`);
+    pushScreenUrl(`${window.location.pathname}${next}`);
     setSearch(next);
   }, [ids.join(), param]);
 

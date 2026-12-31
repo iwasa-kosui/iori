@@ -20,6 +20,7 @@ import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { pushScreenUrl } from '../router/screenUrl.ts';
 import {
   LIKED_POSTS_SOURCE_TABS,
   type LikedPostsSource,
@@ -144,11 +145,7 @@ export const LikedPostsScreen = () => {
 
   const handleSelectSource = (next: LikedPostsSource) => {
     if (next === shown) return;
-    window.history.pushState(
-      null,
-      '',
-      `${window.location.pathname}${withLikedPostsSource(window.location.search, next)}`,
-    );
+    pushScreenUrl(`${window.location.pathname}${withLikedPostsSource(window.location.search, next)}`);
     setSource(next);
   };
 

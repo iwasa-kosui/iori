@@ -48,6 +48,7 @@ import { useReplyDialog, type UseReplyDialogReturn } from '../hooks/useReplyDial
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import type { ScreenProps } from '../router/screen.ts';
+import { replaceScreenUrl } from '../router/screenUrl.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 import { shouldReloadStatuses } from './remoteUserStatuses.ts';
 import {
@@ -351,9 +352,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
 
   const selectTab = useCallback((next: RemoteUserTab) => {
     setTab(next);
-    history.replaceState(
-      history.state,
-      '',
+    replaceScreenUrl(
       `${window.location.pathname}${withRemoteUserTab(window.location.search, next)}${window.location.hash}`,
     );
   }, []);

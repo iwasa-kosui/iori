@@ -45,6 +45,7 @@ import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { TOP_BAR_ATTRIBUTE } from '../keyboard/attributes.ts';
 import { listNavigator, registerShortcuts } from '../keyboard/keyboard.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { replaceScreenUrl } from '../router/screenUrl.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 
 const usePostedHandler = () => {
@@ -762,7 +763,7 @@ const HomePage = () => {
   useEffect(() => {
     if (!isTimelineReady || window.location.hash !== '#post-modal') return;
     if (document.getElementById('post-modal') === null) return;
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    replaceScreenUrl(window.location.pathname + window.location.search);
     window.location.replace('#post-modal');
   }, [isTimelineReady]);
 

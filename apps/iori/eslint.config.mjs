@@ -3,6 +3,15 @@ import simpleImportSort from 'eslint-plugin-simple-import-sort';
 import unusedImports from 'eslint-plugin-unused-imports';
 import tseslint from 'typescript-eslint';
 
+const dialogSyntax = {
+  selector: 'MemberExpression[object.property.name="window"][property.name=/^(alert|confirm|prompt)$/]',
+  message: 'ブラウザー標準のダイアログは使わない',
+};
+const historySyntax = ['property.name', 'property.value'].map((name) => ({
+  selector: `MemberExpression[${name}=/^(pushState|replaceState)$/]`,
+  message: '履歴の state を消さないように、src/ui/router/screenUrl.ts の関数を使う',
+}));
+
 export default tseslint.config(
   eslint.configs.recommended,
   tseslint.configs.recommended,
@@ -28,13 +37,7 @@ export default tseslint.config(
       ],
       'simple-import-sort/exports': 'error',
       'no-restricted-globals': ['error', 'alert', 'confirm', 'prompt'],
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: 'MemberExpression[object.property.name="window"][property.name=/^(alert|confirm|prompt)$/]',
-          message: 'ブラウザー標準のダイアログは使わない',
-        },
-      ],
+      'no-restricted-syntax': ['error', dialogSyntax, ...historySyntax],
       'no-restricted-properties': [
         'error',
         ...['window', 'globalThis', 'self'].flatMap((object) =>
@@ -53,5 +56,9 @@ export default tseslint.config(
         },
       ],
     },
+  },
+  {
+    files: ['src/ui/router/screenUrl.ts', '**/*.test.ts'],
+    rules: { 'no-restricted-syntax': ['error', dialogSyntax] },
   },
 );

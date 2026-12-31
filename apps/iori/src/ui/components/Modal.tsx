@@ -1,5 +1,6 @@
 import { type Child, type PropsWithChildren, useEffect, useState } from 'hono/jsx';
 
+import { replaceScreenUrl } from '../router/screenUrl.ts';
 import { CloseButton } from './CloseButton.tsx';
 import { Dialog } from './Dialog.tsx';
 
@@ -31,7 +32,7 @@ export const Modal = ({
 
   const close = () => {
     // '#' への移動はページの先頭までスクロールするので、履歴だけを書き換える
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    replaceScreenUrl(window.location.pathname + window.location.search);
     setIsOpen(false);
   };
 

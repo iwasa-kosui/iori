@@ -41,6 +41,7 @@ import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { registerShortcuts } from '../keyboard/keyboard.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { pushScreenUrl, replaceScreenUrl } from '../router/screenUrl.ts';
 import { isRemoteImportFailure, type RemoteImportResult, remoteSearchUrl } from './searchRemoteUrl.ts';
 import {
   parseSearchSource,
@@ -87,7 +88,7 @@ export const SearchScreen = () => {
       return true;
     };
     if (window.location.hash === '#focus') {
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      replaceScreenUrl(window.location.pathname + window.location.search);
       focusQuery();
     }
     return registerShortcuts({ search: focusQuery });
@@ -110,7 +111,7 @@ export const SearchScreen = () => {
 
   const handleSelectSource = (next: SearchSource) => {
     if (next === source) return;
-    window.history.pushState(null, '', `${window.location.pathname}${withSearchSource(window.location.search, next)}`);
+    pushScreenUrl(`${window.location.pathname}${withSearchSource(window.location.search, next)}`);
     setSource(next);
   };
 

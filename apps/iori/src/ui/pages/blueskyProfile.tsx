@@ -64,6 +64,7 @@ import { useBlueskyUriActions } from '../hooks/useBlueskyUriActions.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import type { ScreenProps } from '../router/screen.ts';
+import { replaceScreenUrl } from '../router/screenUrl.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 import {
   cachedFeedOf,
@@ -504,7 +505,7 @@ export const BlueskyProfileScreen = ({ pathname }: ScreenProps) => {
 
   const selectTab = useCallback((next: BlueskyProfileTab) => {
     setTab(next);
-    window.history.replaceState(null, '', `${window.location.pathname}${withProfileTab(window.location.search, next)}`);
+    replaceScreenUrl(`${window.location.pathname}${withProfileTab(window.location.search, next)}`);
   }, []);
 
   const toggleFollow = async (follow: boolean) => {

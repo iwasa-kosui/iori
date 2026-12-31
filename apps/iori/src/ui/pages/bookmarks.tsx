@@ -19,6 +19,7 @@ import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { pushScreenUrl } from '../router/screenUrl.ts';
 import {
   BOOKMARKS_SOURCE_TABS,
   type BookmarksSource,
@@ -153,11 +154,7 @@ export const BookmarksScreen = () => {
 
   const handleSelectSource = (next: BookmarksSource) => {
     if (next === source) return;
-    window.history.pushState(
-      null,
-      '',
-      `${window.location.pathname}${withBookmarksSource(window.location.search, next)}`,
-    );
+    pushScreenUrl(`${window.location.pathname}${withBookmarksSource(window.location.search, next)}`);
     setSource(next);
   };
 

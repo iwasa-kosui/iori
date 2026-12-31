@@ -28,6 +28,7 @@ import { TabList } from '../components/Tabs.tsx';
 import { isStaleGeneration, startGeneration } from '../hooks/generation.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { pushScreenUrl, replaceScreenUrl } from '../router/screenUrl.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 import {
   type BlueskyFeedView,
@@ -246,28 +247,20 @@ const FeedsContent = () => {
     if (state.kind !== 'ready') return;
     const fallbackUri = fallbackFeedUriOf(state.feeds, requestedUri);
     if (fallbackUri === undefined) return;
-    window.history.replaceState(
-      null,
-      '',
-      `${window.location.pathname}${withFeedUri(window.location.search, fallbackUri)}`,
-    );
+    replaceScreenUrl(`${window.location.pathname}${withFeedUri(window.location.search, fallbackUri)}`);
     setRequestedUri(fallbackUri);
   }, [state, requestedUri]);
 
   const openUri = (uri: string) => {
     if (uri === selectedUri) return;
-    window.history.pushState(
-      null,
-      '',
-      `${window.location.pathname}${withFeedView(withFeedUri(window.location.search, uri), 'posts')}`,
-    );
+    pushScreenUrl(`${window.location.pathname}${withFeedView(withFeedUri(window.location.search, uri), 'posts')}`);
     setRequestedUri(uri);
     setRequestedView('posts');
   };
 
   const handleSelectView = (next: BlueskyFeedView) => {
     if (next === view) return;
-    window.history.pushState(null, '', `${window.location.pathname}${withFeedView(window.location.search, next)}`);
+    pushScreenUrl(`${window.location.pathname}${withFeedView(window.location.search, next)}`);
     setRequestedView(next);
   };
 
