@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { Instant } from '../../../domain/instant/instant.ts';
-import { createD1InstanceStatsResolver } from '../instance/instanceStatsResolver.ts';
+import { createD1InstanceStatsResolver, localPostCountQuery } from '../instance/instanceStatsResolver.ts';
 import { createMastodonSeed } from './mastodonSeed.ts';
 import { createSqliteD1Fixture } from './sqliteFixture.ts';
 
@@ -67,6 +67,17 @@ describe('createD1InstanceStatsResolver', () => {
   });
 
   describe('localPostCount', () => {
+    it('受信した投稿を全件読まずに、ローカルの投稿から数える', () => {
+      const fixture = createSqliteD1Fixture();
+      fixtures.push(fixture);
+
+      const plan = fixture.sqlite.prepare(`EXPLAIN QUERY PLAN ${localPostCountQuery(fixture.db).toSQL().sql}`).all()
+        .map((row) => String((row as { detail: unknown }).detail));
+
+      expect(plan[0]).toMatch(/^SCAN local_posts/);
+      expect(plan[1]).toMatch(/^SEARCH posts/);
+    });
+
     it('返信を含め、公開範囲で絞らず、削除済みの投稿を除く', async () => {
       const { seed, resolve } = setup();
       const kosui = seed.addLocalActor('kosui');
