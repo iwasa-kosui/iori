@@ -613,6 +613,7 @@ export const fetchRegistrationMode = async (): Promise<RegistrationMode> =>
 
 export const saveRegistrationMode = async (mode: RegistrationMode): Promise<RegistrationMode> => {
   const res = await fetch('/api/iori/v1/admin/registration', {
+    ...KEEPALIVE,
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'same-origin',
@@ -695,6 +696,7 @@ export const fetchPreferences = async (): Promise<UserPreferencesBody> =>
 
 export const savePreferences = async (preferences: UserPreferencesBody): Promise<UserPreferencesBody> => {
   const res = await fetch('/api/iori/v1/preferences', {
+    ...KEEPALIVE,
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'same-origin',

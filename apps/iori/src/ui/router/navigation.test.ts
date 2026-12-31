@@ -52,8 +52,8 @@ describe('リンクを押したときの判定', () => {
 
 describe('戻る・進むの判定', () => {
   const shown = { target: targetOf('/likes'), entry: { key: 'c', index: 4 } };
-  const pop = (path: string, key: string, index: number, needsConfirmation = false) =>
-    decidePop({ shown, entry: { key, index }, target: targetOf(path), needsConfirmation });
+  const pop = (path: string, key: string, index: number, needsConfirmation = false, needsSaves = false) =>
+    decidePop({ shown, entry: { key, index }, target: targetOf(path), needsConfirmation, needsSaves });
 
   it('ほかの画面なら移る', () => {
     expect(pop('/notifications', 'a', 2)).toMatchObject({ kind: 'move', entry: { key: 'a' } });
@@ -71,6 +71,7 @@ describe('戻る・進むの判定', () => {
         entry: { key: 'b', index: 3 },
         target: targetOf('/articles?author=bob'),
         needsConfirmation: false,
+        needsSaves: false,
       }),
     ).toMatchObject({ kind: 'move' });
   });
@@ -79,17 +80,34 @@ describe('戻る・進むの判定', () => {
     expect(pop('/notifications', 'a', index, true)).toMatchObject({ kind: 'ask', stepsBack });
   });
 
+  it.each([[false, 'saveFirst'], [true, 'ask']])(
+    '読み直す前に自動保存が終わっていなければ、元の履歴へ戻す（入力の確認が要るか: %s）',
+    (needsConfirmation, kind) => {
+      expect(pop('/notifications', 'a', 2, needsConfirmation, true)).toMatchObject({ kind, stepsBack: 2 });
+    },
+  );
+
   it('表示中の履歴に戻ったら、何もしない', () => {
     expect(pop('/likes', 'c', 4, true)).toEqual({ kind: 'settled' });
   });
 
   it('目印の無い履歴は、ブラウザーが足したものとして引き取る', () => {
-    expect(decidePop({ shown, entry: undefined, target: targetOf('/likes#x'), needsConfirmation: true }))
+    expect(
+      decidePop({ shown, entry: undefined, target: targetOf('/likes#x'), needsConfirmation: true, needsSaves: false }),
+    )
       .toEqual({ kind: 'adopt' });
   });
 
   it('対象外の URL は読み直す', () => {
-    expect(decidePop({ shown, entry: { key: 'a', index: 1 }, target: undefined, needsConfirmation: false }))
+    expect(
+      decidePop({
+        shown,
+        entry: { key: 'a', index: 1 },
+        target: undefined,
+        needsConfirmation: false,
+        needsSaves: false,
+      }),
+    )
       .toEqual({ kind: 'reload' });
   });
 });

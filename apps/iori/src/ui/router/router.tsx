@@ -63,6 +63,8 @@ type Move = Readonly<{
   origin?: LinkOrigin | undefined;
   /** 入力した内容の破棄を、利用者が確認した */
   isConfirmed?: boolean;
+  /** 自動保存を待った後か */
+  isSettled?: boolean;
 }>;
 
 const LayoutHook = ({ id, run }: Readonly<{ id: number; run: () => void }>) => {
@@ -165,11 +167,11 @@ export const startRouter = (
   if (restoredEntry === undefined) writeHistoryEntry(shown.entry);
 
   const loadAfterSaves = async (
-    { target, isConfirmed }: Move,
+    { target, isConfirmed, isSettled }: Move,
     { isReplacing, staysOnFailure = false }: Readonly<{ isReplacing: boolean; staysOnFailure?: boolean }>,
   ) => {
     const id = latestMove;
-    const outcome = await pendingSaves.settle(SAVE_LIMIT_MS);
+    const outcome = isSettled === true ? 'saved' : await pendingSaves.settle(SAVE_LIMIT_MS);
     if (id !== latestMove || signal.aborted || (staysOnFailure && outcome === 'failed')) return;
     if (isConfirmed === true) leaveGuard.release();
     loadFully(loader, target.url, isReplacing);
@@ -413,10 +415,26 @@ export const startRouter = (
     modules.load(target.screen).catch(() => {});
   };
 
-  const askBeforePop = async (entry: HistoryEntry, stepsBack: number) => {
+  const needsSaves = (): boolean => needsFullLoad() && pendingSaves.isActive();
+
+  const canReload = async (): Promise<boolean> => {
+    if (!needsSaves()) return true;
+    latestMove += 1;
+    const id = latestMove;
+    const outcome = await pendingSaves.settle(SAVE_LIMIT_MS);
+    if (id !== latestMove || signal.aborted || outcome === 'failed') return false;
+    if (outcome === 'saved') return true;
+    const isConfirmed = await leaveGuard.confirmReload();
+    if (!isConfirmed || id !== latestMove || signal.aborted) return false;
+    leaveGuard.release();
+    return true;
+  };
+
+  /** 元の履歴へ戻して確かめ、よければもう一度移る */
+  const checkBeforePop = async (entry: HistoryEntry, stepsBack: number, check: () => Promise<boolean>) => {
     isReturning = true;
     window.history.go(stepsBack);
-    if (!await confirmLeaving()) return;
+    if (!await check()) return;
     allowedKey = entry.key;
     window.history.go(-stepsBack);
   };
@@ -430,6 +448,7 @@ export const startRouter = (
       entry,
       target,
       needsConfirmation: target !== undefined && !isAllowed && needsConfirmation(target),
+      needsSaves: !isAllowed && needsSaves(),
     });
     switch (decision.kind) {
       case 'settled':
@@ -450,7 +469,14 @@ export const startRouter = (
         writeHistoryEntry(shown.entry);
         return;
       case 'ask':
-        void askBeforePop(decision.entry, decision.stepsBack);
+        void checkBeforePop(
+          decision.entry,
+          decision.stepsBack,
+          async () => await confirmLeaving() && await canReload(),
+        );
+        return;
+      case 'saveFirst':
+        void checkBeforePop(decision.entry, decision.stepsBack, canReload);
         return;
       case 'withinScreen': {
         if (shown.view.kind !== 'screen') {
@@ -472,7 +498,7 @@ export const startRouter = (
       }
       case 'move':
         allowedKey = undefined;
-        void open({ target: decision.target, history: 'pop', isConfirmed: isAllowed });
+        void open({ target: decision.target, history: 'pop', isConfirmed: isAllowed, isSettled: isAllowed });
     }
   };
 

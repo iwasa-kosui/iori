@@ -92,14 +92,18 @@ export type PopDecision =
   | Readonly<{ kind: 'withinScreen'; target: ScreenTarget; entry: HistoryEntry }>
   /** popstate は取り消せないので、いったん元の履歴へ戻してから確認する */
   | Readonly<{ kind: 'ask'; entry: HistoryEntry; stepsBack: number }>
+  /** 元の履歴へ戻し、自動保存を待ってから移る。先に URL が変わると、離脱をやめたときに画面と食い違う */
+  | Readonly<{ kind: 'saveFirst'; entry: HistoryEntry; stepsBack: number }>
   | Readonly<{ kind: 'move'; target: ScreenTarget; entry: HistoryEntry }>;
 
 export const decidePop = (
-  { shown, entry, target, needsConfirmation }: Readonly<{
+  { shown, entry, target, needsConfirmation, needsSaves }: Readonly<{
     shown: Readonly<{ target: ScreenTarget; entry: HistoryEntry }>;
     entry: HistoryEntry | undefined;
     target: ScreenTarget | undefined;
     needsConfirmation: boolean;
+    /** 読み直す移動で、自動保存が終わっていない */
+    needsSaves: boolean;
   }>,
 ): PopDecision => {
   if (entry?.key === shown.entry.key) return { kind: 'settled' };
@@ -109,5 +113,6 @@ export const decidePop = (
     return { kind: 'withinScreen', target, entry };
   }
   const stepsBack = shown.entry.index - entry.index;
-  return needsConfirmation && stepsBack !== 0 ? { kind: 'ask', entry, stepsBack } : { kind: 'move', target, entry };
+  if (stepsBack === 0 || !(needsConfirmation || needsSaves)) return { kind: 'move', target, entry };
+  return { kind: needsConfirmation ? 'ask' : 'saveFirst', entry, stepsBack };
 };
