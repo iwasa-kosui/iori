@@ -53,6 +53,9 @@ export const layoutStyle = `
               background: radial-gradient(620px 420px at 94% -60px, rgb(var(--glow)), transparent) no-repeat rgb(var(--bg));
               -webkit-font-smoothing: antialiased;
             }
+            html {
+              scrollbar-gutter: stable;
+            }
             :focus-visible {
               outline: 2px solid rgb(var(--accent));
               outline-offset: 2px;
@@ -145,10 +148,13 @@ export const layoutStyle = `
               margin: 0 auto;
               padding: 0 24px;
             }
+            /* 左の列をほかの画面と同じ位置に置き、本文だけを右へ広げる。428px は .shell の列の幅の半分 */
             .shell-wide {
               grid-template-columns: 212px minmax(0, 800px);
-              max-width: 1120px;
-              --save-offset: 230px;
+              justify-content: start;
+              max-width: none;
+              padding-left: max(24px, 50% - 428px);
+              --save-offset: min(343px, 25vw + 17px);
             }
             .shell-solo {
               display: block;
@@ -184,9 +190,6 @@ export const layoutStyle = `
               right: max(84px, calc(env(safe-area-inset-right) + 72px));
               justify-content: space-around;
               padding: 4px;
-            }
-            .no-fab .tab-bar {
-              right: max(12px, env(safe-area-inset-right));
             }
             .tab-bar a {
               position: relative;
