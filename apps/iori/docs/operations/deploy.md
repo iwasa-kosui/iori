@@ -288,6 +288,15 @@ pnpm --filter iori exec wrangler d1 time-travel restore <D1 の名前> --timesta
 
 Worker は、未設定の場合と、この2つ以外の値の場合を、`images` として扱います。`wrangler.deploy.template.jsonc` の `vars` に、`images` が書かれています。
 
+### 画面内の移動
+
+変数 `IORI_CLIENT_NAV` は、ホーム、通知、検索、設定、いいね、ブックマーク、記事の一覧、フィード、連合タイムラインの間の移動を、HTML を読み直さずに行うかを決めます。値は `enabled` と `disabled` の2つです。
+
+- `enabled`: 画面のメニューを残し、本文だけを替えます。
+- `disabled`: 画面を移るたびに、HTML から読み直します。
+
+Worker は、未設定の場合と、この2つ以外の値の場合を、`enabled` として扱います。`wrangler.deploy.template.jsonc` の `vars` に、`enabled` が書かれています。画面の移動で不具合が起きたときは、`disabled` に変えて、もう一度配備します。配備の前から開いている画面は、次に読み直したときに変わります。
+
 ### Bluesky 連携
 
 変数 `IORI_BLUESKY_CROSSPOST` と `IORI_BLUESKY_TIMELINE` は、Bluesky 連携の2つの機能を切り替えます。`wrangler.deploy.template.jsonc` の `vars` に、どちらも `enabled` と書かれています。2つの機能は独立しているので、片方だけを有効にできます。値を変えるときは、テンプレートを編集して、もう一度配備します。

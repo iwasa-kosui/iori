@@ -22,6 +22,15 @@ const fallback = (request: Request, identity?: WorkerPageIdentity, overrides: Pa
     async () => '/static/chunks/app-0123456789.css',
   );
 
+const inPage = (request: Request, identity?: WorkerPageIdentity) =>
+  createWorkerPageFallback(
+    request,
+    identity,
+    async () => settingsOf(),
+    async () => '/static/chunks/app-0123456789.css',
+    { isEnabled: true, loadBuild: async () => 'v1' },
+  );
+
 const loggedIn = () => ({ isLoggedIn: true, userId: UserId.generate() });
 
 describe('createWorkerPageFallback', () => {
@@ -158,6 +167,23 @@ describe('createWorkerPageFallback', () => {
 
     expect(html).not.toContain('<script>alert');
     expect(html).toContain('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;');
+  });
+
+  it.each(['/', '/settings/profile', '/likes'])(
+    '画面内の移動が有効なら、%s に印と版を渡し、HTML を先読みしない',
+    async (path) => {
+      const html = await (await inPage(new Request(`https://worker.test${path}`), loggedIn()))!.text();
+
+      expect(html).toContain('data-client-nav="enabled" data-build="v1"');
+      expect(html).not.toContain('speculationrules');
+    },
+  );
+
+  it('画面内の移動が有効でも、対象外の画面の HTML は変えない', async () => {
+    const identity = loggedIn();
+    const request = () => new Request('https://worker.test/users/alice');
+
+    expect(await (await inPage(request(), identity))!.text()).toBe(await (await fallback(request(), identity))!.text());
   });
 
   type PageParts = Readonly<{
