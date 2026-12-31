@@ -114,7 +114,7 @@ export const removeStatusesByAccountId = (
 /** 同じ投稿の行がほかにあれば自分のリポストの行を外し、無ければ元の投稿の行にする */
 export const withRepostUndone = (
   statuses: readonly Status[],
-  viewerAccountId: string,
+  viewerAccountId: string | undefined,
   original: Status,
 ): readonly Status[] => {
   const isOwnRepost = (status: Status): boolean =>

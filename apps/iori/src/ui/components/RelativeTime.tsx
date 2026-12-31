@@ -4,7 +4,6 @@ import { Instant } from '../../domain/instant/instant.ts';
 
 const shown = new Set<() => void>();
 
-/** 行を描き直さずに、表示中の「3分前」を今の時刻に合わせる */
 export const refreshRelativeTimes = (): void => shown.forEach((refresh) => refresh());
 
 export const RelativeTime = ({ at }: Readonly<{ at: Instant }>) => {

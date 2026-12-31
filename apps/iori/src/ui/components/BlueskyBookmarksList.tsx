@@ -11,8 +11,8 @@ import { secondaryButtonClass } from './styles.ts';
 const EMPTY_MESSAGE = 'Bluesky でブックマークした投稿はまだありません';
 
 export const BlueskyBookmarksList = () => {
-  const { state, reload, retryLoadMore, updateItems } = useBlueskyBookmarksList();
-  const { actions, replyDialog, reportDialog, notice } = useBlueskyUriActions(updateItems);
+  const { state, reload, retryLoadMore } = useBlueskyBookmarksList();
+  const { actions, replyDialog, reportDialog, notice } = useBlueskyUriActions();
 
   if (state.kind === 'loading') return <Loading />;
   if (state.kind === 'error') {

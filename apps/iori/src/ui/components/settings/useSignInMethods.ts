@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'hono/jsx';
 
 import { isPasskeyApiError } from '../../api/passkeyClient.ts';
 import { fetchSignInMethods, type SignInMethods } from '../../api/passwordClient.ts';
+import { leaveForSignIn } from '../../router/shownData.ts';
 
 export type SignInMethodsState = Readonly<{
   methods: SignInMethods | undefined;
@@ -22,7 +23,7 @@ export const useSignInMethods = (): SignInMethodsState => {
       return fetched;
     } catch (error) {
       if (isPasskeyApiError(error) && error.status === 401) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return undefined;
       }
       setFailed(true);

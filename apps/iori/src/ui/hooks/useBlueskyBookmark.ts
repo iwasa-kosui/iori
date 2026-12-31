@@ -14,6 +14,7 @@ import { createLatestToggle, onPageLeave } from './latestToggle.ts';
 import { runOptimisticBlueskyBookmark } from './optimisticBlueskyBookmark.ts';
 import type { BlueskyItemsUpdater } from './optimisticBlueskyLike.ts';
 import { bookmarkActionLabel, toggleFailureMessage } from './toggleFailure.ts';
+import { useBlueskyItemsChange } from './useBlueskyItemsChange.ts';
 
 // 画面を移っても送信の順番を保つため、フックの外に置く
 const bookmarkToggle = createLatestToggle<Readonly<{ bookmarked: boolean }>>(onPageLeave);
@@ -39,9 +40,10 @@ export const BLUESKY_BOOKMARK_BY_URI_REQUESTS: BlueskyBookmarkRequests = {
 };
 
 export const useBlueskyBookmark = (
-  updateItems: BlueskyItemsUpdater,
+  shownItems?: BlueskyItemsUpdater,
   requests: BlueskyBookmarkRequests = FEED_ITEM_REQUESTS,
 ): UseBlueskyBookmarkReturn => {
+  const updateItems = useBlueskyItemsChange(shownItems);
   const run = useCallback(
     async (item: IoriBlueskyTimelineItemBody, bookmarked: boolean) => {
       const outcome = await runOptimisticBlueskyBookmark({

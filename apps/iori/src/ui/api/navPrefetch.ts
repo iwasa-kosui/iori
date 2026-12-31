@@ -1,6 +1,7 @@
+import { clearShownData } from '../router/shownData.ts';
 import { parseLinkHeader } from './mastodonClient.ts';
 import { prefetchUrlsFor } from './prefetchTargets.ts';
-import { clearAllCache, isFresh, readCache, writeCache } from './responseCache.ts';
+import { isFresh, readCache, writeCache } from './responseCache.ts';
 import { NAV_LINK_SELECTOR } from './speculationRules.ts';
 
 export const PREFETCH_FRESH_MS = 30 * 1000;
@@ -40,7 +41,7 @@ export const createPrefetcher = (deps: PrefetchDeps): Prefetcher => {
         credentials: 'same-origin',
       });
       if (res.status === 401) {
-        clearAllCache();
+        clearShownData();
         return;
       }
       if (!res.ok) return;

@@ -1,42 +1,64 @@
-import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
+import { useCallback, useEffect, useRef } from 'hono/jsx';
 
 import { isUnauthorizedError } from '../api/mastodonClient.ts';
+import type { SavedKind } from '../router/screenStore.ts';
+import { leaveForSignIn } from '../router/shownData.ts';
+import { useScreenState } from '../router/useScreenState.ts';
 import { isStaleGeneration, startGeneration } from './generation.ts';
-import { appendPageTo, firstPageOf, type PagedListPage, type PagedListState } from './pagedListState.ts';
+import {
+  appendPageTo,
+  firstPageOf,
+  type PagedListPage,
+  type PagedListReady,
+  type PagedListState,
+  refreshFirstPageOf,
+} from './pagedListState.ts';
+import { RefreshedList } from './refreshedList.ts';
+import { savedReadyListKind } from './savedLists.ts';
+import { isAtTop, useShowAtTop } from './scrollTop.ts';
 import { useInfiniteScroll } from './useInfiniteScroll.ts';
 
 type Props<T> = Readonly<{
+  saveAs?: string | undefined;
   load: (cursor?: string) => Promise<PagedListPage<T>>;
   keyOf: (item: T) => string;
   failureMessage: (error: unknown, kind: 'first' | 'more') => string;
 }>;
 
-export const usePagedList = <T>({ load, keyOf, failureMessage }: Props<T>) => {
-  const [state, setState] = useState<PagedListState<T>>({ kind: 'loading' });
+const savedPagedListKind = savedReadyListKind<unknown, PagedListReady<unknown>, PagedListState<unknown>>(
+  (ready) => ({ ...ready, loadMoreFailed: null }),
+);
+
+export const usePagedList = <T>({ saveAs, load, keyOf, failureMessage }: Props<T>) => {
+  const [state, setState, isRestored] = useScreenState<PagedListState<T>>(
+    saveAs,
+    () => ({ kind: 'loading' }),
+    savedPagedListKind as SavedKind<PagedListState<T>>,
+  );
   const generationRef = useRef<number | null>(null);
   const isFetchingMoreRef = useRef(false);
 
-  const loadFirstPage = useCallback(async () => {
+  const loadFirstPage = useCallback(async (keepsShown = false) => {
     const generation = startGeneration(generationRef);
     isFetchingMoreRef.current = false;
-    setState({ kind: 'loading' });
+    if (!keepsShown) setState({ kind: 'loading' });
     try {
       const page = await load();
       if (isStaleGeneration(generationRef, generation)) return;
-      setState(firstPageOf(page));
+      setState((prev) => prev.kind === 'ready' ? refreshFirstPageOf(prev, page, keyOf, isAtTop()) : firstPageOf(page));
     } catch (error) {
       if (isStaleGeneration(generationRef, generation)) return;
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       console.error('Failed to load the list:', error);
-      setState({ kind: 'error', message: failureMessage(error, 'first') });
+      if (!keepsShown) setState({ kind: 'error', message: failureMessage(error, 'first') });
     }
   }, [load, failureMessage]);
 
   useEffect(() => {
-    void loadFirstPage();
+    void loadFirstPage(isRestored);
   }, [loadFirstPage]);
 
   const loadMore = useCallback(async (cursor: string) => {
@@ -62,6 +84,14 @@ export const usePagedList = <T>({ load, keyOf, failureMessage }: Props<T>) => {
     onLoadMore: loadMore,
     isFirstPageSettled: state.kind !== 'loading',
   });
+
+  useShowAtTop(
+    state.kind === 'ready' && state.held !== undefined,
+    useCallback(
+      () => setState((prev) => prev.kind === 'ready' ? { ...prev, ...RefreshedList.showHeld(prev, keyOf) } : prev),
+      [keyOf],
+    ),
+  );
 
   return { state, loadFirstPage, loadMore };
 };

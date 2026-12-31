@@ -12,8 +12,10 @@ import {
 import { confirmDialog } from '../components/askConfirmation.tsx';
 import type { ReportCategory } from '../components/ReportModal.tsx';
 import { showToast } from '../components/toast.ts';
+import { publishPostChange } from '../router/postChanges.ts';
 import { blueskyModerationNotice, withBlueskyThreadMuted, withoutBlueskyActor } from './blueskyAuthorModeration.ts';
 import type { BlueskyItemsUpdater } from './optimisticBlueskyLike.ts';
+import { useBlueskyItemsChange } from './useBlueskyItemsChange.ts';
 
 const REPORTED_NOTICE_MS = 4000;
 const removeAlways = () => true;
@@ -47,10 +49,11 @@ export type UseBlueskyAuthorModerationReturn = Readonly<{
 }>;
 
 export const useBlueskyAuthorModeration = (
-  updateItems: BlueskyItemsUpdater,
+  shownItems?: BlueskyItemsUpdater,
   options: UseBlueskyAuthorModerationOptions = {},
 ): UseBlueskyAuthorModerationReturn => {
   const { onModerated, removeItems = removeAlways, keptItemsNote } = options;
+  const updateItems = useBlueskyItemsChange(shownItems);
   const inFlightRef = useRef<boolean>(false);
   const reportInFlightRef = useRef<boolean>(false);
   const threadInFlightRef = useRef<boolean>(false);
@@ -112,7 +115,8 @@ export const useBlueskyAuthorModeration = (
       try {
         await muteBlueskyActor(item.authorDid);
         const removed = removeItems(item.authorDid);
-        if (removed) updateItems((items) => withoutBlueskyActor(items, item.authorDid));
+        publishPostChange({ kind: 'blueskyActorHidden', did: item.authorDid });
+        if (removed) shownItems?.((items) => withoutBlueskyActor(items, item.authorDid));
         onModerated?.(item.authorDid, { muted: true });
         setNotice(blueskyModerationNotice({ action: 'mute', handle: item.authorHandle, removed, keptItemsNote }));
       } catch (cause) {
@@ -122,7 +126,7 @@ export const useBlueskyAuthorModeration = (
         inFlightRef.current = false;
       }
     },
-    [updateItems, onModerated, removeItems, keptItemsNote],
+    [shownItems, onModerated, removeItems, keptItemsNote],
   );
 
   const onBlockAuthor = useCallback(
@@ -140,7 +144,8 @@ export const useBlueskyAuthorModeration = (
       try {
         const result = await blockBlueskyActor(item.authorDid);
         const removed = removeItems(item.authorDid);
-        if (removed) updateItems((items) => withoutBlueskyActor(items, item.authorDid));
+        publishPostChange({ kind: 'blueskyActorHidden', did: item.authorDid });
+        if (removed) shownItems?.((items) => withoutBlueskyActor(items, item.authorDid));
         onModerated?.(item.authorDid, { blockUri: result.blockUri });
         setNotice(blueskyModerationNotice({ action: 'block', handle: item.authorHandle, removed, keptItemsNote }));
       } catch (cause) {
@@ -150,7 +155,7 @@ export const useBlueskyAuthorModeration = (
         inFlightRef.current = false;
       }
     },
-    [updateItems, onModerated, removeItems, keptItemsNote],
+    [shownItems, onModerated, removeItems, keptItemsNote],
   );
 
   const open = useCallback((next: IoriBlueskyTimelineItemBody) => {

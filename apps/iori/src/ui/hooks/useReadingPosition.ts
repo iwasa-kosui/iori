@@ -24,15 +24,21 @@ export type UseReadingPositionReturn = Readonly<{
   /** 先頭で読んでいるときに届いた新着のキー。登場アニメーションをかける。 */
   enteringKeys: ReadonlySet<string>;
   scrollToTop: () => void;
-  /** 読んでいる投稿を、画面の中の元の位置に戻す */
   keepPosition: () => void;
-  initialAnchorKey: string | undefined;
+  saved: SavedReading;
+}>;
+
+/** 画面を離れるときに残す読み位置。heights は、描画する前の投稿の場所を空けておくのに使う */
+export type SavedReading = Readonly<{
+  anchor: ReadingAnchor | undefined;
+  heights: ReadonlyMap<string, number>;
 }>;
 
 type UseReadingPositionProps = Readonly<{
   items: readonly HomeItem[];
   data: TimelineData | null;
-  initialAnchor: ReadingAnchor | undefined;
+  saved: SavedReading;
+  onLeave?: (reading: SavedReading) => void;
 }>;
 
 const elementOf = (key: string): Element | null => {
@@ -56,6 +62,18 @@ const captureAnchor = (): ReadingAnchor | undefined => {
   return anchorFromRects(rects, window.scrollY);
 };
 
+/** 余白の折りたたみを含めるため、要素の高さではなく、次の投稿の上端との差を測る */
+const measureHeights = (known: ReadonlyMap<string, number>): ReadonlyMap<string, number> => {
+  const rows = [...document.querySelectorAll(`[${ITEM_KEY_ATTRIBUTE}]`)].map((row) => ({
+    key: row.getAttribute(ITEM_KEY_ATTRIBUTE) ?? '',
+    top: row.getBoundingClientRect().top,
+  }));
+  return new Map([
+    ...known,
+    ...rows.slice(0, -1).map(({ key, top }, index) => [key, rows[index + 1]!.top - top] as const),
+  ]);
+};
+
 /**
  * ホームタイムラインの「どこまで読んだか」を扱う。
  * - スクロール中は画面上端のアイテムを読み位置として覚え、localStorage に保存する
@@ -63,11 +81,11 @@ const captureAnchor = (): ReadingAnchor | undefined => {
  * - 次に開いたときは保存した読み位置まで戻す
  */
 export const useReadingPosition = (
-  { items, data, initialAnchor }: UseReadingPositionProps,
+  { items, data, saved, onLeave }: UseReadingPositionProps,
 ): UseReadingPositionReturn => {
-  const anchorRef = useRef<ReadingAnchor | undefined>(initialAnchor);
+  const anchorRef = useRef<ReadingAnchor | undefined>(saved.anchor);
   // 復元中はユーザーが操作するまで読み位置を上書きしない（描画途中の高さで別のアイテムを拾わないように）
-  const isRestoringRef = useRef(initialAnchor !== undefined);
+  const isRestoringRef = useRef(saved.anchor !== undefined);
   const hasUnsavedRef = useRef(false);
   const dataRef = useRef(data);
   dataRef.current = data;
@@ -169,6 +187,7 @@ export const useReadingPosition = (
         rememberPosition();
       }
       if (hasUnsavedRef.current === true) save();
+      onLeave?.({ anchor: anchorRef.current ?? undefined, heights: measureHeights(saved.heights) });
       if (saveTimer !== undefined) clearTimeout(saveTimer);
       resizeObserver?.disconnect();
       window.removeEventListener('scroll', handleScroll);
@@ -217,6 +236,6 @@ export const useReadingPosition = (
     enteringKeys,
     scrollToTop,
     keepPosition: applyAnchor,
-    initialAnchorKey: initialAnchor?.key,
+    saved,
   } as const;
 };

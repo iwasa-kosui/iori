@@ -12,16 +12,19 @@ import {
 } from '../api/mastodonClient.ts';
 import { fetchUnreadNotificationCount } from '../api/notificationBadge.ts';
 import { readMeCache, readPageCache, writeMeCache, writePageCache } from '../api/pageCache.ts';
-import { clearAllCache } from '../api/responseCache.ts';
 import { BlueskyStatusNotice } from '../components/BlueskyStatusNotice.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
 import { NotificationItem, ReactionsNotificationItem } from '../components/NotificationItem.tsx';
 import { cardClass, pageTitleClass, secondaryButtonClass, textButtonClass } from '../components/styles.ts';
 import { canStartPageLoadMore } from '../hooks/loadMoreGuard.ts';
+import { isAtTop, useShowAtTop } from '../hooks/scrollTop.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { ITEM_ATTRIBUTE } from '../keyboard/attributes.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { savedKind } from '../router/screenStore.ts';
+import { leaveForSignIn } from '../router/shownData.ts';
+import { useScreenState } from '../router/useScreenState.ts';
 import { NotificationFeed } from './notificationFeed.ts';
 import { toggleGroup } from './notificationGroups.ts';
 import { latestBlueskyNotificationAt } from './notificationSeen.ts';
@@ -32,15 +35,21 @@ const readCachedNotifications = (): NotificationFeed | null => {
   return page === undefined || me === undefined ? null : NotificationFeed.of(me.username, page, 0);
 };
 
+const savedFeedKind = savedKind<NotificationFeed | null>({
+  countOf: (feed) => feed?.notifications.length ?? 0,
+  toSaved: (feed) => feed === null ? undefined : NotificationFeed.seen(feed),
+  withPostChange: (feed, change) => feed === null ? null : NotificationFeed.changePosts(feed, change),
+});
+
 export const NotificationsScreen = () => {
-  const [cached] = useState(readCachedNotifications);
-  const [data, setData] = useState<NotificationFeed | null>(cached);
-  const [isLoading, setIsLoading] = useState(cached === null);
+  const [data, setData] = useScreenState('notifications:feed', readCachedNotifications, savedFeedKind);
+  const [hadFeed] = useState(data !== null);
+  const [isLoading, setIsLoading] = useState(!hadFeed);
   const [error, setError] = useState('');
   const [isFirstPageSettled, setIsFirstPageSettled] = useState(false);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
   const isLoadingMoreRef = useRef(false);
-  const blueskyStatus = useBlueskyStatus();
+  const blueskyStatus = useBlueskyStatus('notifications:blueskyStatus');
   useListShortcuts('notifications');
 
   useEffect(() => {
@@ -54,7 +63,11 @@ export const NotificationsScreen = () => {
         ]);
         writePageCache(notificationsUrl(NOTIFICATION_TYPES), page);
         writeMeCache(me);
-        setData(NotificationFeed.of(me.username, page, unreadCount ?? 0));
+        setData((prev) =>
+          prev === null
+            ? NotificationFeed.of(me.username, page, unreadCount ?? 0)
+            : NotificationFeed.refresh(prev, page, unreadCount ?? 0, isAtTop())
+        );
         const newest = page.items[0];
         if (newest !== undefined) {
           saveNotificationsMarker(newest.id).catch((markerError) => {
@@ -69,11 +82,10 @@ export const NotificationsScreen = () => {
         }
       } catch (fetchError) {
         if (isUnauthorizedError(fetchError)) {
-          clearAllCache();
-          window.location.href = '/sign-in';
+          leaveForSignIn();
           return;
         }
-        if (cached !== null) return;
+        if (hadFeed) return;
         setError(
           fetchError instanceof TypeError ? '通信に失敗しました。もう一度お試しください' : '通知を読み込めませんでした',
         );
@@ -97,6 +109,11 @@ export const NotificationsScreen = () => {
       isLoadingMoreRef.current = false;
     }
   }, [isFirstPageSettled]);
+
+  useShowAtTop(
+    data !== null && data.held !== undefined,
+    useCallback(() => setData((prev) => prev === null ? prev : NotificationFeed.showHeld(prev)), []),
+  );
 
   const canAutoLoad = data === null || NotificationFeed.canAutoLoad(data);
   useInfiniteScroll({ nextCursor: data?.nextMaxId, onLoadMore: loadMore, isFirstPageSettled, canAutoLoad });

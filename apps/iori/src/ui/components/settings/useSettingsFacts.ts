@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'hono/jsx';
+import { useCallback, useEffect } from 'hono/jsx';
 
 import { fetchBlueskyCredential } from '../../api/blueskyCredentialClient.ts';
 import { fetchInstanceSettingsOrThrow } from '../../api/instanceSettings.ts';
@@ -11,12 +11,16 @@ import {
   fetchVerifyCredentials,
 } from '../../api/mastodonClient.ts';
 import { fetchRelaysOrThrow } from '../../api/relays.ts';
+import { savedKind } from '../../router/screenStore.ts';
+import { useScreenState } from '../../router/useScreenState.ts';
 import type { SettingsFacts } from './catalog.ts';
 import { SETTINGS_CHANGED_EVENT } from './settingsChanged.ts';
 
+const factsKind = savedKind<SettingsFacts>({ scope: 'path' });
+
 /** 一覧の状態を集める。取得に失敗したものは、状態を出さないだけにする */
 export const useSettingsFacts = (isAdmin: boolean): SettingsFacts => {
-  const [facts, setFacts] = useState<SettingsFacts>({});
+  const [facts, setFacts] = useScreenState<SettingsFacts>('settings:facts', () => ({}), factsKind);
 
   const load = useCallback(() => {
     const collect = <T>(request: Promise<T>, toFacts: (value: T) => SettingsFacts) => {

@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
+import { useCallback, useEffect, useRef } from 'hono/jsx';
 
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
 import { isUnauthorizedError } from '../api/mastodonClient.ts';
-import { appendUniqueBy } from '../hooks/appendUnique.ts';
 import { isStaleGeneration, startGeneration } from '../hooks/generation.ts';
-import type { BlueskyItemsUpdater } from '../hooks/optimisticBlueskyLike.ts';
+import { PostChange } from '../hooks/postChange.ts';
+import { RefreshedList } from '../hooks/refreshedList.ts';
+import { blueskyItemKey, savedReadyListKind } from '../hooks/savedLists.ts';
+import { isAtTop, useShowAtTop } from '../hooks/scrollTop.ts';
 import { useBlueskyQuoteDialog } from '../hooks/useBlueskyQuoteDialog.ts';
 import { useBlueskyUriActions } from '../hooks/useBlueskyUriActions.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
+import { postChangeLog } from '../router/postChanges.ts';
+import { leaveForSignIn } from '../router/shownData.ts';
+import { useScreenState } from '../router/useScreenState.ts';
 import { blueskyItemActionProps, type BlueskyPostActions } from './blueskyPostActions.ts';
 import { BlueskyQuoteModal, BlueskyReplyModal } from './BlueskyReplyModal.tsx';
 import { BlueskyTimelineItemView } from './BlueskyTimelineItemView.tsx';
@@ -17,14 +22,14 @@ import { secondaryButtonClass } from './styles.ts';
 type PostListState =
   | Readonly<{ kind: 'loading' }>
   | Readonly<{ kind: 'error'; message: string }>
-  | Readonly<{
-    kind: 'ready';
-    items: readonly IoriBlueskyTimelineItemBody[];
-    cursor: string | undefined;
-    loadMoreFailed: string | null;
-  }>;
+  | (Readonly<{ kind: 'ready'; loadMoreFailed: string | null }> & RefreshedList<IoriBlueskyTimelineItemBody>);
 
-const itemKey = (item: IoriBlueskyTimelineItemBody): string => item.feedItemId;
+type ReadyPostList = Extract<PostListState, { kind: 'ready' }>;
+
+const savedPostListKind = savedReadyListKind<IoriBlueskyTimelineItemBody, ReadyPostList, PostListState>(
+  (ready) => ({ ...ready, loadMoreFailed: null }),
+  PostChange.applyToBlueskyItems,
+);
 
 export type BlueskyPostListPage = Readonly<{
   items: readonly IoriBlueskyTimelineItemBody[];
@@ -32,53 +37,58 @@ export type BlueskyPostListPage = Readonly<{
 }>;
 
 type Props = Readonly<{
+  /** 残す一覧の名前。表示中に変えるときは key も変える */
+  saveAs?: string;
   load: (cursor?: string) => Promise<BlueskyPostListPage>;
   emptyMessage: string;
   failureMessage: (error: unknown, kind: 'first' | 'more') => string;
 }>;
 
-export const BlueskyPostList = ({ load, emptyMessage, failureMessage }: Props) => {
-  const [state, setState] = useState<PostListState>({ kind: 'loading' });
+export const BlueskyPostList = ({ saveAs, load, emptyMessage, failureMessage }: Props) => {
+  const [state, setState, isRestored] = useScreenState<PostListState>(
+    saveAs,
+    () => ({ kind: 'loading' }),
+    savedPostListKind,
+  );
   const generationRef = useRef<number | null>(null);
   const isFetchingMoreRef = useRef(false);
 
-  const updateItems: BlueskyItemsUpdater = useCallback((updater) => {
-    setState((prev) => {
-      if (prev.kind !== 'ready') return prev;
-      const items = updater(prev.items);
-      return items === prev.items ? prev : { ...prev, items };
-    });
-  }, []);
-  const { actions: uriActions, replyDialog } = useBlueskyUriActions(updateItems);
+  const { actions: uriActions, replyDialog } = useBlueskyUriActions();
   const quoteDialog = useBlueskyQuoteDialog();
   const actions: BlueskyPostActions = { ...uriActions, onQuote: quoteDialog.open };
 
-  const loadFirstPage = useCallback(async () => {
+  const loadFirstPage = useCallback(async (keepsShown: boolean) => {
     const generation = startGeneration(generationRef);
+    const startedAt = Date.now();
     isFetchingMoreRef.current = false;
-    setState({ kind: 'loading' });
+    if (!keepsShown) setState({ kind: 'loading' });
     try {
       const page = await load();
       if (isStaleGeneration(generationRef, generation)) return;
-      setState({
-        kind: 'ready',
-        items: page.items,
+      const latest = {
+        items: postChangeLog.replayOnBlueskyItems(page.items, startedAt),
         cursor: page.items.length === 0 ? undefined : page.cursor ?? undefined,
+      };
+      setState((prev) => ({
+        kind: 'ready',
         loadMoreFailed: null,
-      });
+        ...(prev.kind === 'ready'
+          ? RefreshedList.refresh(prev, latest, blueskyItemKey, isAtTop())
+          : RefreshedList.of(latest)),
+      }));
     } catch (error) {
       if (isStaleGeneration(generationRef, generation)) return;
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       console.error('Failed to load Bluesky posts:', error);
-      setState({ kind: 'error', message: failureMessage(error, 'first') });
+      if (!keepsShown) setState({ kind: 'error', message: failureMessage(error, 'first') });
     }
   }, [load, failureMessage]);
 
   useEffect(() => {
-    void loadFirstPage();
+    void loadFirstPage(isRestored);
   }, [loadFirstPage]);
 
   const loadMore = useCallback(async (cursor: string) => {
@@ -88,10 +98,10 @@ export const BlueskyPostList = ({ load, emptyMessage, failureMessage }: Props) =
     try {
       const page = await load(cursor);
       if (isStaleGeneration(generationRef, generation)) return;
-      const next = page.items.length === 0 || page.cursor === cursor ? undefined : page.cursor ?? undefined;
+      const next = { items: page.items, cursor: page.cursor ?? undefined };
       setState((prev) =>
         prev.kind === 'ready'
-          ? { ...prev, items: appendUniqueBy(prev.items, page.items, itemKey), cursor: next, loadMoreFailed: null }
+          ? { ...prev, ...RefreshedList.append(prev, next, cursor, blueskyItemKey), loadMoreFailed: null }
           : prev
       );
     } catch (error) {
@@ -104,6 +114,15 @@ export const BlueskyPostList = ({ load, emptyMessage, failureMessage }: Props) =
     }
   }, [load, failureMessage]);
 
+  useShowAtTop(
+    state.kind === 'ready' && state.held !== undefined,
+    useCallback(
+      () =>
+        setState((prev) => prev.kind === 'ready' ? { ...prev, ...RefreshedList.showHeld(prev, blueskyItemKey) } : prev),
+      [],
+    ),
+  );
+
   useInfiniteScroll({
     nextCursor: state.kind === 'ready' && state.loadMoreFailed === null ? state.cursor : undefined,
     onLoadMore: loadMore,
@@ -111,7 +130,7 @@ export const BlueskyPostList = ({ load, emptyMessage, failureMessage }: Props) =
   });
 
   if (state.kind === 'loading') return <Loading />;
-  if (state.kind === 'error') return <LoadFailure message={state.message} onRetry={loadFirstPage} />;
+  if (state.kind === 'error') return <LoadFailure message={state.message} onRetry={() => void loadFirstPage(false)} />;
   if (state.items.length === 0) return <EmptyText>{emptyMessage}</EmptyText>;
   const retryCursor = state.loadMoreFailed === null ? undefined : state.cursor;
   return (

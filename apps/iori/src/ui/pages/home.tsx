@@ -4,7 +4,7 @@ import type { Status } from '../../adaptor/mastodon/entities.ts';
 import type { PostDestination } from '../../domain/post/postDestination.ts';
 import { safeUrl } from '../../helper/safeUrl.ts';
 import { readSiteName } from '../api/instanceSettings.ts';
-import { fetchPublicTimeline, fetchVerifyCredentials } from '../api/mastodonClient.ts';
+import { fetchVerifyCredentials } from '../api/mastodonClient.ts';
 import { readIsLoggedIn } from '../api/navPrefetch.ts';
 import { BlueskyQuoteModal, BlueskyReplyModal } from '../components/BlueskyReplyModal.tsx';
 import { BlueskyReportPostModal } from '../components/BlueskyReportPostModal.tsx';
@@ -519,8 +519,8 @@ const Composer = () => {
 };
 
 const ServerTimeline = () => {
-  const { items: posts, setFirstPage, updateItem } = usePublicTimeline('local');
-  const actions = useStatusListActions(updateItem);
+  const { items: posts, loadFirstPage } = usePublicTimeline('local');
+  const actions = useStatusListActions();
   const reply = useReplyDialog();
   const [isLoading, setIsLoading] = useState(true);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -528,11 +528,10 @@ const ServerTimeline = () => {
   useEffect(() => {
     const fetchPosts = async () => {
       try {
-        const [page, loggedIn] = await Promise.all([
-          fetchPublicTimeline('local'),
+        const [, loggedIn] = await Promise.all([
+          loadFirstPage(),
           fetchVerifyCredentials().then(() => true, () => false),
         ]);
-        setFirstPage(page);
         setIsLoggedIn(loggedIn);
       } catch {
         // ignore

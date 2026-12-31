@@ -8,7 +8,6 @@ export type WindowRange = Readonly<{ from: number; to: number }>;
 const FIRST_ABOVE = 5;
 const FIRST_BELOW = 15;
 const STEP = 10;
-/** 高さを知らない項目に使う、投稿1件のおおよその高さ */
 export const ASSUMED_ITEM_HEIGHT_PX = 200;
 
 const ALL: TimelineWindow = { kind: 'all' };

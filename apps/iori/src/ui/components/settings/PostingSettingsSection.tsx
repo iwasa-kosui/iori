@@ -3,6 +3,7 @@ import { useEffect, useState } from 'hono/jsx';
 import { readTranslator } from '../../api/instanceSettings.ts';
 import { fetchPreferences, isUnauthorizedError, savePreferences } from '../../api/mastodonClient.ts';
 import { replaceDefaultPostVisibility } from '../../hooks/useDefaultPostVisibility.ts';
+import { leaveForSignIn } from '../../router/shownData.ts';
 import { Notice } from '../Notice.tsx';
 import type { PostVisibility } from '../postVisibility.ts';
 import { hintClass } from '../styles.ts';
@@ -35,7 +36,7 @@ export const PostingSettingsSection = ({ showsBlueskyNote }: Readonly<{ showsBlu
   useEffect(() => {
     fetchPreferences().then((preferences) => autoSave.load(preferences.defaultPostVisibility), (error) => {
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       setLoadFailed(true);

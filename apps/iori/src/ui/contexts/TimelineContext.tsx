@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useMemo, useState } from 'hono/
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import { withEditOf } from '../api/status.ts';
 import { homeFeedCursor, type HomeItem, mergeHomeFeed } from '../hooks/homeFeed.ts';
-import { readHomeSnapshot } from '../hooks/homeSnapshot.ts';
+import { type HomeSnapshot, readHomeSnapshot } from '../hooks/homeSnapshot.ts';
 import {
   useBlueskyAuthorModeration,
   type UseBlueskyAuthorModerationReturn,
@@ -21,12 +21,14 @@ import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { usePostActions, type UsePostActionsReturn } from '../hooks/usePostActions.ts';
 import { PULL_TO_REFRESH_THRESHOLD, usePullToRefresh, type UsePullToRefreshReturn } from '../hooks/usePullToRefresh.ts';
 import { useQuoteDialog, type UseQuoteDialogReturn } from '../hooks/useQuoteDialog.ts';
-import { useReadingPosition, type UseReadingPositionReturn } from '../hooks/useReadingPosition.ts';
+import { type SavedReading, useReadingPosition, type UseReadingPositionReturn } from '../hooks/useReadingPosition.ts';
 import { useReplyDialog, type UseReplyDialogReturn } from '../hooks/useReplyDialog.ts';
 import { useReportPost, type UseReportPostReturn } from '../hooks/useReportPost.ts';
 import { useThreadModal, type UseThreadModalReturn } from '../hooks/useThreadModal.ts';
 import { type TimelineData, useTimeline, type UseTimelineReturn } from '../hooks/useTimeline.ts';
 import { useUIState, type UseUIStateReturn } from '../hooks/useUIState.ts';
+import { publishPostChange } from '../router/postChanges.ts';
+import { useScreenState } from '../router/useScreenState.ts';
 
 export type TimelineContextValue = Readonly<{
   timeline: UseTimelineReturn;
@@ -52,14 +54,25 @@ export type TimelineContextValue = Readonly<{
   reading: UseReadingPositionReturn;
 }>;
 
+/** 保存した画面が残っていれば、localStorage は読まない */
+const createSnapshotReader = () => {
+  let snapshot: HomeSnapshot | undefined;
+  let isRead = false;
+  return (): HomeSnapshot | undefined => {
+    if (!isRead) snapshot = readHomeSnapshot();
+    isRead = true;
+    return snapshot;
+  };
+};
+
 const TimelineContext = createContext<TimelineContextValue | null>(null);
 
 export const TimelineProvider: FC<PropsWithChildren> = ({ children }) => {
-  const [snapshot] = useState(() => readHomeSnapshot());
+  const [snapshot] = useState(createSnapshotReader);
   const timeline = useTimeline(snapshot);
   const thread = useThreadModal();
   const ui = useUIState();
-  const blueskyStatus = useBlueskyStatus();
+  const blueskyStatus = useBlueskyStatus('home:blueskyStatus');
 
   const data = timeline.state.status === 'success' ? timeline.state.data : null;
 
@@ -78,7 +91,7 @@ export const TimelineProvider: FC<PropsWithChildren> = ({ children }) => {
   const edit = useEditDialog({
     onEdited: (updated) => {
       const apply = (status: Status): Status => withEditOf(status, updated);
-      timeline.updateTimelineItem(updated.id, apply);
+      publishPostChange({ kind: 'statusUpdated', postId: updated.id, update: apply });
       thread.updateThreadPost(updated.id, apply);
     },
   });
@@ -89,34 +102,20 @@ export const TimelineProvider: FC<PropsWithChildren> = ({ children }) => {
   }, [reload]);
 
   const actions = usePostActions({
-    updateTimelineItem: timeline.updateTimelineItem,
     updateThreadPost: thread.updateThreadPost,
-    updateRepostedItem: timeline.updateTimelineItem,
-    onRepostUndone: timeline.undoOwnRepost,
-    removePost: timeline.removePost,
-    removeAccountPosts: timeline.removeAccountPosts,
     refreshTimeline,
     onPostDeleted: thread.removeFromThread,
   });
 
   const reportPost = useReportPost();
 
-  const blueskyLike = useBlueskyLike(timeline.updateBlueskyItems);
-  const blueskyRepost = useBlueskyRepost(timeline.updateBlueskyItems);
-  const blueskyBookmark = useBlueskyBookmark(timeline.updateBlueskyItems);
+  const blueskyLike = useBlueskyLike();
+  const blueskyRepost = useBlueskyRepost();
+  const blueskyBookmark = useBlueskyBookmark();
   const blueskyReply = useBlueskyReplyDialog();
   const blueskyQuote = useBlueskyQuoteDialog();
-  const blueskyModeration = useBlueskyAuthorModeration(timeline.updateBlueskyItems);
-  const { removePost } = timeline;
-  const { removeFromThread } = thread;
-  const onCrosspostDeleted = useCallback(
-    (postId: string) => {
-      removePost(postId);
-      removeFromThread(postId);
-    },
-    [removePost, removeFromThread],
-  );
-  const blueskyDelete = useBlueskyDeletePost(timeline.updateBlueskyItems, { onCrosspostDeleted });
+  const blueskyModeration = useBlueskyAuthorModeration();
+  const blueskyDelete = useBlueskyDeletePost(undefined, { onCrosspostDeleted: thread.removeFromThread });
 
   const pullToRefresh = usePullToRefresh({
     onRefresh: async () => {
@@ -138,7 +137,11 @@ export const TimelineProvider: FC<PropsWithChildren> = ({ children }) => {
     [data],
   );
 
-  const reading = useReadingPosition({ items, data, initialAnchor: snapshot?.anchor });
+  const [savedReading, keepReading] = useScreenState<SavedReading>(
+    'home:reading',
+    () => ({ anchor: snapshot()?.anchor, heights: new Map() }),
+  );
+  const reading = useReadingPosition({ items, data, saved: savedReading, onLeave: keepReading });
 
   useInfiniteScroll({
     nextCursor: data === null ? undefined : homeFeedCursor(data.nextMaxId, data.bluesky.cursor),

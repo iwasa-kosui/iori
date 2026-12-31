@@ -63,6 +63,7 @@ import { useBlueskyQuoteDialog } from '../hooks/useBlueskyQuoteDialog.ts';
 import { useBlueskyUriActions } from '../hooks/useBlueskyUriActions.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { publishPostChange } from '../router/postChanges.ts';
 import type { ScreenProps } from '../router/screen.ts';
 import { replaceScreenUrl } from '../router/screenUrl.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
@@ -536,6 +537,7 @@ export const BlueskyProfileScreen = ({ pathname }: ScreenProps) => {
     setIsTogglingMute(true);
     try {
       const result = mute ? await muteBlueskyActor(loaded.profile.did) : await unmuteBlueskyActor(loaded.profile.did);
+      if (mute) publishPostChange({ kind: 'blueskyActorHidden', did: loaded.profile.did });
       setData((prev) =>
         prev === null || 'error' in prev || prev.moderation === null
           ? prev
@@ -568,6 +570,7 @@ export const BlueskyProfileScreen = ({ pathname }: ScreenProps) => {
       const result = block
         ? await blockBlueskyActor(loaded.profile.did)
         : await unblockBlueskyActor(loaded.profile.did, blockUri);
+      if (block) publishPostChange({ kind: 'blueskyActorHidden', did: loaded.profile.did });
       setData((prev) =>
         prev === null || 'error' in prev || prev.moderation === null
           ? prev

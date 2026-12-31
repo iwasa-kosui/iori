@@ -9,6 +9,7 @@ import {
   homeItemKey,
   mergeHomeFeed,
 } from './homeFeed.ts';
+import { latestOf } from './refreshedList.ts';
 
 /**
  * 最新側の取得結果。
@@ -21,6 +22,22 @@ export type SourceRefresh<T, C> =
 
 export type StatusesRefresh = SourceRefresh<Status, string>;
 export type BlueskyRefresh = SourceRefresh<IoriBlueskyTimelineItemBody, BlueskyCursor>;
+
+export const mapRefresh = <T, C>(
+  refresh: SourceRefresh<T, C>,
+  map: (items: readonly T[]) => readonly T[],
+): SourceRefresh<T, C> =>
+  refresh.kind === 'merged'
+    ? { kind: 'merged', newer: map(refresh.newer) }
+    : { kind: 'replaced', items: map(refresh.items), cursor: refresh.cursor };
+
+export const withLatestBluesky = (
+  source: BlueskySource,
+  fetched: readonly IoriBlueskyTimelineItemBody[],
+): BlueskySource => {
+  const latest = new Map(fetched.map((item) => [item.feedItemId, item]));
+  return { ...source, items: source.items.map((item) => latestOf(item, latest.get(item.feedItemId))) };
+};
 
 /** 新着の取りこぼしを埋めるために辿る最大ページ数。これを超えたら置き換える。 */
 export const MAX_REFRESH_PAGES = 5;

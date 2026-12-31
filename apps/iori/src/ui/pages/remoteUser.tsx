@@ -47,6 +47,7 @@ import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useReplyDialog, type UseReplyDialogReturn } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { publishPostChange } from '../router/postChanges.ts';
 import type { ScreenProps } from '../router/screen.ts';
 import { replaceScreenUrl } from '../router/screenUrl.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
@@ -479,6 +480,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
     setIsMuting(true);
     try {
       const relationship = await mute(data.account.id);
+      publishPostChange({ kind: 'accountHidden', accountId: data.account.id, by: 'mute' });
       setData((prev) => prev === null || 'error' in prev ? prev : { ...prev, isMuted: relationship.muting });
     } catch (error) {
       console.error('Failed to mute:', error);
@@ -545,6 +547,7 @@ export const RemoteUserScreen = ({ pathname }: ScreenProps) => {
     setIsBlocking(true);
     try {
       const relationship = await block(data.account.id);
+      publishPostChange({ kind: 'accountHidden', accountId: data.account.id, by: 'block' });
       setData((prev) =>
         prev === null || 'error' in prev
           ? prev

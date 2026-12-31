@@ -37,4 +37,49 @@ describe('NotificationFeed', () => {
 
     expect(NotificationFeed.entries(feed).map((entry) => [entry.type, entry.isUnread])).toEqual([['reactions', true]]);
   });
+
+  describe('裏での更新', () => {
+    const many = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, index) => like(`n${from - index + (to - from)}`, `post-${index}`));
+    const ids = (feed: NotificationFeed) => feed.notifications.map(({ id }) => id);
+
+    it('続きまで読み込んだ通知を残し、先頭にいれば新着を足す', () => {
+      const loaded = NotificationFeed.of('me', { items: many(1, 60), nextMaxId: 'n1' }, 0);
+      const latest = { items: [like('n61', 'post-x'), ...many(42, 60)], nextMaxId: 'n42' };
+
+      const next = NotificationFeed.refresh(loaded, latest, 1, true);
+
+      expect(ids(next)).toEqual(['n61', ...ids(loaded)]);
+      expect(next.nextMaxId).toBe('n1');
+      expect(NotificationFeed.entries(next).filter(({ isUnread }) => isUnread).map(({ key }) => key)).toEqual(['n61']);
+    });
+
+    it('読んでいる途中の新着は先頭に戻るまで見せず、既に見えている通知を未読にしない', () => {
+      const loaded = NotificationFeed.of('me', { items: many(1, 60), nextMaxId: 'n1' }, 0);
+      const latest = { items: [like('n61', 'post-x'), ...many(42, 60)], nextMaxId: 'n42' };
+
+      const reading = NotificationFeed.refresh(loaded, latest, 1, false);
+
+      expect(ids(reading)).toEqual(ids(loaded));
+      expect(NotificationFeed.entries(reading).some(({ isUnread }) => isUnread)).toBe(false);
+      expect(ids(NotificationFeed.showHeld(reading))).toEqual(['n61', ...ids(loaded)]);
+    });
+  });
+
+  describe('投稿と人への操作', () => {
+    const feed = NotificationFeed.of('me', page(like('n2'), like('n1', 'post-2')), 0);
+    const ids = (changed: NotificationFeed) => changed.notifications.map(({ id }) => id);
+
+    it('削除した投稿への通知を外す', () => {
+      expect(ids(NotificationFeed.changePosts(feed, { kind: 'statusRemoved', postId: 'post-1' }))).toEqual(['n1']);
+    });
+
+    it('ブロックした人の通知を外し、ミュートした人の通知は残す', () => {
+      const hide = (by: 'mute' | 'block') =>
+        ids(NotificationFeed.changePosts(feed, { kind: 'accountHidden', accountId: 'account-n2', by }));
+
+      expect(hide('block')).toEqual(['n1']);
+      expect(hide('mute')).toEqual(['n2', 'n1']);
+    });
+  });
 });

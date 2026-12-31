@@ -1,40 +1,46 @@
-import { useCallback, useRef, useState } from 'hono/jsx';
+import { useCallback, useRef } from 'hono/jsx';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
-import { fetchPublicTimeline, type Page, type PublicTimelineScope } from '../api/mastodonClient.ts';
-import {
-  emptyPublicTimeline,
-  type PublicTimelineState,
-  stateAfterLoadMore,
-  stateAfterUpdate,
-  stateFromFirstPage,
-} from './publicTimelinePages.ts';
+import { fetchPublicTimeline, type PublicTimelineScope } from '../api/mastodonClient.ts';
+import { postChangeLog } from '../router/postChanges.ts';
+import { useScreenState } from '../router/useScreenState.ts';
+import { RefreshedList } from './refreshedList.ts';
+import { savedStatusesKind } from './savedLists.ts';
+import { isAtTop, useShowAtTop } from './scrollTop.ts';
 import { useInfiniteScroll } from './useInfiniteScroll.ts';
 
 export type UsePublicTimelineReturn = Readonly<{
   items: readonly Status[];
-  setFirstPage: (page: Page<Status>) => void;
-  updateItem: (postId: string, updater: (status: Status) => Status) => void;
+  isRestored: boolean;
+  loadFirstPage: () => Promise<void>;
 }>;
 
+const NO_STATUSES: readonly Status[] = [];
+const statusKey = (status: Status): string => status.id;
+
 export const usePublicTimeline = (scope: PublicTimelineScope): UsePublicTimelineReturn => {
-  const [state, setState] = useState<PublicTimelineState>(emptyPublicTimeline);
+  const [list, setList, isRestored] = useScreenState(`public:${scope}`, () => null, savedStatusesKind);
   const isLoadingMoreRef = useRef(false);
 
-  const setFirstPage = useCallback((page: Page<Status>) => {
-    setState(stateFromFirstPage(page));
-  }, []);
-
-  const updateItem = useCallback((postId: string, updater: (status: Status) => Status) => {
-    setState((prev) => stateAfterUpdate(prev, postId, updater));
-  }, []);
+  const loadFirstPage = useCallback(async () => {
+    const startedAt = Date.now();
+    const page = await fetchPublicTimeline(scope);
+    const latest = { items: postChangeLog.replayOnStatuses(page.items, startedAt), cursor: page.nextMaxId };
+    setList((prev) =>
+      prev === null ? RefreshedList.of(latest) : RefreshedList.refresh(prev, latest, statusKey, isAtTop())
+    );
+  }, [scope]);
 
   const loadMore = useCallback(async (maxId: string) => {
     if (isLoadingMoreRef.current) return;
     isLoadingMoreRef.current = true;
     try {
       const page = await fetchPublicTimeline(scope, { maxId });
-      setState((prev) => stateAfterLoadMore(prev, page, maxId));
+      setList((prev) =>
+        prev === null
+          ? prev
+          : RefreshedList.append(prev, { items: page.items, cursor: page.nextMaxId }, maxId, statusKey)
+      );
     } catch (loadError) {
       console.error('Failed to load more public timeline posts:', loadError);
     } finally {
@@ -42,7 +48,11 @@ export const usePublicTimeline = (scope: PublicTimelineScope): UsePublicTimeline
     }
   }, [scope]);
 
-  useInfiniteScroll({ nextCursor: state.nextMaxId, onLoadMore: loadMore });
+  useInfiniteScroll({ nextCursor: list?.cursor, onLoadMore: loadMore });
+  useShowAtTop(
+    list?.held !== undefined,
+    useCallback(() => setList((prev) => prev === null ? prev : RefreshedList.showHeld(prev, statusKey)), []),
+  );
 
-  return { items: state.items, setFirstPage, updateItem };
+  return { items: list?.items ?? NO_STATUSES, isRestored, loadFirstPage };
 };

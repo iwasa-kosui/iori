@@ -1,0 +1,340 @@
+// @vitest-environment jsdom
+import type { FC } from 'hono/jsx';
+import { createElement, flushSync } from 'hono/jsx/dom';
+import { createRoot } from 'hono/jsx/dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { Status } from '../../adaptor/mastodon/entities.ts';
+import { blueskyItem, localStatus, remoteAccount, respondToScreen } from '../../testing/screenApi.ts';
+import { ArticlesScreen } from '../pages/articles.tsx';
+import { BlueskyFeedsScreen } from '../pages/blueskyFeeds.tsx';
+import { BookmarksScreen } from '../pages/bookmarks.tsx';
+import { FederatedTimelineScreen } from '../pages/federatedTimeline.tsx';
+import { HomeScreen } from '../pages/home.tsx';
+import { LikedPostsScreen } from '../pages/likedPosts.tsx';
+import { NotificationsScreen } from '../pages/notifications.tsx';
+import { SearchScreen } from '../pages/search.tsx';
+import { SettingsScreen } from '../pages/settings.tsx';
+import type { ScreenProps } from './screen.ts';
+import { screenStore } from './screenStore.ts';
+import { ScreenPath } from './useScreenState.ts';
+
+const FRAME_MS = 16;
+const PAGE_SIZE = 20;
+const TOTAL = 60;
+
+const NOW = Date.UTC(2026, 0, 2, 12, 0, 0);
+const statusAt = (index: number): Status => ({
+  ...localStatus,
+  id: `post-${index}`,
+  created_at: new Date(NOW - index * 60_000).toISOString(),
+  content: `<p>本文${index}。</p>`,
+  ...(index === 3 ? { account: remoteAccount } : {}),
+});
+
+type Override = readonly [RegExp, (url: URL, init: RequestInit | undefined) => unknown];
+
+const pageOfStatuses: Override[1] = (url) => {
+  if (url.searchParams.has('since_id')) return [];
+  const from = Number(url.searchParams.get('max_id')?.split('-')[1] ?? -1) + 1;
+  return from >= TOTAL ? [] : Array.from({ length: PAGE_SIZE }, (_, index) => statusAt(from + index));
+};
+
+const changed = (url: URL, values: Partial<Status>): Status => ({
+  ...statusAt(Number(/post-(\d+)/.exec(url.pathname)![1])),
+  ...values,
+});
+
+let overrides: readonly Override[];
+let held: Array<() => void> | undefined;
+let root: ReturnType<typeof createRoot>;
+let visits = 0;
+
+const respond = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  const url = new URL(String(input), 'https://iori.test');
+  if (held !== undefined) await new Promise<void>((resolve) => held!.push(resolve));
+  const found = overrides.find(([pattern]) => pattern.test(url.pathname));
+  if (found === undefined) return respondToScreen(input);
+  const headers = new Headers();
+  const body = found[1](url, init);
+  if (Array.isArray(body) && body.length === PAGE_SIZE) {
+    headers.set('Link', `<https://iori.test${url.pathname}?max_id=${body.at(-1).id}>; rel="next"`);
+  }
+  return Response.json(body, { headers });
+};
+
+const settle = (frames = 40) => vi.advanceTimersByTimeAsync(FRAME_MS * frames);
+
+const open = (Screen: FC<ScreenProps>, url: string) => {
+  window.history.pushState(null, '', url);
+  const { pathname } = window.location;
+  visits += 1;
+  flushSync(() =>
+    root.render(
+      createElement(
+        ScreenPath.Provider as never,
+        { key: `visit-${visits}`, value: pathname },
+        createElement(Screen as never, { pathname }),
+      ) as never,
+    )
+  );
+};
+
+const holdResponses = () => {
+  held = [];
+};
+const releaseResponses = async () => {
+  while (held !== undefined && held.length > 0) {
+    held.splice(0).forEach((release) => release());
+    await settle(2);
+  }
+  held = undefined;
+  await settle();
+};
+
+const text = () => document.getElementById('root')!.textContent;
+const shownPosts = () =>
+  [...document.querySelectorAll('[data-kbd-post]')].map((post) => post.getAttribute('data-kbd-post'));
+const actionOf = (postId: string, action: string) =>
+  document.querySelector<HTMLElement>(`[data-kbd-post="${postId}"] [data-kbd-action="${action}"]`)!;
+const scrollTo = (y: number) => {
+  vi.stubGlobal('scrollY', y);
+  window.dispatchEvent(new Event('scroll'));
+};
+
+describe('画面を離れて戻ったとき', () => {
+  beforeEach(() => {
+    // 直前の操作の記録が、次のテストの応答に重ならないようにする
+    vi.useFakeTimers({ now: NOW + visits * 60_000 });
+    screenStore.clear();
+    sessionStorage.clear();
+    localStorage.clear();
+    document.body.innerHTML = '<main><div id="root" data-is-logged-in="true" data-user-id="user-1"></div></main>';
+    root = createRoot(document.getElementById('root')!);
+    held = undefined;
+    overrides = [
+      [/^\/api\/v1\/statuses\/[^/]+\/favourite$/, (url) => changed(url, { favourited: true, favourites_count: 1 })],
+      [/^\/api\/v1\/statuses\/[^/]+\/bookmark$/, (url) => changed(url, { bookmarked: true })],
+      [/^\/api\/v1\/statuses\/post-\d+$/, () => ({})],
+      [/^\/api\/v1\/(timelines\/(home|public)|favourites|bookmarks)/, pageOfStatuses],
+    ];
+    vi.stubGlobal('fetch', respond);
+    vi.stubGlobal('CSS', { escape: (value: string) => value });
+    vi.stubGlobal('scrollTo', () => {});
+    vi.stubGlobal('scrollBy', () => {});
+    vi.stubGlobal('scrollY', 0);
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    Object.assign(HTMLDialogElement.prototype, { showModal: () => {}, close: () => {} });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(async () => {
+    held = undefined;
+    root.unmount();
+    await settle();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each<readonly [string, FC<ScreenProps>, string]>([
+    ['/', HomeScreen, '本文0。'],
+    ['/notifications', NotificationsScreen, 'ボブ'],
+    ['/likes', LikedPostsScreen, '本文0。'],
+    ['/likes?source=bluesky', LikedPostsScreen, 'Bluesky の本文'],
+    ['/bookmarks', BookmarksScreen, '本文0。'],
+    ['/bookmarks?source=bluesky', BookmarksScreen, 'Bluesky の本文'],
+    ['/articles', ArticlesScreen, '記事の題名'],
+    ['/feeds', BlueskyFeedsScreen, 'Bluesky の本文'],
+    ['/federated', FederatedTimelineScreen, '本文0。'],
+    ['/settings', SettingsScreen, 'アリス'],
+  ])('%s は、API の応答を待たずに前の内容を出す', async (url, Screen, loadedText) => {
+    overrides = [
+      ...overrides,
+      [/^\/api\/iori\/v1\/bluesky\/(liked-posts|bookmarks|likes)/, () => ({ items: [blueskyItem], cursor: null })],
+    ];
+    open(Screen, url);
+    await settle();
+    expect(text()).toContain(loadedText);
+    open(SearchScreen, '/search');
+    sessionStorage.clear();
+    localStorage.clear();
+    holdResponses();
+
+    open(Screen, url);
+
+    expect(text()).toContain(loadedText);
+  });
+
+  it('続きまで読み込んだ一覧を残し、裏の更新でも1ページ目に戻さない', async () => {
+    open(LikedPostsScreen, '/likes');
+    await settle();
+    const loaded = shownPosts();
+    expect(loaded).toHaveLength(TOTAL);
+    open(NotificationsScreen, '/notifications');
+    await settle();
+
+    holdResponses();
+    open(LikedPostsScreen, '/likes');
+    expect(shownPosts()).toEqual(loaded);
+    await releaseResponses();
+
+    expect(shownPosts()).toEqual(loaded);
+  });
+
+  it('読んでいる途中に届いた新着は、先頭に戻ったときに足す', async () => {
+    open(LikedPostsScreen, '/likes');
+    await settle();
+    open(NotificationsScreen, '/notifications');
+    overrides = [
+      [/^\/api\/v1\/favourites/, (url, init) =>
+        url.searchParams.has('max_id')
+          ? pageOfStatuses(url, init)
+          : [{ ...statusAt(0), id: 'post-900' }, ...(pageOfStatuses(url, init) as Status[]).slice(0, -1)]],
+      ...overrides,
+    ];
+    open(LikedPostsScreen, '/likes');
+    scrollTo(800);
+    await settle();
+    expect(shownPosts()[0]).toBe('post-0');
+
+    scrollTo(0);
+    await settle(2);
+
+    expect(shownPosts().slice(0, 2)).toEqual(['post-900', 'post-0']);
+  });
+
+  it('ほかの画面でのいいねとブックマークを、応答を待たずに反映する', async () => {
+    open(HomeScreen, '/');
+    await settle();
+    open(LikedPostsScreen, '/likes');
+    await settle();
+    actionOf('post-2', 'like').click();
+    await settle(2);
+    document.querySelector<HTMLElement>('[data-kbd-post="post-2"] button[aria-label="ブックマーク"]')!.click();
+    await settle(2);
+
+    holdResponses();
+    open(HomeScreen, '/');
+
+    expect(actionOf('post-2', 'like').getAttribute('aria-label')).toBe('いいねを取り消す（1件）');
+    expect(document.querySelector('[data-kbd-post="post-2"] button[aria-label="ブックマークを外す"]')).not.toBeNull();
+  });
+
+  it('いいねの応答が画面を離れた後に届いても、離れた画面に反映する', async () => {
+    open(LikedPostsScreen, '/likes');
+    await settle();
+    holdResponses();
+    actionOf('post-2', 'like').click();
+    open(NotificationsScreen, '/notifications');
+    await releaseResponses();
+
+    holdResponses();
+    open(LikedPostsScreen, '/likes');
+
+    expect(actionOf('post-2', 'like').getAttribute('aria-label')).toBe('いいねを取り消す（1件）');
+  });
+
+  it('いいねが失敗したら、保存した画面の表示も元に戻す', async () => {
+    open(HomeScreen, '/');
+    await settle();
+    open(LikedPostsScreen, '/likes');
+    await settle();
+    overrides = [[/favourite$/, () => {
+      throw new TypeError('Failed to fetch');
+    }], ...overrides];
+    actionOf('post-2', 'like').click();
+    await settle();
+
+    holdResponses();
+    open(HomeScreen, '/');
+
+    expect(actionOf('post-2', 'like').getAttribute('aria-label')).toBe('いいね');
+  });
+
+  it('裏の更新の間にいいねしても、古い応答で表示を戻さない', async () => {
+    open(LikedPostsScreen, '/likes');
+    await settle();
+    open(NotificationsScreen, '/notifications');
+    await settle();
+    holdResponses();
+    open(LikedPostsScreen, '/likes');
+    await settle(2);
+    const refresh = held!.splice(0);
+    actionOf('post-2', 'like').click();
+    await settle(2);
+
+    refresh.forEach((release) => release());
+    await settle(2);
+
+    expect(actionOf('post-2', 'like').getAttribute('aria-label')).toBe('いいねを取り消す（1件）');
+  });
+
+  it('投稿の下書きを、注意書きと公開範囲と一緒に残す', async () => {
+    open(HomeScreen, '/');
+    await settle();
+    const editor = () => document.querySelector<HTMLTextAreaElement>('#post textarea')!;
+    const visibility = () => document.querySelector<HTMLSelectElement>('#post select[name="visibility"]')!;
+    editor().value = '書きかけ';
+    editor().dispatchEvent(new Event('input', { bubbles: true }));
+    visibility().value = 'unlisted';
+    visibility().dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    expect(visibility().value).toBe('unlisted');
+    open(NotificationsScreen, '/notifications');
+    await settle();
+
+    open(HomeScreen, '/');
+    await settle();
+
+    expect(editor().value).toBe('書きかけ');
+    expect(visibility().value).toBe('unlisted');
+  });
+
+  it('検索の語と結果を残し、検索し直さない', async () => {
+    const searches = vi.fn((_url: URL) => ({
+      statuses: [statusAt(7)],
+      terms: { original: ['猫'], expanded: [] },
+      dropped_original: [],
+      expansion: 'ok',
+    }));
+    overrides = [[/^\/api\/iori\/v1\/search/, searches], ...overrides];
+    open(SearchScreen, '/search');
+    await settle();
+    const input = () => document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    input().value = '猫';
+    input().dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    document.querySelector('form')!.dispatchEvent(
+      new CustomEvent('submit', { bubbles: true, cancelable: true, detail: {} }),
+    );
+    await settle();
+    expect(text()).toContain('本文7。');
+    open(NotificationsScreen, '/notifications');
+    await settle();
+
+    open(SearchScreen, '/search');
+    await settle();
+
+    expect(input().value).toBe('猫');
+    expect(text()).toContain('本文7。');
+    expect(searches).toHaveBeenCalledTimes(1);
+  });
+
+  it('ログアウトを送信したら、残した画面を捨てる', async () => {
+    open(HomeScreen, '/');
+    await settle();
+    open(SettingsScreen, '/settings/account');
+    await settle();
+    expect(localStorage.length).toBeGreaterThan(0);
+    const form = document.querySelector<HTMLFormElement>('form[action="/auth/sign-out"]')!;
+    form.addEventListener('submit', (event) => event.preventDefault());
+    form.dispatchEvent(new CustomEvent('submit', { bubbles: true, cancelable: true, detail: {} }));
+
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+    holdResponses();
+    open(HomeScreen, '/');
+    expect(shownPosts()).toEqual([]);
+  });
+});

@@ -102,9 +102,8 @@ const isSpacerShown = (): boolean =>
     return bottom > 0 && top < window.innerHeight;
   });
 
-/** 最初は読み位置の前後だけを描画し、残りは画面に出た後で少しずつ足す */
 const useTimelineWindow = (keys: readonly string[], reading: UseReadingPositionReturn) => {
-  const [shown, setShown] = useState(() => TimelineWindow.around(keys, reading.initialAnchorKey));
+  const [shown, setShown] = useState(() => TimelineWindow.around(keys, reading.saved.anchor?.key));
   const keysRef = useRef(keys);
   keysRef.current = keys;
   const { keepPosition } = reading;
@@ -130,12 +129,10 @@ const useTimelineWindow = (keys: readonly string[], reading: UseReadingPositionR
   return TimelineWindow.rangeOf(shown, keys);
 };
 
-const NO_HEIGHTS: ReadonlyMap<string, number> = new Map();
-
-const Spacer = ({ keys }: Readonly<{ keys: readonly string[] }>) =>
+const Spacer = ({ keys, heights }: Readonly<{ keys: readonly string[]; heights: ReadonlyMap<string, number> }>) =>
   keys.length === 0
     ? null
-    : <div {...{ [SPACER_ATTRIBUTE]: '' }} style={{ height: `${spacerHeight(keys, NO_HEIGHTS)}px` }} />;
+    : <div {...{ [SPACER_ATTRIBUTE]: '' }} style={{ height: `${spacerHeight(keys, heights)}px` }} />;
 
 export const HomeTimeline = () => {
   const { data, items, actions, blueskyStatus, ui, reading, timeline } = useTimelineContext();
@@ -173,7 +170,7 @@ export const HomeTimeline = () => {
         clientLoadFailed={timeline.blueskyLoadFailed}
       />
       <OutsideTimelineContext>
-        <Spacer key='above' keys={keys.slice(0, range.from)} />
+        <Spacer key='above' keys={keys.slice(0, range.from)} heights={reading.saved.heights} />
         {items.slice(range.from, range.to).map((item) => {
           const key = homeItemKey(item);
           const postId = item.kind === 'status' ? displayStatus(item.status).id : undefined;
@@ -191,7 +188,7 @@ export const HomeTimeline = () => {
             </div>
           );
         })}
-        <Spacer key='below' keys={keys.slice(range.to)} />
+        <Spacer key='below' keys={keys.slice(range.to)} heights={reading.saved.heights} />
       </OutsideTimelineContext>
       {hasMore && (
         <div

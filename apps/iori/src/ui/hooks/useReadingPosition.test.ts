@@ -24,7 +24,7 @@ const data = {
 } as unknown as TimelineData;
 
 const Timeline = ({ initialAnchor }: Readonly<{ initialAnchor: ReadingAnchor | undefined }>) => {
-  useReadingPosition({ items, data, initialAnchor });
+  useReadingPosition({ items, data, saved: { anchor: initialAnchor, heights: new Map() } });
   return createElement(
     'ul',
     {},

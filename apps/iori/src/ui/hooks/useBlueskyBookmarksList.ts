@@ -3,10 +3,17 @@ import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
 import { fetchBlueskyBookmarks } from '../api/blueskyBookmarkClient.ts';
 import { isUnauthorizedError } from '../api/mastodonClient.ts';
+import { postChangeLog } from '../router/postChanges.ts';
+import { leaveForSignIn } from '../router/shownData.ts';
+import { useScreenState } from '../router/useScreenState.ts';
 import { appendUniqueBy } from './appendUnique.ts';
 import { nextSearchCursor } from './blueskySearchPages.ts';
 import { currentGeneration, type GenerationRef, isStaleGeneration, startGeneration } from './generation.ts';
 import { canStartPageLoadMore } from './loadMoreGuard.ts';
+import { PostChange } from './postChange.ts';
+import { RefreshedList } from './refreshedList.ts';
+import { blueskyItemKey, savedReadyListKind } from './savedLists.ts';
+import { isAtTop, useShowAtTop } from './scrollTop.ts';
 import { useInfiniteScroll } from './useInfiniteScroll.ts';
 
 type Item = IoriBlueskyTimelineItemBody;
@@ -14,51 +21,67 @@ type Item = IoriBlueskyTimelineItemBody;
 export type BlueskyBookmarksListState =
   | Readonly<{ kind: 'loading' }>
   | Readonly<{ kind: 'error'; error: unknown }>
-  | Readonly<{
-    kind: 'ready';
-    items: readonly Item[];
-    cursor: string | undefined;
-    isLoadingMore: boolean;
-    loadMoreFailure: Readonly<{ error: unknown }> | undefined;
-  }>;
+  | (
+    & Readonly<{
+      kind: 'ready';
+      isLoadingMore: boolean;
+      loadMoreFailure: Readonly<{ error: unknown }> | undefined;
+    }>
+    & RefreshedList<Item>
+  );
+
+const savedBookmarksKind = savedReadyListKind<
+  Item,
+  Extract<BlueskyBookmarksListState, { kind: 'ready' }>,
+  BlueskyBookmarksListState
+>((ready) => ({ ...ready, isLoadingMore: false, loadMoreFailure: undefined }), PostChange.applyToBlueskyItems);
 
 export type UseBlueskyBookmarksListReturn = Readonly<{
   state: BlueskyBookmarksListState;
   reload: () => void;
   retryLoadMore: () => void;
-  updateItems: (updater: (items: readonly Item[]) => readonly Item[]) => void;
 }>;
 
-const itemKey = (item: Item): string => item.feedItemId;
-
 export const useBlueskyBookmarksList = (): UseBlueskyBookmarksListReturn => {
-  const [state, setState] = useState<BlueskyBookmarksListState>({ kind: 'loading' });
+  const [state, setState, isRestored] = useScreenState<BlueskyBookmarksListState>(
+    'bookmarks:bluesky',
+    () => ({ kind: 'loading' }),
+    savedBookmarksKind,
+  );
   const [seq, setSeq] = useState(0);
   const generationRef: GenerationRef = useRef<number | null>(null);
   const isLoadingMoreRef = useRef(false);
 
   useEffect(() => {
     const generation = startGeneration(generationRef);
+    const startedAt = Date.now();
+    const keepsShown = isRestored && seq === 0;
     isLoadingMoreRef.current = false;
-    setState({ kind: 'loading' });
+    if (!keepsShown) setState({ kind: 'loading' });
     fetchBlueskyBookmarks().then(
       (page) => {
         if (isStaleGeneration(generationRef, generation)) return;
-        setState({
-          kind: 'ready',
-          items: page.items,
+        const latest = {
+          items: postChangeLog.replayOnBlueskyItems(page.items, startedAt),
           cursor: nextSearchCursor(undefined, page.cursor, page.items.length),
+        };
+        setState((prev) => ({
+          kind: 'ready',
           isLoadingMore: false,
           loadMoreFailure: undefined,
-        });
+          ...(prev.kind === 'ready'
+            ? RefreshedList.refresh(prev, latest, blueskyItemKey, isAtTop())
+            : RefreshedList.of(latest)),
+        }));
       },
       (error: unknown) => {
         if (isStaleGeneration(generationRef, generation)) return;
         if (isUnauthorizedError(error)) {
-          window.location.href = '/sign-in';
+          leaveForSignIn();
           return;
         }
-        setState({ kind: 'error', error });
+        if (keepsShown) console.error('Failed to refresh the Bluesky bookmarks:', error);
+        else setState({ kind: 'error', error });
       },
     );
   }, [seq]);
@@ -77,8 +100,9 @@ export const useBlueskyBookmarksList = (): UseBlueskyBookmarksListReturn => {
         prev.kind === 'ready'
           ? {
             kind: 'ready',
-            items: appendUniqueBy(prev.items, page.items, itemKey),
+            items: appendUniqueBy(prev.items, page.items, blueskyItemKey),
             cursor: nextSearchCursor(cursor, page.cursor, page.items.length),
+            held: prev.held,
             isLoadingMore: false,
             loadMoreFailure: undefined,
           }
@@ -105,13 +129,14 @@ export const useBlueskyBookmarksList = (): UseBlueskyBookmarksListReturn => {
     if (state.kind === 'ready' && state.cursor !== undefined) void loadMore(state.cursor);
   }, [state, loadMore]);
 
-  const updateItems = useCallback((updater: (items: readonly Item[]) => readonly Item[]) => {
-    setState((prev) => {
-      if (prev.kind !== 'ready') return prev;
-      const items = updater(prev.items);
-      return items === prev.items ? prev : { ...prev, items };
-    });
-  }, []);
+  useShowAtTop(
+    state.kind === 'ready' && state.held !== undefined,
+    useCallback(
+      () =>
+        setState((prev) => prev.kind === 'ready' ? { ...prev, ...RefreshedList.showHeld(prev, blueskyItemKey) } : prev),
+      [],
+    ),
+  );
 
-  return { state, reload, retryLoadMore, updateItems };
+  return { state, reload, retryLoadMore };
 };

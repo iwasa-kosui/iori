@@ -16,7 +16,7 @@ import {
 import { BLUESKY_REPOST_BY_URI_REQUESTS, useBlueskyRepost } from './useBlueskyRepost.ts';
 
 export const useBlueskyUriActions = (
-  updateItems: BlueskyItemsUpdater,
+  updateItems?: BlueskyItemsUpdater,
   options?: UseBlueskyAuthorModerationOptions & UseBlueskyDeletePostOptions,
 ): Readonly<{
   actions: BlueskyPostActions;

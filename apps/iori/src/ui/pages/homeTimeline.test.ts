@@ -7,6 +7,7 @@ import type { Status } from '../../adaptor/mastodon/entities.ts';
 import { blueskyItem, localStatus, me, respondToScreen } from '../../testing/screenApi.ts';
 import type { ReadingAnchor } from '../hooks/homeSnapshot.ts';
 import { ITEM_KEY_ATTRIBUTE } from '../hooks/useReadingPosition.ts';
+import { screenStore } from '../router/screenStore.ts';
 import { HomeScreen } from './home.tsx';
 
 const FRAME_MS = 16;
@@ -64,6 +65,7 @@ const press = (key: string, action: string) =>
 describe('ホームの一覧の描画', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW });
+    screenStore.clear();
     localStorage.clear();
     sessionStorage.clear();
     document.body.innerHTML = '<main><div id="root" data-is-logged-in="true" data-user-id="user-1"></div></main>';
@@ -75,7 +77,15 @@ describe('ホームの一覧の描画', () => {
       const liked = /\/statuses\/([^/]+)\/favourite$/.exec(url);
       return liked !== null && init?.method === 'POST'
         ? Response.json({ ...statusAt(Number(liked[1]!.split('-')[1])), favourited: true, favourites_count: 1 })
-        : respondToScreen(input, [[/^\/api\/v1\/timelines\/home/, []]]);
+        : respondToScreen(input, [
+          [/^\/api\/v1\/timelines\/home/, []],
+          [/^\/api\/iori\/v1\/bluesky\/timeline/, {
+            items: [bluesky],
+            cursor: null,
+            nextBefore: null,
+            nextBeforeId: null,
+          }],
+        ]);
     });
     Object.assign(HTMLDialogElement.prototype, { showModal: () => {}, close: () => {} });
     vi.spyOn(console, 'error').mockImplementation(() => {});

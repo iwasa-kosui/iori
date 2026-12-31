@@ -4,8 +4,10 @@ import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIor
 import { blueskyFailureMessage, deleteBlueskyPost } from '../api/mastodonClient.ts';
 import { confirmDialog } from '../components/askConfirmation.tsx';
 import { showToast } from '../components/toast.ts';
+import { publishPostChange } from '../router/postChanges.ts';
 import type { BlueskyItemsUpdater } from './optimisticBlueskyLike.ts';
 import { runExclusive } from './optimisticFavourite.ts';
+import { useBlueskyItemsChange } from './useBlueskyItemsChange.ts';
 
 export const BLUESKY_DELETE_POST_CONFIRMATION = 'iori からクロスポストした投稿は、iori と Fediverse からも削除します';
 
@@ -27,10 +29,11 @@ export const withoutBlueskyPost = (
 };
 
 export const useBlueskyDeletePost = (
-  updateItems: BlueskyItemsUpdater,
+  shownItems: BlueskyItemsUpdater | undefined,
   options: UseBlueskyDeletePostOptions = {},
 ): UseBlueskyDeletePostReturn => {
   const { onPostDeleted, onCrosspostDeleted } = options;
+  const updateItems = useBlueskyItemsChange(shownItems);
   const inFlightRef = useRef<Set<string>>(null);
   const inFlight = () => (inFlightRef.current ??= new Set<string>());
 
@@ -53,7 +56,10 @@ export const useBlueskyDeletePost = (
           return;
         }
         updateItems((items) => withoutBlueskyPost(items, item.uri));
-        if (deleted.viaCrosspost) onCrosspostDeleted?.(deleted.postId);
+        if (deleted.viaCrosspost) {
+          publishPostChange({ kind: 'statusRemoved', postId: deleted.postId });
+          onCrosspostDeleted?.(deleted.postId);
+        }
         onPostDeleted?.(item);
       }),
     [updateItems, onPostDeleted, onCrosspostDeleted],

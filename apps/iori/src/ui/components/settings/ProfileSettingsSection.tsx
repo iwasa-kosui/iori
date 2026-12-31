@@ -12,6 +12,7 @@ import { fetchVerifyCredentials, isUnauthorizedError, updateProfile } from '../.
 import { writeMeCache } from '../../api/pageCache.ts';
 import { profileHeaderUrl } from '../../api/profileHeader.ts';
 import { applySidebarAccount } from '../../api/sidebarAccount.ts';
+import { leaveForSignIn } from '../../router/shownData.ts';
 import {
   BLUESKY_DESCRIPTION_MAX_GRAPHEMES,
   BLUESKY_DISPLAY_NAME_MAX_GRAPHEMES,
@@ -104,7 +105,7 @@ export const ProfileSettingsSection = ({ blueskyConnected, onBlueskySynced }: Pr
   useEffect(() => {
     fetchVerifyCredentials().then(setMe, (error) => {
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       setLoadFailed(true);

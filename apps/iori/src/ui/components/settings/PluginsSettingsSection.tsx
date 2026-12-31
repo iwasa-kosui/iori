@@ -11,6 +11,7 @@ import {
   saveActorPluginSettings,
   setActorPluginEnabled,
 } from '../../api/mastodonClient.ts';
+import { leaveForSignIn } from '../../router/shownData.ts';
 import { Notice } from '../Notice.tsx';
 import { textButtonClass } from '../styles.ts';
 import { showToast } from '../toast.ts';
@@ -113,7 +114,7 @@ export const PluginsSettingsSection = () => {
   useEffect(() => {
     fetchActorPlugins().then(setPlugins, (error) => {
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       setLoadFailed(true);
@@ -126,7 +127,7 @@ export const PluginsSettingsSection = () => {
   const handleSettingsSaved = () => {
     fetchActorPlugins().then(setPlugins, (error) => {
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       setErrorText(error instanceof Error ? error.message : String(error));
@@ -148,7 +149,7 @@ export const PluginsSettingsSection = () => {
       showToast('保存しました');
     } catch (error) {
       if (isUnauthorizedError(error)) {
-        window.location.href = '/sign-in';
+        leaveForSignIn();
         return;
       }
       setEnabled(plugin.enabled);

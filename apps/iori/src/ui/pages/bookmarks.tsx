@@ -1,10 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
+import { useEffect, useState } from 'hono/jsx';
 
-import type { Status } from '../../adaptor/mastodon/entities.ts';
-import { bookmarksUrl, fetchBookmarks, isUnauthorizedError } from '../api/mastodonClient.ts';
-import { readPageCache, writePageCache } from '../api/pageCache.ts';
-import { clearAllCache } from '../api/responseCache.ts';
-import { updateStatusesByPostId } from '../api/status.ts';
+import { bookmarksUrl, fetchBookmarks } from '../api/mastodonClient.ts';
 import { BlueskyBookmarksList } from '../components/BlueskyBookmarksList.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { EmptyText, Loading, Notice } from '../components/Notice.tsx';
@@ -12,12 +8,10 @@ import { PageHeader } from '../components/PageHeader.tsx';
 import { PostView } from '../components/PostView.tsx';
 import { statusActionProps } from '../components/statusActionProps.ts';
 import { TabList } from '../components/Tabs.tsx';
-import { appendUniqueById } from '../hooks/appendUnique.ts';
-import { canStartPageLoadMore } from '../hooks/loadMoreGuard.ts';
 import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
-import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
+import { useViewerStatuses } from '../hooks/useViewerStatuses.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import { pushScreenUrl } from '../router/screenUrl.ts';
 import {
@@ -28,73 +22,14 @@ import {
   withBookmarksSource,
 } from './bookmarksSource.ts';
 
-type BookmarksData = Readonly<{
-  statuses: readonly Status[];
-  nextMaxId: string | undefined;
-}>;
-
-const readCachedBookmarks = (): BookmarksData | null => {
-  const cached = readPageCache<Status>(bookmarksUrl());
-  return cached === undefined ? null : { statuses: cached.items, nextMaxId: cached.nextMaxId };
-};
-
 const FediverseBookmarks = () => {
-  const [cached] = useState(readCachedBookmarks);
-  const [data, setData] = useState<BookmarksData | null>(cached);
-  const [isLoading, setIsLoading] = useState(cached === null);
-  const [error, setError] = useState('');
-  const [isFirstPageSettled, setIsFirstPageSettled] = useState(false);
-  const isLoadingMoreRef = useRef(false);
-
-  useEffect(() => {
-    const loadBookmarks = async () => {
-      try {
-        const page = await fetchBookmarks();
-        writePageCache(bookmarksUrl(), page);
-        setData({ statuses: page.items, nextMaxId: page.nextMaxId });
-      } catch (fetchError) {
-        if (isUnauthorizedError(fetchError)) {
-          clearAllCache();
-          window.location.href = '/sign-in';
-          return;
-        }
-        if (cached !== null) return;
-        setError(
-          fetchError instanceof TypeError
-            ? '通信に失敗しました。もう一度お試しください'
-            : 'ブックマークを読み込めませんでした',
-        );
-      } finally {
-        setIsLoading(false);
-        setIsFirstPageSettled(true);
-      }
-    };
-    loadBookmarks();
-  }, []);
-
-  const loadMore = useCallback(async (maxId: string) => {
-    if (!canStartPageLoadMore(isLoadingMoreRef.current === true, isFirstPageSettled)) return;
-    isLoadingMoreRef.current = true;
-    try {
-      const page = await fetchBookmarks({ maxId });
-      const nextMaxId = page.items.length === 0 || page.nextMaxId === maxId ? undefined : page.nextMaxId;
-      setData((prev) => prev === null ? prev : { statuses: appendUniqueById(prev.statuses, page.items), nextMaxId });
-    } catch (loadError) {
-      console.error('Failed to load more bookmarks:', loadError);
-    } finally {
-      isLoadingMoreRef.current = false;
-    }
-  }, [isFirstPageSettled]);
-
-  useInfiniteScroll({ nextCursor: data?.nextMaxId, onLoadMore: loadMore, isFirstPageSettled });
-
-  const updateStatus = useCallback((postId: string, updater: (status: Status) => Status) => {
-    setData((prev) =>
-      prev === null ? prev : { ...prev, statuses: updateStatusesByPostId(prev.statuses, postId, updater) }
-    );
-  }, []);
-
-  const actions = useStatusListActions(updateStatus);
+  const { statuses, isLoading, error } = useViewerStatuses({
+    name: 'bookmarks:fediverse',
+    url: bookmarksUrl(),
+    fetchPage: fetchBookmarks,
+    failureText: 'ブックマークを読み込めませんでした',
+  });
+  const actions = useStatusListActions();
   const reply = useReplyDialog();
 
   if (isLoading) {
@@ -113,15 +48,15 @@ const FediverseBookmarks = () => {
     );
   }
 
-  if (!data) return null;
+  if (statuses === undefined) return null;
 
   return (
     <section class='mb-8'>
       <FediverseReplyModal dialog={reply} />
       <div>
-        {data.statuses.length > 0
+        {statuses.length > 0
           ? (
-            data.statuses.map((status) => (
+            statuses.map((status) => (
               <PostView
                 key={status.id}
                 status={status}
@@ -139,7 +74,7 @@ const FediverseBookmarks = () => {
 
 export const BookmarksScreen = () => {
   useListShortcuts('posts');
-  const blueskyStatus = useBlueskyStatus();
+  const blueskyStatus = useBlueskyStatus('bookmarks:blueskyStatus');
   const [source, setSource] = useState<BookmarksSource>(() => parseBookmarksSource(window.location.search));
   const blueskyEnabled = blueskyStatus.status === undefined
     ? blueskyStatus.loadFailed ? false : undefined

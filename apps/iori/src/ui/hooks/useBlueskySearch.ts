@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
+import { useCallback, useEffect, useRef } from 'hono/jsx';
 
 import { isUnauthorizedError } from '../api/mastodonClient.ts';
+import { type SavedKind, savedKind } from '../router/screenStore.ts';
+import { leaveForSignIn } from '../router/shownData.ts';
+import { useScreenState } from '../router/useScreenState.ts';
 import { appendUniqueBy } from './appendUnique.ts';
 import {
   autoLoadCursor,
@@ -11,6 +14,7 @@ import {
 } from './blueskySearchPages.ts';
 import { currentGeneration, type GenerationRef, isStaleGeneration, startGeneration } from './generation.ts';
 import { canStartPageLoadMore } from './loadMoreGuard.ts';
+import type { PostChange } from './postChange.ts';
 import { useInfiniteScroll } from './useInfiniteScroll.ts';
 
 export type BlueskySearchPage<T> = Readonly<{ items: readonly T[]; cursor: string | null }>;
@@ -30,24 +34,56 @@ export type BlueskySearchState<T> =
 export type BlueskySearchView<T> = Readonly<{
   state: BlueskySearchState<T>;
   retryLoadMore: () => void;
-  updateItems: (updater: (items: readonly T[]) => readonly T[]) => void;
 }>;
 
 type Props<T> = Readonly<{
+  saveAs: string;
+  kind: SavedKind<SavedSearch<T>>;
   query: string;
   seq: number;
   fetchPage: (q: string, cursor: string | undefined) => Promise<BlueskySearchPage<T>>;
   keyOf: (item: T) => string;
 }>;
 
-export const useBlueskySearch = <T>({ query, seq, fetchPage, keyOf }: Props<T>): BlueskySearchView<T> => {
-  const [state, setState] = useState<BlueskySearchState<T>>({ kind: 'idle' });
+/** どの検索の結果かを一緒に残し、同じ検索の画面に戻ったときは取り直さない */
+export type SavedSearch<T> = Readonly<{ query: string; seq: number; state: BlueskySearchState<T> }>;
+
+export const savedSearchKind = <T>(
+  changePosts: (items: readonly T[], change: PostChange) => readonly T[] = (items) => items,
+): SavedKind<SavedSearch<T>> =>
+  savedKind({
+    countOf: ({ state }) => state.kind === 'ready' ? state.items.length : 0,
+    toSaved: (saved) =>
+      saved.state.kind === 'ready'
+        ? { ...saved, state: { ...saved.state, isLoadingMore: false, loadMoreFailure: undefined } }
+        : undefined,
+    withPostChange: (saved, change) => {
+      const state = withSearchItems(saved.state, (items) => changePosts(items, change));
+      return state === saved.state ? saved : { ...saved, state };
+    },
+  });
+
+export const useBlueskySearch = <T>(
+  { saveAs, kind, query, seq, fetchPage, keyOf }: Props<T>,
+): BlueskySearchView<T> => {
+  const [saved, setSaved] = useScreenState<SavedSearch<T>>(
+    saveAs,
+    () => ({ query: '', seq: 0, state: { kind: 'idle' } }),
+    kind,
+  );
+  const { state } = saved;
+  const setState = useCallback(
+    (next: BlueskySearchState<T> | ((prev: BlueskySearchState<T>) => BlueskySearchState<T>)) =>
+      setSaved((prev) => ({ query, seq, state: typeof next === 'function' ? next(prev.state) : next })),
+    [query, seq],
+  );
   const generationRef: GenerationRef = useRef<number | null>(null);
   const isLoadingMoreRef = useRef(false);
 
   useEffect(() => {
     const generation = startGeneration(generationRef);
     isLoadingMoreRef.current = false;
+    if (state.kind === 'ready' && saved.query === query && saved.seq === seq) return;
     if (query === '') {
       setState({ kind: 'idle' });
       return;
@@ -67,7 +103,7 @@ export const useBlueskySearch = <T>({ query, seq, fetchPage, keyOf }: Props<T>):
       (error: unknown) => {
         if (isStaleGeneration(generationRef, generation)) return;
         if (isUnauthorizedError(error)) {
-          window.location.href = '/sign-in';
+          leaveForSignIn();
           return;
         }
         setState({ kind: 'error', ...toSearchFailure(error) });
@@ -117,9 +153,5 @@ export const useBlueskySearch = <T>({ query, seq, fetchPage, keyOf }: Props<T>):
     if (state.kind === 'ready' && state.cursor !== undefined) void loadMore(state.cursor);
   }, [state, loadMore]);
 
-  const updateItems = useCallback((updater: (items: readonly T[]) => readonly T[]) => {
-    setState((prev) => withSearchItems(prev, updater));
-  }, []);
-
-  return { state, retryLoadMore, updateItems };
+  return { state, retryLoadMore };
 };
