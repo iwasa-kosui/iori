@@ -1,4 +1,4 @@
 import { SettingsScreen } from '../pages/settings.tsx';
-import { bootScreen } from '../router/boot.tsx';
+import { bootInPageScreen } from '../router/bootInPage.tsx';
 
-bootScreen(SettingsScreen);
+bootInPageScreen('settings', SettingsScreen);

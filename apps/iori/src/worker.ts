@@ -50,6 +50,7 @@ import { createWorkerPasswordRouter } from './adaptor/routes/workerPasswordRoute
 import { createWorkerPluginRoutesRouter } from './adaptor/routes/workerPluginRoutesRouter.ts';
 import { createWorkerTimelinePostingApiRouter } from './adaptor/routes/workerTimelinePostingApiRouter.ts';
 import { createIoriApp } from './appFactory.tsx';
+import { isClientNavEnabled, resolveClientBuild } from './clientBuild.ts';
 import { ArticleId } from './domain/article/articleId.ts';
 import { Instant } from './domain/instant/instant.ts';
 import { Session } from './domain/session/session.ts';
@@ -382,6 +383,10 @@ export default {
           identity,
           async () => (await runtime.instanceSettings.getInstanceSettingsUseCase.run()).val,
           () => resolveStylesheetHref(env.ASSETS, new URL(pageRequest.url).origin),
+          {
+            isEnabled: isClientNavEnabled(env.IORI_CLIENT_NAV),
+            loadBuild: () => resolveClientBuild(env.ASSETS, new URL(pageRequest.url).origin),
+          },
         );
       },
       serveUpload: async (filename) => {

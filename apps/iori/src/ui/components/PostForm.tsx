@@ -5,7 +5,11 @@ import type { PostDestination } from '../../domain/post/postDestination.ts';
 import { createBlueskyPost, createStatus, updateMedia } from '../api/mastodonClient.ts';
 import { blueskyReplyRemaining } from '../hooks/blueskyReply.ts';
 import { useDefaultPostVisibility } from '../hooks/useDefaultPostVisibility.ts';
+import type { SentDraft } from '../router/draftSending.ts';
+import { useDraftSending } from '../router/useDraftSending.ts';
+import { useLeaveGuard } from '../router/useLeaveGuard.ts';
 import { useScreenState } from '../router/useScreenState.ts';
+import { useSendFailure } from '../router/useSendFailure.ts';
 import { blueskyCrosspostNotice, sendsTextToBluesky } from './blueskyCrosspostMark.ts';
 import { type BlueskyInteractionDraft, DEFAULT_BLUESKY_INTERACTION_DRAFT } from './blueskyInteractionDraft.ts';
 import { BlueskyInteractionSettings } from './BlueskyInteractionSettings.tsx';
@@ -41,7 +45,8 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
   const [content, setContent] = useScreenState(`${draftName}:content`, () => '');
   const media = useAttachments();
   const { uploaded, isUploading, hasImages, blockReason } = media;
-  const [isPosting, setIsPosting] = useState(false);
+  const reportFailure = useSendFailure();
+  useLeaveGuard(media.items.length > 0);
   const [destination, setDestination] = useScreenState<PostDestination>(
     `${draftName}:destination`,
     () => DEFAULT_POST_DESTINATION,
@@ -85,6 +90,20 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
     setIsVisibilityTouched(touched);
   };
 
+  const resetDraft = () => {
+    setContent('');
+    media.clear();
+    setDestination(DEFAULT_POST_DESTINATION);
+    touchVisibility(false);
+    setVisibility(defaultVisibility);
+    setCwEnabled(false);
+    setCw('');
+    setSensitiveChecked(false);
+    setBlueskyInteraction(DEFAULT_BLUESKY_INTERACTION_DRAFT);
+  };
+  const sending = useDraftSending(draftName, resetDraft);
+  const isPosting = sending.isSending;
+
   const handleVisibilityChange = (next: PostVisibility) => {
     touchVisibility(true);
     setVisibility(next);
@@ -100,8 +119,9 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
     if (
       isLoadingDefault || blockReason !== undefined || !canSubmitPost(content, isUploading, isPosting, uploaded.length)
     ) return;
-    setIsPosting(true);
+    if (!sending.start()) return;
     setErrorText('');
+    let sent: SentDraft<undefined> | undefined;
     try {
       const result = await submitPost(
         {
@@ -122,21 +142,13 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
         },
       );
       if (result.kind === 'failed') {
-        setErrorText(result.message);
+        reportFailure(result.message, setErrorText);
       } else {
-        setContent('');
-        media.clear();
-        setDestination(DEFAULT_POST_DESTINATION);
-        touchVisibility(false);
-        setVisibility(defaultVisibility);
-        setCwEnabled(false);
-        setCw('');
-        setSensitiveChecked(false);
-        setBlueskyInteraction(DEFAULT_BLUESKY_INTERACTION_DRAFT);
+        sent = { value: undefined };
         setNotice(postedNotice(destination, result));
       }
     } finally {
-      setIsPosting(false);
+      sending.finish(sent);
     }
   };
 
@@ -194,6 +206,7 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
                 onInput={(e) => setCw((e.target as HTMLInputElement).value)}
                 placeholder='注意書きを入力'
                 aria-label='注意書き'
+                readOnly={isPosting}
                 class={`${inputClass} mb-1`}
               />
             )}
@@ -204,6 +217,7 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
                 onKeyDown={handleKeyDown}
                 placeholder='本文を入力'
                 name='content'
+                readOnly={isPosting}
                 bare
                 autoGrow
               />

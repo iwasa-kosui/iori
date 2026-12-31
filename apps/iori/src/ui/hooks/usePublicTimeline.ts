@@ -6,7 +6,7 @@ import { postChangeLog } from '../router/postChanges.ts';
 import { useScreenState } from '../router/useScreenState.ts';
 import { RefreshedList } from './refreshedList.ts';
 import { savedStatusesKind } from './savedLists.ts';
-import { isAtTop, useShowAtTop } from './scrollTop.ts';
+import { useIsAtTop, useShowAtTop } from './scrollTop.ts';
 import { useInfiniteScroll } from './useInfiniteScroll.ts';
 
 export type UsePublicTimelineReturn = Readonly<{
@@ -19,10 +19,14 @@ export type UsePublicTimelineReturn = Readonly<{
 const NO_STATUSES: readonly Status[] = [];
 const statusKey = (status: Status): string => status.id;
 
-/** isShown が false の間は画面が短く、末尾にいると判定されるので、続きを読み込まない */
-export const usePublicTimeline = (scope: PublicTimelineScope, isShown: boolean): UsePublicTimelineReturn => {
+/** 一覧を出すまでは画面が短く、末尾にいると判定されるので、続きを読み込まない */
+export const usePublicTimeline = (
+  scope: PublicTimelineScope,
+  isShown: (isRestored: boolean) => boolean,
+): UsePublicTimelineReturn => {
   const [list, setList, isRestored] = useScreenState(`public:${scope}`, () => null, savedStatusesKind);
   const loadingCursorRef = useRef<string | undefined>(undefined);
+  const isAtTop = useIsAtTop();
 
   const loadFirstPage = useCallback(async () => {
     const startedAt = Date.now();
@@ -50,7 +54,7 @@ export const usePublicTimeline = (scope: PublicTimelineScope, isShown: boolean):
     }
   }, [scope]);
 
-  useInfiniteScroll({ nextCursor: list?.cursor, onLoadMore: loadMore, isFirstPageSettled: isShown });
+  useInfiniteScroll({ nextCursor: list?.cursor, onLoadMore: loadMore, isFirstPageSettled: isShown(isRestored) });
   useShowAtTop(
     list?.held !== undefined,
     useCallback(() => setList((prev) => prev === null ? prev : RefreshedList.showHeld(prev, statusKey)), []),

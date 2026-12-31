@@ -25,6 +25,7 @@
     "IORI_BLUESKY_TIMELINE": "disabled",
     "IORI_AI_AGENT_BOT": "disabled",
     "IORI_INTEREST_FEED_URL": "",
+    "IORI_CLIENT_NAV": "enabled",
   },
   "d1_databases": [
     {

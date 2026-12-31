@@ -1,4 +1,4 @@
 import { HomeScreen } from '../pages/home.tsx';
-import { bootScreen } from '../router/boot.tsx';
+import { bootInPageScreen } from '../router/bootInPage.tsx';
 
-bootScreen(HomeScreen);
+bootInPageScreen('home', HomeScreen);

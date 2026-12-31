@@ -1,10 +1,10 @@
 import type { FC, PropsWithChildren } from 'hono/jsx';
-import { createContext, useCallback, useContext, useMemo, useState } from 'hono/jsx';
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'hono/jsx';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import { withEditOf } from '../api/status.ts';
 import { homeFeedCursor, type HomeItem, mergeHomeFeed } from '../hooks/homeFeed.ts';
-import { type HomeSnapshot, readHomeSnapshot } from '../hooks/homeSnapshot.ts';
+import { type HomeSnapshot, readHomeSnapshot, type ReadingAnchor } from '../hooks/homeSnapshot.ts';
 import {
   useBlueskyAuthorModeration,
   type UseBlueskyAuthorModerationReturn,
@@ -69,7 +69,8 @@ const TimelineContext = createContext<TimelineContextValue | null>(null);
 
 export const TimelineProvider: FC<PropsWithChildren> = ({ children }) => {
   const [snapshot] = useState(createSnapshotReader);
-  const timeline = useTimeline(snapshot);
+  const readAnchor = useRef<() => ReadingAnchor | undefined>(() => undefined);
+  const timeline = useTimeline(snapshot, () => readAnchor.current?.()?.key);
   const thread = useThreadModal();
   const ui = useUIState();
   const blueskyStatus = useBlueskyStatus('home:blueskyStatus');
@@ -141,12 +142,8 @@ export const TimelineProvider: FC<PropsWithChildren> = ({ children }) => {
     'home:reading',
     () => ({ anchor: snapshot()?.anchor, heights: new Map() }),
   );
-  const { trimTo } = timeline;
-  const onLeave = (reading: SavedReading) => {
-    keepReading(reading);
-    trimTo(reading.anchor?.key);
-  };
-  const reading = useReadingPosition({ items, data, saved: savedReading, onLeave });
+  const reading = useReadingPosition({ items, data, saved: savedReading, onLeave: keepReading });
+  readAnchor.current = reading.readAnchor;
 
   useInfiniteScroll({
     nextCursor: data === null ? undefined : homeFeedCursor(data.nextMaxId, data.bluesky.cursor),

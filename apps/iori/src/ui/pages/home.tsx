@@ -40,7 +40,7 @@ import { useReplyVisibility } from '../hooks/useReplyVisibility.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { listNavigator, registerShortcuts } from '../keyboard/keyboard.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
-import { replaceScreenUrl } from '../router/screenUrl.ts';
+import { replaceScreenHash } from '../router/screenUrl.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
 import { HomeTimeline } from './homeTimeline.tsx';
 
@@ -482,7 +482,7 @@ const Composer = () => {
 
 const ServerTimeline = () => {
   const [isLoading, setIsLoading] = useState(true);
-  const { items: posts, loadFirstPage } = usePublicTimeline('local', !isLoading);
+  const { items: posts, loadFirstPage } = usePublicTimeline('local', () => !isLoading);
   const actions = useStatusListActions();
   const reply = useReplyDialog();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -575,13 +575,6 @@ const HomePage = () => {
     });
   }, [isTimelineReady, refresh]);
 
-  useEffect(() => {
-    if (!isTimelineReady || window.location.hash !== '#post-modal') return;
-    if (document.getElementById('post-modal') === null) return;
-    replaceScreenUrl(window.location.pathname + window.location.search);
-    window.location.replace('#post-modal');
-  }, [isTimelineReady]);
-
   if (timeline.state.status === 'loading') {
     return <TimelinePlaceholder withComposer={readIsLoggedIn(document)} />;
   }
@@ -599,7 +592,9 @@ const HomePage = () => {
           blueskyLinked={blueskyStatus.status?.enabled === true}
           onPosted={(status) => {
             handlePosted(status);
-            if (window.location.hash === '#post-modal') navigation.replace('#');
+            if (window.location.hash !== '#post-modal' || !navigation.isShown()) return;
+            replaceScreenHash('');
+            window.scrollTo({ top: 0, behavior: 'instant' });
           }}
         />
       </Modal>

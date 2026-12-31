@@ -8,6 +8,8 @@ export type WindowRange = Readonly<{ from: number; to: number }>;
 const FIRST_ABOVE = 5;
 const FIRST_BELOW = 15;
 const STEP = 10;
+/** 短い投稿1件の高さより少し小さい値。これで割った件数があれば、画面が埋まる */
+const SHORTEST_ITEM_HEIGHT_PX = 90;
 export const ASSUMED_ITEM_HEIGHT_PX = 200;
 
 const ALL: TimelineWindow = { kind: 'all' };
@@ -27,13 +29,18 @@ const settled = (window: TimelineWindow, keys: readonly string[]): TimelineWindo
 
 export const TimelineWindow = {
   all: ALL,
-  around: (keys: readonly string[], anchorKey: string | undefined): TimelineWindow => {
+  around: (
+    keys: readonly string[],
+    anchorKey: string | undefined,
+    viewportHeight = Number.POSITIVE_INFINITY,
+  ): TimelineWindow => {
     const isReading = anchorKey !== undefined && keys.includes(anchorKey);
     const originKey = isReading ? anchorKey : keys[0];
     if (originKey === undefined) return ALL;
     // 先頭で読んでいるときは、後から届いた新着も描画する
+    const below = Math.min(FIRST_BELOW, Math.ceil(viewportHeight / SHORTEST_ITEM_HEIGHT_PX));
     const above = isReading ? FIRST_ABOVE : Number.POSITIVE_INFINITY;
-    return settled({ kind: 'partial', originKey, above, below: FIRST_BELOW }, keys);
+    return settled({ kind: 'partial', originKey, above, below }, keys);
   },
   widen: (window: TimelineWindow, keys: readonly string[]): TimelineWindow =>
     window.kind === 'all'

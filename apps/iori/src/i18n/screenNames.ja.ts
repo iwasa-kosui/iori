@@ -1,0 +1,22 @@
+/** 画面を移るたびに使う文。ほかの文を使わない画面が、全部の文を読み込まないように分ける */
+export const jaScreenNames = {
+  'pageTitle.about': 'このサイトについて',
+  'pageTitle.articles': '記事',
+  'pageTitle.bookmarks': 'ブックマーク',
+  'pageTitle.federatedTimeline': '連合タイムライン',
+  'pageTitle.feeds': 'フィード',
+  'pageTitle.follow': 'フォロー',
+  'pageTitle.likes': 'いいねした投稿',
+  'pageTitle.messages': 'メッセージ',
+  'pageTitle.notifications': '通知',
+  'pageTitle.search': '検索',
+  'pageTitle.settings': '設定',
+  'pageTitle.signIn': 'ログイン',
+  'pageTitle.signUp': 'アカウント登録',
+  'pageTitle.profile': 'プロフィール',
+  'pageTitle.blueskyProfile': 'Bluesky のプロフィール',
+  'pageTitle.post': '投稿',
+  'pageTitle.article': '記事',
+  'pageTitle.blueskyPost': 'Bluesky',
+  'nav.home': 'ホーム',
+} as const;

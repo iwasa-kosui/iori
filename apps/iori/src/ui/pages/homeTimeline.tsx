@@ -103,7 +103,7 @@ const isSpacerShown = (): boolean =>
   });
 
 const useTimelineWindow = (keys: readonly string[], reading: UseReadingPositionReturn) => {
-  const [shown, setShown] = useState(() => TimelineWindow.around(keys, reading.saved.anchor?.key));
+  const [shown, setShown] = useState(() => TimelineWindow.around(keys, reading.saved.anchor?.key, window.innerHeight));
   const keysRef = useRef(keys);
   keysRef.current = keys;
   const { keepPosition } = reading;

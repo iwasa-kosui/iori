@@ -9,7 +9,7 @@ import { useScreenState } from '../router/useScreenState.ts';
 import { canStartPageLoadMore } from './loadMoreGuard.ts';
 import { RefreshedList } from './refreshedList.ts';
 import { savedStatusesKind } from './savedLists.ts';
-import { isAtTop, useShowAtTop } from './scrollTop.ts';
+import { useIsAtTop, useShowAtTop } from './scrollTop.ts';
 import { useInfiniteScroll } from './useInfiniteScroll.ts';
 
 const statusKey = (status: Status): string => status.id;
@@ -31,6 +31,7 @@ export const useViewerStatuses = ({ name, url, fetchPage, failureText }: Readonl
   const [error, setError] = useState('');
   const [isFirstPageSettled, setIsFirstPageSettled] = useState(false);
   const loadingCursorRef = useRef<string | undefined>(undefined);
+  const isAtTop = useIsAtTop();
 
   useEffect(() => {
     const loadFirstPage = async () => {

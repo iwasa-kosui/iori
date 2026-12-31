@@ -12,7 +12,7 @@ import { canStartPageLoadMore } from './loadMoreGuard.ts';
 import { PostChange } from './postChange.ts';
 import { RefreshedList } from './refreshedList.ts';
 import { blueskyItemKey, savedReadyListKind } from './savedLists.ts';
-import { isAtTop, useShowAtTop } from './scrollTop.ts';
+import { useIsAtTop, useShowAtTop } from './scrollTop.ts';
 import { useInfiniteScroll } from './useInfiniteScroll.ts';
 
 type Item = IoriBlueskyTimelineItemBody;
@@ -50,6 +50,7 @@ export const useBlueskyBookmarksList = (): UseBlueskyBookmarksListReturn => {
   const [seq, setSeq] = useState(0);
   const generationRef: GenerationRef = useRef<number | null>(null);
   const loadingCursorRef = useRef<string | undefined>(undefined);
+  const isAtTop = useIsAtTop();
 
   useEffect(() => {
     const generation = startGeneration(generationRef);

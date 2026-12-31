@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'hono/jsx';
 
 import { NAV_LINK_SELECTOR } from '../api/speculationRules.ts';
+import { handleSameScreenPress } from '../router/navigate.ts';
 import { type HomeItem, homeItemKey } from './homeFeed.ts';
 import { isHomeNavClickOnHome } from './homeNavClick.ts';
 import { type ReadingAnchor, writeHomeSnapshot } from './homeSnapshot.ts';
@@ -25,6 +26,7 @@ export type UseReadingPositionReturn = Readonly<{
   enteringKeys: ReadonlySet<string>;
   scrollToTop: () => void;
   keepPosition: () => void;
+  readAnchor: () => ReadingAnchor | undefined;
   saved: SavedReading;
 }>;
 
@@ -112,6 +114,11 @@ export const useReadingPosition = (
     const delta = scrollCorrection(anchor, element.getBoundingClientRect().top);
     if (delta !== 0) window.scrollBy(0, delta);
   }, []);
+
+  const readAnchor = useCallback(
+    () => isRestoringRef.current === true ? anchorRef.current ?? undefined : captureAnchor(),
+    [],
+  );
 
   useLayoutEffect(() => {
     const keys = items.map(homeItemKey);
@@ -212,6 +219,8 @@ export const useReadingPosition = (
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
+  useEffect(() => handleSameScreenPress(scrollToTop), [scrollToTop]);
+
   // ホームを開いたままナビのホームボタンを押したら、読み直さずに最新の投稿までスクロールする
   useEffect(() => {
     const handleClick = (event: MouseEvent) => {
@@ -236,6 +245,7 @@ export const useReadingPosition = (
     enteringKeys,
     scrollToTop,
     keepPosition: applyAnchor,
+    readAnchor,
     saved,
   } as const;
 };

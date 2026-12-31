@@ -2,13 +2,16 @@ import type { InstanceSettings } from './domain/instanceSettings/instanceSetting
 import { createTranslator } from './i18n/translator.ts';
 import { stylesheetLinkTag } from './stylesheet.ts';
 import { speculationRulesScript } from './ui/api/speculationRules.ts';
-import { bodyClassOf, routeOfPath, shellClassOf } from './ui/router/routes.ts';
+import { isInPageScreen, routeOfPath, shellClassOf, titleOf } from './ui/router/routes.ts';
 import { renderBottomNav, renderSidebar } from './workerPageNav.tsx';
 
 export type WorkerPageIdentity = Readonly<{
   isLoggedIn: boolean;
   userId?: string;
 }>;
+
+/** 画面内の移動。build は、新しい版の配備を画面が見つけるために渡す */
+export type ClientNav = Readonly<{ isEnabled: boolean; loadBuild: () => Promise<string | undefined> }>;
 
 const escapeHtml = (value: string): string =>
   value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -18,6 +21,7 @@ export const createWorkerPageFallback = async (
   identity: WorkerPageIdentity | undefined,
   loadSettings: () => Promise<InstanceSettings>,
   loadStylesheetHref: () => Promise<string>,
+  clientNav: ClientNav = { isEnabled: false, loadBuild: async () => undefined },
 ): Promise<Response | undefined> => {
   if (request.method !== 'GET' && request.method !== 'HEAD') return undefined;
   // パスキーの画面はアカウントの画面に統合した。以前の URL を開けるようにする
@@ -30,9 +34,14 @@ export const createWorkerPageFallback = async (
   if (route.access === 'signedIn' && !isLoggedIn) {
     return new Response(null, { status: 302, headers: { Location: '/sign-in', 'Cache-Control': 'no-store' } });
   }
-  const [settings, stylesheetHref] = await Promise.all([loadSettings(), loadStylesheetHref()]);
+  const isInPage = clientNav.isEnabled && isInPageScreen(route.screen);
+  const [settings, stylesheetHref, build] = await Promise.all([
+    loadSettings(),
+    loadStylesheetHref(),
+    isInPage ? clientNav.loadBuild() : undefined,
+  ]);
   const t = createTranslator(settings.locale);
-  const title = route.title === undefined ? settings.siteName : `${t(route.title)} | ${settings.siteName}`;
+  const title = titleOf(route, t, settings.siteName);
   const description = settings.siteDescription === '' ? settings.siteName : settings.siteDescription;
   const pathname = new URL(request.url).pathname;
   const [sidebar, bottomNav] = isLoggedIn
@@ -41,7 +50,6 @@ export const createWorkerPageFallback = async (
       renderBottomNav(isLoggedIn, settings.locale, pathname),
     ])
     : ['', ''];
-  const bodyClass = bodyClassOf(route);
   const html = `<!doctype html>
 <html lang="${settings.locale}">
   <head>
@@ -61,14 +69,15 @@ export const createWorkerPageFallback = async (
     <meta name="description" content="${escapeHtml(description)}">${
     route.access === 'signedIn' ? '\n    <meta name="robots" content="noindex">' : ''
   }
-    ${speculationRulesScript()}
-    <script type="module" src="/static/${route.screen}.js"></script>
+    ${
+    isInPage ? '' : `${speculationRulesScript()}\n    `
+  }<script type="module" src="/static/${route.screen}.js"></script>
     <script type="module" src="/static/navPrefetch.js"></script>
     <script type="module" src="/static/notificationBadge.js"></script>
     <script type="module" src="/static/glassBend.js"></script>
     <script type="module" src="/static/shortcuts.js"></script>
   </head>
-  <body${bodyClass === undefined ? '' : ` class="${bodyClass}"`}>
+  <body>
     <div class="${shellClassOf(route, isLoggedIn)}">
       ${sidebar}
       <main>
@@ -76,7 +85,9 @@ export const createWorkerPageFallback = async (
     escapeHtml(identity?.userId ?? '')
   }" data-site-name="${escapeHtml(settings.siteName)}" data-locale="${settings.locale}" data-time-zone="${
     escapeHtml(settings.timeZone)
-  }"></div>
+  }"${
+    isInPage ? ` data-client-nav="enabled"${build === undefined ? '' : ` data-build="${escapeHtml(build)}"`}` : ''
+  }></div>
       </main>
     </div>
     ${bottomNav}

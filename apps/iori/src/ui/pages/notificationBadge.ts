@@ -5,7 +5,12 @@ import {
   pollUnreadMessages,
 } from '../api/messageBadge.ts';
 import { readIsLoggedIn } from '../api/navPrefetch.ts';
-import { applyNotificationBadge, fetchUnreadNotificationCount } from '../api/notificationBadge.ts';
+import {
+  applyNotificationBadge,
+  fetchUnreadNotificationCount,
+  NOTIFICATIONS_READ_EVENT,
+} from '../api/notificationBadge.ts';
+import { NAVIGATED_EVENT } from '../router/navigate.ts';
 
 const POLL_INTERVAL_MS = 60 * 1000;
 
@@ -18,10 +23,19 @@ if (globalThis.window && readIsLoggedIn(document)) {
     }
     if (document.visibilityState !== 'visible') return;
     const count = await fetchUnreadNotificationCount((input, init) => fetch(input, init));
-    if (count !== undefined) applyNotificationBadge(document, count);
+    // 応答を待つ間に、通知の画面へ移ることがある
+    if (count !== undefined) applyNotificationBadge(document, isOnNotificationsPage() ? 0 : count);
+  };
+  let wasOnNotificationsPage = isOnNotificationsPage();
+  const refreshAfterMove = () => {
+    const isOn = isOnNotificationsPage();
+    if (isOn || wasOnNotificationsPage) void refresh();
+    wasOnNotificationsPage = isOn;
   };
   void refresh();
   document.addEventListener('visibilitychange', () => void refresh());
+  window.addEventListener(NAVIGATED_EVENT, refreshAfterMove);
+  window.addEventListener(NOTIFICATIONS_READ_EVENT, () => void refresh());
   window.setInterval(() => void refresh(), POLL_INTERVAL_MS);
 
   let messagesUnavailable = false;

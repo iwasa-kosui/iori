@@ -8,6 +8,7 @@ import { DEFAULT_POST_DESTINATION } from '../components/postDestination.ts';
 import { replyParams, saveMediaDescriptions } from '../components/postSubmission.ts';
 import type { PostVisibility } from '../components/postVisibility.ts';
 import { useAttachments, type UseAttachmentsReturn } from '../components/upload/useAttachments.ts';
+import { useSendFailure } from '../router/useSendFailure.ts';
 import { resolveReplySubmission, type SendReplyOptions } from './replySubmission.ts';
 import { useReplyVisibility } from './useReplyVisibility.ts';
 
@@ -45,6 +46,7 @@ export const useReplyDialog = ({
   const [replyContent, setReplyContent] = useState('');
   const [replyDestination, setReplyDestination] = useState<PostDestination>(DEFAULT_POST_DESTINATION);
   const [isSendingReply, setIsSendingReply] = useState(false);
+  const reportFailure = useSendFailure();
   const [replyError, setReplyError] = useState('');
   const clearReplyError = useCallback(() => setReplyError(''), []);
   const {
@@ -118,7 +120,7 @@ export const useReplyDialog = ({
         return true;
       } catch (error) {
         console.error('Failed to send reply:', error);
-        setReplyError(failureMessage('返信', error));
+        reportFailure(failureMessage('返信', error), setReplyError);
         return false;
       } finally {
         setIsSendingReply(false);

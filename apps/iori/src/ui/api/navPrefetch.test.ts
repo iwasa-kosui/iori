@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { fetchFavourites } from './mastodonClient.ts';
 import { createPrefetcher, PREFETCH_FRESH_MS, type PrefetchDeps } from './navPrefetch.ts';
 import { readCache, writeCache } from './responseCache.ts';
 
@@ -24,7 +25,14 @@ describe('createPrefetcher', () => {
   const fetchMock = vi.fn<typeof fetch>();
 
   const make = (overrides: Partial<PrefetchDeps> = {}) =>
-    createPrefetcher({ fetch: fetchMock, now: () => now, saveData: false, isLoggedIn: true, ...overrides });
+    createPrefetcher({
+      fetch: fetchMock,
+      now: () => now,
+      saveData: false,
+      isLoggedIn: true,
+      hasSavedScreen: () => false,
+      ...overrides,
+    });
 
   beforeEach(() => {
     now = 1_000_000;
@@ -50,6 +58,27 @@ describe('createPrefetcher', () => {
       savedAt: now,
       cursors: { nextMaxId: '7' },
     });
+  });
+
+  it('残した画面がある行き先は、先読みしない', async () => {
+    const prefetcher = make({ hasSavedScreen: (pathname) => pathname === '/likes' });
+
+    await prefetcher.prefetch('/likes');
+    await prefetcher.prefetch('/bookmarks');
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/v1/bookmarks']);
+  });
+
+  it('先読みした応答を画面の最初の読み込みで使い、同じ URL を2回取得しない', async () => {
+    now = Date.now();
+    vi.stubGlobal('fetch', fetchMock);
+    await make().prefetch('/likes');
+    expect((await fetchFavourites()).items).toEqual([{ id: '1' }]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await fetchFavourites();
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('never calls anything but GET, and never markers or push', async () => {

@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'hono/jsx';
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import { fetchStatusSource, updateStatus } from '../api/mastodonClient.ts';
 import { editParams } from '../components/postSubmission.ts';
+import { useSendFailure } from '../router/useSendFailure.ts';
 import {
   canSendEdit,
   editErrorMessage,
@@ -39,6 +40,7 @@ export const useEditDialog = ({ onEdited }: UseEditDialogProps = {}): UseEditDia
   const [cw, setCw] = useState('');
   const [sensitive, setSensitive] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const reportFailure = useSendFailure();
   const [errorText, setErrorText] = useState<string | undefined>(undefined);
   const sendingRef = useRef(false);
   const openedIdRef = useRef<string | null>(null);
@@ -98,7 +100,7 @@ export const useEditDialog = ({ onEdited }: UseEditDialogProps = {}): UseEditDia
       return true;
     } catch (error) {
       console.error('Failed to edit post:', error);
-      setErrorText(editErrorMessage(error));
+      reportFailure(editErrorMessage(error), setErrorText);
       return false;
     } finally {
       sendingRef.current = false;

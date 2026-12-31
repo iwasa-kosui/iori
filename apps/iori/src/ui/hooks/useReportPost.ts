@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'hono/jsx';
 
 import { failureMessage, report } from '../api/mastodonClient.ts';
 import type { ReportCategory } from '../components/ReportModal.tsx';
+import { useSendFailure } from '../router/useSendFailure.ts';
 import { reportPostParams, type ReportPostTarget } from './reportPostParams.ts';
 
 const REPORTED_NOTICE_MS = 4000;
@@ -20,6 +21,7 @@ export const useReportPost = (): UseReportPostReturn => {
   const [target, setTarget] = useState<ReportPostTarget | null>(null);
   const [isReporting, setIsReporting] = useState(false);
   const [isReported, setIsReported] = useState(false);
+  const reportFailure = useSendFailure();
   const [error, setError] = useState<string | undefined>(undefined);
 
   useEffect(() => {
@@ -50,7 +52,7 @@ export const useReportPost = (): UseReportPostReturn => {
         setIsReported(true);
       } catch (cause) {
         console.error('Failed to report:', cause);
-        setError(failureMessage('通報', cause));
+        reportFailure(failureMessage('通報', cause), setError);
       } finally {
         setIsReporting(false);
       }

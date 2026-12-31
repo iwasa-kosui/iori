@@ -1,4 +1,4 @@
 import { BookmarksScreen } from '../pages/bookmarks.tsx';
-import { bootScreen } from '../router/boot.tsx';
+import { bootInPageScreen } from '../router/bootInPage.tsx';
 
-bootScreen(BookmarksScreen);
+bootInPageScreen('bookmarks', BookmarksScreen);

@@ -15,7 +15,7 @@ import {
 } from './pagedListState.ts';
 import { RefreshedList } from './refreshedList.ts';
 import { savedReadyListKind } from './savedLists.ts';
-import { isAtTop, useShowAtTop } from './scrollTop.ts';
+import { useIsAtTop, useShowAtTop } from './scrollTop.ts';
 import { useInfiniteScroll } from './useInfiniteScroll.ts';
 
 type Props<T> = Readonly<{
@@ -37,6 +37,7 @@ export const usePagedList = <T>({ saveAs, load, keyOf, failureMessage }: Props<T
   );
   const generationRef = useRef<number | null>(null);
   const loadingCursorRef = useRef<string | undefined>(undefined);
+  const isAtTop = useIsAtTop();
 
   const loadFirstPage = useCallback(async (keepsShown = false) => {
     const generation = startGeneration(generationRef);

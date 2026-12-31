@@ -3,7 +3,7 @@ import { createElement, flushSync } from 'hono/jsx/dom';
 import { createRoot } from 'hono/jsx/dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { savedKind, screenStore } from './screenStore.ts';
+import { MAX_ITEMS, savedKind, screenStore } from './screenStore.ts';
 import { pushScreenUrl } from './screenUrl.ts';
 import { ScreenPath, useScreenState } from './useScreenState.ts';
 
@@ -33,7 +33,7 @@ const Screen = () => {
 };
 
 let visits = 0;
-const open = (url: string) => {
+const open = (url: string, Shown: () => unknown = Screen) => {
   window.history.pushState(null, '', url);
   const { pathname } = window.location;
   visits += 1;
@@ -42,7 +42,7 @@ const open = (url: string) => {
       createElement(
         ScreenPath.Provider as never,
         { key: `visit-${visits}`, value: pathname },
-        createElement(Screen as never, {}),
+        createElement(Shown as never, {}),
       ) as never,
     )
   );
@@ -153,5 +153,22 @@ describe('useScreenState', () => {
     open('/likes');
 
     expect(shown).toEqual([0]);
+  });
+
+  it('離れるときに切り詰めた値を保存し、ほかの画面の保存を上限で捨てない', () => {
+    const largeKind = savedKind<List>({ countOf: (list) => list.length, maxItems: MAX_ITEMS });
+    const Large = () => {
+      const [, setList] = useScreenState<List>('test:large', () => [], largeKind, (list) => list.slice(0, 300));
+      setShown = setList;
+      return null;
+    };
+    open('/likes')(range(200));
+    open('/bookmarks');
+    open('/', Large)(range(MAX_ITEMS - 100));
+    open('/bookmarks');
+
+    open('/likes');
+
+    expect(shown).toHaveLength(200);
   });
 });

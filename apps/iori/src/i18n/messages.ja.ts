@@ -1,28 +1,12 @@
+import { jaScreenNames } from './screenNames.ja.ts';
+
 export const jaMessages = {
+  ...jaScreenNames,
   'common.save': '保存',
   'common.saving': '保存中...',
   'common.saved': '保存しました',
   'common.loading': '読み込み中...',
   'common.settingsLoadFailed': '設定を読み込めませんでした',
-
-  'pageTitle.about': 'このサイトについて',
-  'pageTitle.articles': '記事',
-  'pageTitle.bookmarks': 'ブックマーク',
-  'pageTitle.federatedTimeline': '連合タイムライン',
-  'pageTitle.feeds': 'フィード',
-  'pageTitle.follow': 'フォロー',
-  'pageTitle.likes': 'いいねした投稿',
-  'pageTitle.messages': 'メッセージ',
-  'pageTitle.notifications': '通知',
-  'pageTitle.search': '検索',
-  'pageTitle.settings': '設定',
-  'pageTitle.signIn': 'ログイン',
-  'pageTitle.signUp': 'アカウント登録',
-  'pageTitle.profile': 'プロフィール',
-  'pageTitle.blueskyProfile': 'Bluesky のプロフィール',
-  'pageTitle.post': '投稿',
-  'pageTitle.article': '記事',
-  'pageTitle.blueskyPost': 'Bluesky',
 
   'signUp.inviteCodeLabel': '招待コード（任意）',
   'signUp.inviteInvalid':
@@ -33,7 +17,6 @@ export const jaMessages = {
   'errorPage.reload': 'もう一度読み込む',
   'errorPage.home': 'ホームへ戻る',
 
-  'nav.home': 'ホーム',
   'nav.post': '投稿',
   'nav.notifications': '通知',
   'nav.messages': 'メッセージ',

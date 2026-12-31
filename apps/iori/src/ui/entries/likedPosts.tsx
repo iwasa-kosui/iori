@@ -1,4 +1,4 @@
 import { LikedPostsScreen } from '../pages/likedPosts.tsx';
-import { bootScreen } from '../router/boot.tsx';
+import { bootInPageScreen } from '../router/bootInPage.tsx';
 
-bootScreen(LikedPostsScreen);
+bootInPageScreen('likedPosts', LikedPostsScreen);

@@ -8,13 +8,13 @@ const state = { key: 'entry-1', index: 3 };
 describe('画面の中での URL の変更', () => {
   beforeEach(() => window.history.replaceState(state, '', '/likes'));
 
-  it('URL を足しても、履歴の state を消さない', () => {
+  it('URL を足したら、履歴の目印を1つ進める', () => {
     const before = window.history.length;
 
     pushScreenUrl('/likes?source=bluesky');
 
     expect(window.location.search).toBe('?source=bluesky');
-    expect(window.history.state).toEqual(state);
+    expect(window.history.state).toEqual({ key: expect.not.stringMatching(/^entry-1$/), index: 4 });
     expect(window.history.length).toBe(before + 1);
   });
 

@@ -56,6 +56,7 @@ import type { IoriSearchStatusesResponse } from '../../adaptor/routes/workerIori
 import type { IoriTimelineSummaryResponse } from '../../adaptor/routes/workerIoriSummaryRouter.ts';
 import type { BlueskyReplyAudience } from '../../domain/blueskyCrosspost/blueskyInteraction.ts';
 import type { PostDestination } from '../../domain/post/postDestination.ts';
+import { fetchWithEarly, sendPostAction } from './earlyResponses.ts';
 import { failureReasonOf, isRetryableStatus } from './failureReason.ts';
 
 export type PageCursors = Readonly<{
@@ -174,10 +175,8 @@ const request = async <T>(
   path: string,
   query: Query = {},
 ): Promise<Readonly<{ body: T; cursors: PageCursors }>> => {
-  const res = await fetch(requestUrl(path, query), {
-    headers: { Accept: 'application/json' },
-    credentials: 'same-origin',
-  });
+  const url = requestUrl(path, query);
+  const res = await fetchWithEarly(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
   if (!res.ok) throw await toApiError(res);
   return { body: await res.json() as T, cursors: parseLinkHeader(res.headers.get('Link')) };
 };
@@ -336,7 +335,7 @@ const act = async <T>(
   path: string,
   delivery: Delivery = {},
 ): Promise<T> => {
-  const res = await fetch(path, {
+  const res = await sendPostAction(path, {
     ...delivery,
     method,
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -414,7 +413,7 @@ export const report = async (params: ReportParams): Promise<Report> => {
 };
 
 export const votePoll = async (pollId: string, choices: readonly number[]): Promise<Poll> => {
-  const res = await fetch(`/api/v1/polls/${encodeURIComponent(pollId)}/votes`, {
+  const res = await sendPostAction(`/api/v1/polls/${encodeURIComponent(pollId)}/votes`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'same-origin',
@@ -463,7 +462,7 @@ export type CreateStatusParams = Readonly<{
 }>;
 
 export const createStatus = async (params: CreateStatusParams): Promise<Status> => {
-  const res = await fetch('/api/v1/statuses', {
+  const res = await sendPostAction('/api/v1/statuses', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'same-origin',
@@ -490,7 +489,7 @@ export type UpdateStatusParams = Readonly<{
 }>;
 
 export const updateStatus = async (id: string, params: UpdateStatusParams): Promise<Status> => {
-  const res = await fetch(`/api/v1/statuses/${encodeURIComponent(id)}`, {
+  const res = await sendPostAction(`/api/v1/statuses/${encodeURIComponent(id)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'same-origin',
@@ -514,7 +513,7 @@ export type CreateBlueskyPostParams =
   & BlueskyInteractionParams;
 
 export const createBlueskyPost = async (params: CreateBlueskyPostParams): Promise<IoriBlueskyPostResponse> => {
-  const res = await fetch('/api/iori/v1/bluesky/posts', {
+  const res = await sendPostAction('/api/iori/v1/bluesky/posts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'same-origin',
@@ -525,7 +524,7 @@ export const createBlueskyPost = async (params: CreateBlueskyPostParams): Promis
 };
 
 export const deleteStatus = async (id: string): Promise<Status> => {
-  const res = await fetch(`/api/v1/statuses/${encodeURIComponent(id)}`, {
+  const res = await sendPostAction(`/api/v1/statuses/${encodeURIComponent(id)}`, {
     method: 'DELETE',
     headers: { Accept: 'application/json' },
     credentials: 'same-origin',
@@ -925,7 +924,7 @@ export const fetchBlueskyStatus = async (): Promise<BlueskyStatus> =>
 const BLUESKY_LIKES_PATH = '/api/iori/v1/bluesky/likes';
 
 export const likeBlueskyPost = async (feedItemId: string): Promise<IoriBlueskyLikeResponse> => {
-  const res = await fetch(BLUESKY_LIKES_PATH, {
+  const res = await sendPostAction(BLUESKY_LIKES_PATH, {
     ...KEEPALIVE,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -947,7 +946,7 @@ export const deleteBlueskyPost = (uri: string): Promise<IoriBlueskyDeletePostRes
 const BLUESKY_REPOSTS_PATH = '/api/iori/v1/bluesky/reposts';
 
 export const repostBlueskyPost = async (feedItemId: string): Promise<IoriBlueskyRepostResponse> => {
-  const res = await fetch(BLUESKY_REPOSTS_PATH, {
+  const res = await sendPostAction(BLUESKY_REPOSTS_PATH, {
     ...KEEPALIVE,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -973,7 +972,7 @@ export const replyToBlueskyPost = async (
   text: string,
   mediaIds?: readonly string[],
 ): Promise<BlueskyReplyResponse> => {
-  const res = await fetch(BLUESKY_REPLIES_PATH, {
+  const res = await sendPostAction(BLUESKY_REPLIES_PATH, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'same-origin',
@@ -993,7 +992,7 @@ export const quoteBlueskyPost = async (
   mediaIds?: readonly string[],
   interaction?: BlueskyInteractionParams,
 ): Promise<BlueskyQuoteResponse> => {
-  const res = await fetch(BLUESKY_QUOTES_PATH, {
+  const res = await sendPostAction(BLUESKY_QUOTES_PATH, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'same-origin',
@@ -1004,7 +1003,7 @@ export const quoteBlueskyPost = async (
 };
 
 const postJson = async <T>(path: string, body: unknown, delivery: Delivery = {}): Promise<T> => {
-  const res = await fetch(path, {
+  const res = await sendPostAction(path, {
     ...delivery,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },

@@ -1,39 +1,10 @@
 import type { RegistrationMode } from '../../api/mastodonClient.ts';
 import type { PostVisibility } from '../postVisibility.ts';
+import { SETTINGS_PAGES, type SettingsGroup, type SettingsPageId } from './settingsPages.ts';
 
-export type SettingsPageId =
-  | 'profile'
-  | 'account'
-  | 'posting'
-  | 'my-plugins'
-  | 'site'
-  | 'users'
-  | 'federation'
-  | 'plugins';
-
-export type SettingsGroup = 'self' | 'server';
+export * from './settingsPages.ts';
 
 export const SETTINGS_GROUP_TITLES: Readonly<Record<SettingsGroup, string>> = { self: '自分', server: 'サーバー' };
-
-export const SETTINGS_PAGES: Readonly<Record<SettingsPageId, Readonly<{ group: SettingsGroup; title: string }>>> = {
-  profile: { group: 'self', title: 'プロフィール' },
-  account: { group: 'self', title: 'アカウント' },
-  posting: { group: 'self', title: '投稿と通知' },
-  'my-plugins': { group: 'self', title: 'プラグイン' },
-  site: { group: 'server', title: 'サイト' },
-  users: { group: 'server', title: 'ユーザー' },
-  federation: { group: 'server', title: '連合' },
-  plugins: { group: 'server', title: 'プラグイン' },
-};
-
-const isSettingsPageId = (value: string): value is SettingsPageId => Object.hasOwn(SETTINGS_PAGES, value);
-
-export const settingsPath = (id: SettingsPageId): string => `/settings/${id}`;
-
-export const settingsPageOfPath = (pathname: string): SettingsPageId | undefined => {
-  const id = /^\/settings\/([^/]+)\/?$/.exec(pathname)?.[1];
-  return id !== undefined && isSettingsPageId(id) ? id : undefined;
-};
 
 export type BlueskyFact =
   | Readonly<{ kind: 'linked'; handle: string }>

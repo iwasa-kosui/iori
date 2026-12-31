@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'hono/jsx';
 
+import { navigateTo, replaceWith } from './navigate.ts';
+
 export type ScreenNavigation = Readonly<{
   isShown: () => boolean;
   assign: (url: string) => void;
@@ -23,10 +25,10 @@ export const useScreenNavigation = (): ScreenNavigation => {
     return {
       isShown,
       assign: (url) => {
-        if (isShown()) window.location.assign(url);
+        if (isShown()) navigateTo(url);
       },
       replace: (url) => {
-        if (isShown()) window.location.replace(url);
+        if (isShown()) replaceWith(url);
       },
     };
   });

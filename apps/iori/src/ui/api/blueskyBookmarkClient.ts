@@ -2,6 +2,7 @@ import type {
   IoriBlueskyBookmarkResponse,
   IoriBlueskyBookmarksResponse,
 } from '../../adaptor/routes/workerIoriBlueskyBookmarkRouter.ts';
+import { sendPostAction } from './earlyResponses.ts';
 import {
   BLUESKY_LOGIN_FAILED_ERROR,
   blueskyFailureMessage,
@@ -23,7 +24,7 @@ const BOOKMARKS_DISABLED_MESSAGE = 'Bluesky 連携が無効です';
 const BOOKMARKS_LOAD_FAILED_MESSAGE = 'Bluesky のブックマークを読み込めませんでした';
 
 const send = async (method: 'POST' | 'DELETE', url: string, body?: unknown): Promise<IoriBlueskyBookmarkResponse> => {
-  const res = await fetch(url, {
+  const res = await sendPostAction(url, {
     // 送信中にページを離れても、ブラウザーに要求を破棄させない
     keepalive: true,
     method,

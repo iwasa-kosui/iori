@@ -8,6 +8,7 @@ import {
   homeItemKey,
   mergeHomeFeed,
 } from './homeFeed.ts';
+import { homeSnapshotKey } from './homeSnapshotKey.ts';
 
 /** どこまで読んだか: 画面上端に見えているアイテムと、その上端の画面内位置。 */
 export type ReadingAnchor = Readonly<{ key: string; offset: number }>;
@@ -18,9 +19,6 @@ export type HomeSnapshot = Readonly<{
   paging: HomeFeedPaging;
   anchor: ReadingAnchor | undefined;
 }>;
-
-const SNAPSHOT_VERSION = 2;
-const KEY_PREFIX = `iori:home-snapshot:v${SNAPSHOT_VERSION}:`;
 
 /** これより古いスナップショットは読み捨てる。 */
 export const SNAPSHOT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -166,23 +164,9 @@ export const parseSnapshot = (value: unknown, now: number): HomeSnapshot | undef
   };
 };
 
-const currentUserId = (): string | undefined => {
-  try {
-    const userId = document.getElementById('root')?.dataset.userId;
-    return userId === undefined || userId === '' ? undefined : userId;
-  } catch {
-    return undefined;
-  }
-};
-
-const storageKey = (): string | undefined => {
-  const userId = currentUserId();
-  return userId === undefined ? undefined : `${KEY_PREFIX}${userId}`;
-};
-
 export const readHomeSnapshot = (now: number = Date.now()): HomeSnapshot | undefined => {
   try {
-    const key = storageKey();
+    const key = homeSnapshotKey();
     if (key === undefined) return undefined;
     const raw = localStorage.getItem(key);
     if (raw === null) return undefined;
@@ -198,7 +182,7 @@ export const writeHomeSnapshot = (
   input: Readonly<{ me: CredentialAccount; paging: HomeFeedPaging; anchor: ReadingAnchor | undefined }>,
   now: number = Date.now(),
 ): void => {
-  const key = storageKey();
+  const key = homeSnapshotKey();
   if (key === undefined) return;
   // 容量超過のときは件数を減らして書き直す
   for (const maxItems of [SNAPSHOT_MAX_ITEMS, 100, KEEP_AT_TOP]) {
@@ -208,14 +192,5 @@ export const writeHomeSnapshot = (
     } catch {
       continue;
     }
-  }
-};
-
-export const clearHomeSnapshot = (): void => {
-  try {
-    const key = storageKey();
-    if (key !== undefined) localStorage.removeItem(key);
-  } catch {
-    return;
   }
 };

@@ -23,12 +23,17 @@ import { useReplyDialog } from '../hooks/useReplyDialog.ts';
 import { useStatusListActions } from '../hooks/useStatusListActions.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
 import { leaveForSignIn } from '../router/shownData.ts';
+import { useDraftSending } from '../router/useDraftSending.ts';
 import { useScreenState } from '../router/useScreenState.ts';
+import { useSendFailure } from '../router/useSendFailure.ts';
 
 export const FederatedTimelineScreen = () => {
   useListShortcuts('posts');
   const [isLoading, setIsLoading] = useState(true);
-  const { items, newItems, isRestored, loadFirstPage } = usePublicTimeline('remote', !isLoading);
+  const { items, newItems, isRestored, loadFirstPage } = usePublicTimeline(
+    'remote',
+    (isListRestored) => !isLoading || isListRestored,
+  );
   const actions = useStatusListActions();
   const reply = useReplyDialog();
   const [relays, setRelays] = useScreenState<readonly Relay[]>('federated:relays', () => []);
@@ -36,7 +41,9 @@ export const FederatedTimelineScreen = () => {
   const [relayUri, setRelayUri] = useScreenState('federated:relayUri', () => '');
   const [relayError, setRelayError] = useState('');
   const [relaySuccess, setRelaySuccess] = useState(false);
-  const [isSubscribing, setIsSubscribing] = useState(false);
+  const reportFailure = useSendFailure();
+  const subscription = useDraftSending('federated:relay', () => setRelayUri(''));
+  const isSubscribing = subscription.isSending;
   const [willReload, setWillReload] = useState(false);
 
   useEffect(() => {
@@ -76,19 +83,18 @@ export const FederatedTimelineScreen = () => {
 
   const handleRelaySubmit = async (e: Event) => {
     e.preventDefault();
+    if (!subscription.start()) return;
     setRelayError('');
     setRelaySuccess(false);
-    setIsSubscribing(true);
 
     const outcome = await addRelay(relayUri);
     if (outcome.ok) {
       setRelaySuccess(true);
-      setRelayUri('');
       setWillReload(true);
     } else {
-      setRelayError(outcome.message);
+      reportFailure(outcome.message, setRelayError);
     }
-    setIsSubscribing(false);
+    subscription.finish(outcome.ok ? { value: undefined } : undefined);
   };
 
   if (isLoading && !isRestored) {
@@ -165,6 +171,7 @@ export const FederatedTimelineScreen = () => {
                 id='federated-relay-uri'
                 type='url'
                 value={relayUri}
+                readOnly={isSubscribing}
                 onInput={(e) => setRelayUri((e.target as HTMLInputElement).value)}
                 placeholder='https://relay.example.com/actor'
                 required
