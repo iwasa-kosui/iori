@@ -11,10 +11,12 @@ import {
   statusHref,
   updateStatusesByPostId,
   withBookmarked,
+  withBookmarkOf,
+  withEditOf,
   withFavourited,
   withPoll,
+  withReactionsOf,
   withRepostUndone,
-  withUpdatedStatus,
 } from './status.ts';
 
 const localAccount = {
@@ -131,15 +133,56 @@ describe('status updates', () => {
     expect(updated.poll).toBe(boost.poll);
   });
 
-  it('replaces the original inside a boost and copies the viewer flags to the boost', () => {
-    const boost = status('r1', { reblog: status('p1') });
-    const response = status('p1', { favourited: true, favourites_count: 3 });
+  describe('応答のうち、操作した項目だけを受け取る', () => {
+    const reaction = { emoji: '👍', count: 1, url: null, me: true };
+    const shown = status('p1', {
+      content: '編集前',
+      favourited: true,
+      favourites_count: 4,
+      reblogged: true,
+      bookmarked: false,
+    });
+    const stale = status('p1', {
+      content: '編集後',
+      favourited: false,
+      favourites_count: 3,
+      bookmarked: true,
+      iori: { reactions: [reaction], link_previews: [] },
+    });
+    const boostOf = (reblog: Status) => status('r1', { reblog });
 
-    const updated = withUpdatedStatus(boost, response);
+    it('ブックマークの応答で、いいねとリポストの表示を戻さない', () => {
+      expect(withBookmarkOf(shown, stale)).toEqual({ ...shown, bookmarked: true });
+      expect(withBookmarkOf(boostOf(shown), stale).reblog).toEqual({ ...shown, bookmarked: true });
+    });
 
-    expect(updated.id).toBe('r1');
-    expect(updated.favourited).toBe(true);
-    expect(updated.reblog).toBe(response);
+    it('絵文字リアクションの応答で、いいねとリポストの表示を戻さない', () => {
+      const reacted = withReactionsOf(shown, stale);
+
+      expect(reacted).toMatchObject({
+        content: '編集前',
+        favourited: true,
+        favourites_count: 4,
+        reblogged: true,
+        bookmarked: false,
+      });
+      expect(reacted.iori?.reactions).toEqual([reaction]);
+      expect(withReactionsOf(boostOf(shown), stale).reblog).toEqual(reacted);
+    });
+
+    it('編集の応答で本文を変え、いいね、リポスト、ブックマーク、リアクションの表示は残す', () => {
+      const edited = withEditOf(boostOf(shown), stale);
+
+      expect(edited.id).toBe('r1');
+      expect(edited.reblog).toMatchObject({
+        content: '編集後',
+        favourited: true,
+        favourites_count: 4,
+        reblogged: true,
+        bookmarked: false,
+      });
+      expect(edited.reblog?.iori?.reactions).toEqual(shown.iori?.reactions ?? []);
+    });
   });
 
   it('updates every status that shows the post, including boosts of it', () => {

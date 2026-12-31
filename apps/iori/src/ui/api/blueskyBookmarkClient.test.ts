@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { blueskyBookmarkFailureMessage } from './blueskyBookmarkClient.ts';
+import {
+  blueskyBookmarkFailureMessage,
+  bookmarkBlueskyPostByUri,
+  unbookmarkBlueskyPost,
+} from './blueskyBookmarkClient.ts';
 
 describe('blueskyBookmarkFailureMessage', () => {
   const apiError = (message: string, status: number) => Object.assign(new Error(message), { status });
@@ -30,5 +34,19 @@ describe('blueskyBookmarkFailureMessage', () => {
     expect(blueskyBookmarkFailureMessage('ブックマーク', new TypeError('fetch failed'))).toBe(
       'ブックマークに失敗しました。もう一度お試しください。',
     );
+  });
+});
+
+describe('Bluesky のブックマークの送信', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('ページを離れても、ブラウザーに送信を破棄させない', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ bookmarked: true }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await bookmarkBlueskyPostByUri('at://did:plc:a/app.bsky.feed.post/1');
+    await unbookmarkBlueskyPost('item-1');
+
+    expect(fetchMock.mock.calls.map(([, init]) => init.keepalive)).toEqual([true, true]);
   });
 });

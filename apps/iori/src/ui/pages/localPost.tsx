@@ -11,7 +11,7 @@ import {
   fetchStatusInteractions,
   fetchVerifyCredentials,
 } from '../api/mastodonClient.ts';
-import { accountHref, displayStatus, isLocalAccount } from '../api/status.ts';
+import { accountHref, displayStatus, isLocalAccount, withEditOf } from '../api/status.ts';
 import { EditPostModal } from '../components/EditPostModal.tsx';
 import { FediverseReplyModal } from '../components/FediverseReplyModal.tsx';
 import { Loading, Notice } from '../components/Notice.tsx';
@@ -175,7 +175,7 @@ export const LocalPostScreen = ({ pathname }: ScreenProps) => {
     onEdited: (updated) =>
       setThreadData((prev) => {
         if (prev === null) return prev;
-        const replace = (status: Status): Status => status.id === updated.id ? updated : status;
+        const replace = (status: Status): Status => status.id === updated.id ? withEditOf(status, updated) : status;
         return {
           currentPost: prev.currentPost === null ? null : replace(prev.currentPost),
           ancestors: prev.ancestors.map(replace),

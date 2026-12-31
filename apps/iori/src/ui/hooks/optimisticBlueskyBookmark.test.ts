@@ -1,11 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
-import {
-  runOptimisticBlueskyBookmark,
-  withBlueskyBookmarked,
-  withRestoredBlueskyBookmarked,
-} from './optimisticBlueskyBookmark.ts';
+import { createLatestToggle } from './latestToggle.ts';
+import { runOptimisticBlueskyBookmark, withBlueskyBookmarked } from './optimisticBlueskyBookmark.ts';
 
 const item = (feedItemId: string, uri: string, bookmarked: boolean): IoriBlueskyTimelineItemBody =>
   ({ feedItemId, uri, bookmarked }) as IoriBlueskyTimelineItemBody;
@@ -58,35 +55,25 @@ describe('withBlueskyBookmarked', () => {
   });
 });
 
-describe('withRestoredBlueskyBookmarked', () => {
-  it('記録した値に戻し、記録にない行は変えない', () => {
-    const items = [item('a', POST, true), item('b', POST, true), item('c', OTHER, true)];
-
-    const result = withRestoredBlueskyBookmarked(items, POST, new Map([['a', false]]));
-
-    expect(result.map((entry) => entry.bookmarked)).toEqual([false, true, true]);
-  });
-});
-
 describe('runOptimisticBlueskyBookmark', () => {
-  const items =
-    () => [item('plain', POST, false), item(`${POST}#repost:did:plc:b`, POST, false), item('o', OTHER, false)];
+  const unused = () => Promise.reject(new Error('呼ばれないはずの送信'));
 
   it('押した時点で同じ uri のすべての行を変え、成功したらサーバーの結果で確定する', async () => {
-    const list = createItems(items());
+    const list = createItems([
+      item('plain', POST, false),
+      item(`${POST}#repost:did:plc:b`, POST, false),
+      item('o', OTHER, false),
+    ]);
     const pending = deferred<{ bookmarked: boolean }>();
-    const request = vi.fn(() => pending.promise);
 
     const done = runOptimisticBlueskyBookmark({
-      feedItemId: 'plain',
       uri: POST,
       bookmarked: true,
-      request,
+      bookmark: () => pending.promise,
+      unbookmark: unused,
       updateItems: list.update,
     });
-
     expect(list.get().map((entry) => entry.bookmarked)).toEqual([true, true, false]);
-    expect(request).toHaveBeenCalledExactlyOnceWith('plain');
 
     pending.resolve({ bookmarked: true });
     await done;
@@ -98,51 +85,56 @@ describe('runOptimisticBlueskyBookmark', () => {
     const list = createItems([item('plain', POST, true)]);
 
     await runOptimisticBlueskyBookmark({
-      feedItemId: 'plain',
       uri: POST,
       bookmarked: false,
-      request: async () => ({ bookmarked: false }),
+      bookmark: unused,
+      unbookmark: async () => ({ bookmarked: false }),
       updateItems: list.update,
     });
 
     expect(list.get().map((entry) => [entry.feedItemId, entry.bookmarked])).toEqual([['plain', false]]);
   });
 
-  it('失敗したら押す前の表示に戻し、エラーを投げ直す', async () => {
+  it('失敗したら押す前の表示に戻し、送れなかった操作を返す', async () => {
     const list = createItems([item('plain', POST, true), item('repost', POST, true), item('o', OTHER, false)]);
     const failure = new Error('502');
 
     await expect(runOptimisticBlueskyBookmark({
-      feedItemId: 'plain',
       uri: POST,
       bookmarked: false,
-      request: async () => {
-        throw failure;
-      },
+      bookmark: unused,
+      unbookmark: () => Promise.reject(failure),
       updateItems: list.update,
-    })).rejects.toBe(failure);
+    })).resolves.toEqual({ kind: 'failed', value: false, error: failure });
 
     expect(list.get().map((entry) => entry.bookmarked)).toEqual([true, true, false]);
   });
 
-  it('押している間に別の行が追加されても、失敗の巻き戻しでその行は変えない', async () => {
+  it('送信中にもう一度押したら、応答を待ってから逆の操作を送る', async () => {
     const list = createItems([item('plain', POST, false)]);
-    const pending = deferred<{ bookmarked: boolean }>();
-
-    const done = runOptimisticBlueskyBookmark({
-      feedItemId: 'plain',
+    const first = deferred<{ bookmarked: boolean }>();
+    const sent: string[] = [];
+    const task = {
       uri: POST,
-      bookmarked: true,
-      request: () => pending.promise,
+      bookmark: () => {
+        sent.push('bookmark');
+        return first.promise;
+      },
+      unbookmark: async () => {
+        sent.push('unbookmark');
+        return { bookmarked: false };
+      },
       updateItems: list.update,
-    });
-    list.update((current) => [...current, item('late', POST, true)]);
-    pending.reject(new Error('502'));
-    await done.catch(() => undefined);
+      toggle: createLatestToggle<{ bookmarked: boolean }>(),
+    };
 
-    expect(list.get().map((entry) => [entry.feedItemId, entry.bookmarked])).toEqual([
-      ['plain', false],
-      ['late', true],
-    ]);
+    const running = runOptimisticBlueskyBookmark({ ...task, bookmarked: true });
+    await runOptimisticBlueskyBookmark({ ...task, bookmarked: false });
+    expect(sent).toEqual(['bookmark']);
+    first.resolve({ bookmarked: true });
+    await running;
+
+    expect(sent).toEqual(['bookmark', 'unbookmark']);
+    expect(list.get()[0]?.bookmarked).toBe(false);
   });
 });

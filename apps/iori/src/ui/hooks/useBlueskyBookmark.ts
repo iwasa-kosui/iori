@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'hono/jsx';
+import { useCallback } from 'hono/jsx';
 
 import type { IoriBlueskyBookmarkResponse } from '../../adaptor/routes/workerIoriBlueskyBookmarkRouter.ts';
 import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
@@ -10,9 +10,13 @@ import {
   unbookmarkBlueskyPostByUri,
 } from '../api/blueskyBookmarkClient.ts';
 import { showToast } from '../components/toast.ts';
+import { createLatestToggle, onPageLeave } from './latestToggle.ts';
 import { runOptimisticBlueskyBookmark } from './optimisticBlueskyBookmark.ts';
 import type { BlueskyItemsUpdater } from './optimisticBlueskyLike.ts';
-import { runExclusive } from './optimisticFavourite.ts';
+import { bookmarkActionLabel, toggleFailureMessage } from './toggleFailure.ts';
+
+// 画面を移っても送信の順番を保つため、フックの外に置く
+const bookmarkToggle = createLatestToggle<Readonly<{ bookmarked: boolean }>>(onPageLeave);
 
 export type UseBlueskyBookmarkReturn = Readonly<{
   bookmark: (item: IoriBlueskyTimelineItemBody) => Promise<void>;
@@ -38,26 +42,21 @@ export const useBlueskyBookmark = (
   updateItems: BlueskyItemsUpdater,
   requests: BlueskyBookmarkRequests = FEED_ITEM_REQUESTS,
 ): UseBlueskyBookmarkReturn => {
-  const inFlightRef = useRef<Set<string>>(null);
-  const inFlight = () => (inFlightRef.current ??= new Set<string>());
-
   const run = useCallback(
-    (item: IoriBlueskyTimelineItemBody, bookmarked: boolean) =>
-      runExclusive(inFlight(), item.uri, async () => {
-        try {
-          await runOptimisticBlueskyBookmark({
-            feedItemId: item.feedItemId,
-            uri: item.uri,
-            bookmarked,
-            request: () => (bookmarked ? requests.bookmark(item) : requests.unbookmark(item)),
-            updateItems,
-          });
-        } catch (error) {
-          const action = bookmarked ? 'ブックマーク' : 'ブックマークの削除';
-          console.error(`Failed: ${action}`, error);
-          showToast(blueskyBookmarkFailureMessage(action, error), 'error');
-        }
-      }),
+    async (item: IoriBlueskyTimelineItemBody, bookmarked: boolean) => {
+      const outcome = await runOptimisticBlueskyBookmark({
+        uri: item.uri,
+        bookmarked,
+        bookmark: () => requests.bookmark(item),
+        unbookmark: () => requests.unbookmark(item),
+        updateItems,
+        toggle: bookmarkToggle,
+      });
+      const message = toggleFailureMessage(outcome, bookmarkActionLabel, blueskyBookmarkFailureMessage);
+      if (message === undefined) return;
+      console.error('Failed to toggle the Bluesky bookmark:', outcome);
+      showToast(message, 'error');
+    },
     [updateItems, requests],
   );
 

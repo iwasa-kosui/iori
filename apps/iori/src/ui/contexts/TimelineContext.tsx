@@ -2,7 +2,7 @@ import type { FC, PropsWithChildren } from 'hono/jsx';
 import { createContext, useCallback, useContext, useMemo, useState } from 'hono/jsx';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
-import { withUpdatedStatus } from '../api/status.ts';
+import { withEditOf } from '../api/status.ts';
 import { homeFeedCursor, type HomeItem, mergeHomeFeed } from '../hooks/homeFeed.ts';
 import { readHomeSnapshot } from '../hooks/homeSnapshot.ts';
 import {
@@ -77,7 +77,7 @@ export const TimelineProvider: FC<PropsWithChildren> = ({ children }) => {
 
   const edit = useEditDialog({
     onEdited: (updated) => {
-      const apply = (status: Status): Status => withUpdatedStatus(status, updated);
+      const apply = (status: Status): Status => withEditOf(status, updated);
       timeline.updateTimelineItem(updated.id, apply);
       thread.updateThreadPost(updated.id, apply);
     },

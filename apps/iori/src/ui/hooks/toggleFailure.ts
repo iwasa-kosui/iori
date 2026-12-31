@@ -4,6 +4,8 @@ export const likeActionLabel = (value: boolean): string => value ? 'いいね' :
 
 export const repostActionLabel = (value: boolean): string => value ? 'リポスト' : 'リポストの取り消し';
 
+export const bookmarkActionLabel = (value: boolean): string => value ? 'ブックマーク' : 'ブックマークの削除';
+
 /** 最初に押した操作ではなく、送信に失敗した操作の名前で文面を作る */
 export const toggleFailureMessage = (
   outcome: ToggleOutcome,

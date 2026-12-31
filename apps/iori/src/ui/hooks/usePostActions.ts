@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'hono/jsx';
+import { useCallback, useState } from 'hono/jsx';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import {
@@ -16,18 +16,19 @@ import {
   unreblog,
   votePoll,
 } from '../api/mastodonClient.ts';
-import { withPoll, withUpdatedStatus } from '../api/status.ts';
+import { withPoll, withReactionsOf } from '../api/status.ts';
 import { confirmDialog } from '../components/askConfirmation.tsx';
 import { showToast } from '../components/toast.ts';
 import { createLatestToggle, onPageLeave } from './latestToggle.ts';
 import { runOptimisticBookmark } from './optimisticBookmark.ts';
-import { runExclusive, runOptimisticFavourite } from './optimisticFavourite.ts';
+import { runOptimisticFavourite } from './optimisticFavourite.ts';
 import { runOptimisticRepost } from './optimisticRepost.ts';
-import { likeActionLabel, repostActionLabel, toggleFailureMessage } from './toggleFailure.ts';
+import { bookmarkActionLabel, likeActionLabel, repostActionLabel, toggleFailureMessage } from './toggleFailure.ts';
 
 // 画面を移っても送信の順番を保つため、フックの外に置く
 const favouriteToggle = createLatestToggle<Status>(onPageLeave);
 const repostToggle = createLatestToggle<Status>(onPageLeave);
+const bookmarkToggle = createLatestToggle<Status>(onPageLeave);
 
 export type StatusUpdater = (
   postId: string,
@@ -80,8 +81,6 @@ export const usePostActions = ({
   const [deletingPostId, setDeletingPostId] = useState<string | null>(null);
   const [emojiReactingPostId, setEmojiReactingPostId] = useState<string | null>(null);
   const [myReactions, setMyReactions] = useState<Map<string, string[]>>(new Map());
-  const bookmarkInFlightRef = useRef<Set<string>>(null);
-  const bookmarkInFlight = () => (bookmarkInFlightRef.current ??= new Set<string>());
 
   const setLiked = useCallback(
     async (postId: string, favourited: boolean) => {
@@ -104,43 +103,26 @@ export const usePostActions = ({
   const like = useCallback((postId: string) => setLiked(postId, true), [setLiked]);
   const undoLike = useCallback((postId: string) => setLiked(postId, false), [setLiked]);
 
-  const bookmarkPost = useCallback(
-    (postId: string) =>
-      runExclusive(bookmarkInFlight(), postId, async () => {
-        try {
-          await runOptimisticBookmark({
-            postId,
-            bookmarked: true,
-            request: bookmark,
-            updateTimelineItem,
-            updateThreadPost,
-          });
-        } catch (error) {
-          console.error('Failed to bookmark:', error);
-          showToast(failureMessage('ブックマーク', error), 'error');
-        }
-      }),
+  const setBookmarked = useCallback(
+    async (postId: string, bookmarked: boolean) => {
+      const outcome = await runOptimisticBookmark({
+        postId,
+        bookmarked,
+        bookmark,
+        unbookmark,
+        updateTimelineItem,
+        updateThreadPost,
+        toggle: bookmarkToggle,
+      });
+      const message = toggleFailureMessage(outcome, bookmarkActionLabel, failureMessage);
+      if (message === undefined) return;
+      console.error('Failed to toggle the bookmark:', outcome);
+      showToast(message, 'error');
+    },
     [updateTimelineItem, updateThreadPost],
   );
-
-  const undoBookmarkPost = useCallback(
-    (postId: string) =>
-      runExclusive(bookmarkInFlight(), postId, async () => {
-        try {
-          await runOptimisticBookmark({
-            postId,
-            bookmarked: false,
-            request: unbookmark,
-            updateTimelineItem,
-            updateThreadPost,
-          });
-        } catch (error) {
-          console.error('Failed to remove bookmark:', error);
-          showToast(failureMessage('ブックマークの削除', error), 'error');
-        }
-      }),
-    [updateTimelineItem, updateThreadPost],
-  );
+  const bookmarkPost = useCallback((postId: string) => setBookmarked(postId, true), [setBookmarked]);
+  const undoBookmarkPost = useCallback((postId: string) => setBookmarked(postId, false), [setBookmarked]);
 
   const setReposted = useCallback(
     async (postId: string, reposted: boolean) => {
@@ -226,8 +208,8 @@ export const usePostActions = ({
     setEmojiReactingPostId(postId);
     try {
       const updated = await react(postId, emoji);
-      updateTimelineItem(postId, (status) => withUpdatedStatus(status, updated));
-      updateThreadPost?.(postId, (status) => withUpdatedStatus(status, updated));
+      updateTimelineItem(postId, (status) => withReactionsOf(status, updated));
+      updateThreadPost?.(postId, (status) => withReactionsOf(status, updated));
       setMyReactions((prev) => {
         const newMap = new Map(prev);
         const existing = newMap.get(postId) ?? [];
@@ -248,8 +230,8 @@ export const usePostActions = ({
     setEmojiReactingPostId(postId);
     try {
       const updated = await unreact(postId, emoji);
-      updateTimelineItem(postId, (status) => withUpdatedStatus(status, updated));
-      updateThreadPost?.(postId, (status) => withUpdatedStatus(status, updated));
+      updateTimelineItem(postId, (status) => withReactionsOf(status, updated));
+      updateThreadPost?.(postId, (status) => withReactionsOf(status, updated));
       setMyReactions((prev) => {
         const newMap = new Map(prev);
         const existing = newMap.get(postId) ?? [];
