@@ -4,7 +4,13 @@ import { readSiteName, readTranslator } from '../../api/instanceSettings.ts';
 import { useIsInstanceAdmin } from '../../hooks/useIsInstanceAdmin.ts';
 import { Loading, Notice } from '../Notice.tsx';
 import { cardClass, pageTitleClass } from '../styles.ts';
-import { SETTINGS_PAGES, settingsAccess, type SettingsFacts, type SettingsPageId } from './catalog.ts';
+import {
+  DEFAULT_SETTINGS_PAGE,
+  SETTINGS_PAGES,
+  settingsAccess,
+  type SettingsFacts,
+  type SettingsPageId,
+} from './catalog.ts';
 import { SETTINGS_TITLE_ID } from './focus.ts';
 import { InstanceSettingsSection } from './InstanceSettingsSection.tsx';
 import { AccountSettingsPage, FederationSettingsPage, PostingSettingsPage, ProfileSettingsPage } from './pages.tsx';
@@ -40,7 +46,7 @@ export const SettingsView = ({ pageId }: Readonly<{ pageId: SettingsPageId | und
   const admin = useIsInstanceAdmin();
   const facts = useSettingsFacts(admin.isAdmin);
   const isRoot = pageId === undefined;
-  const current = pageId ?? 'profile';
+  const current = pageId ?? DEFAULT_SETTINGS_PAGE;
   const access = settingsAccess(current, admin);
   const title = isRoot || access !== 'allowed' ? t('settingsView.title') : SETTINGS_PAGES[current].title;
 

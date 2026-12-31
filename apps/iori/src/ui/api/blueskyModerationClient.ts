@@ -5,6 +5,7 @@ import type {
   IoriBlueskyThreadMuteResponse,
 } from '../../adaptor/routes/workerIoriBlueskyModerationRouter.ts';
 import type { ReportCategory } from '../components/ReportModal.tsx';
+import { sendPostAction } from './earlyResponses.ts';
 import {
   BLUESKY_LOGIN_FAILED_ERROR,
   isMastodonApiError,
@@ -20,7 +21,7 @@ const BLOCKS_PATH = '/api/iori/v1/bluesky/blocks';
 const REPORTS_PATH = '/api/iori/v1/bluesky/reports';
 
 const send = async (method: 'POST' | 'DELETE', url: string, body?: unknown): Promise<Response> => {
-  const res = await fetch(url, {
+  const res = await sendPostAction(url, {
     method,
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     credentials: 'same-origin',

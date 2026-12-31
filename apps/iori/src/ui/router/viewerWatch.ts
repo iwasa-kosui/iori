@@ -48,10 +48,25 @@ export const watchViewer = (): void => {
 };
 
 /** ログアウトした後に戻る操作で、ブラウザーが残した文書の中身を見せない */
-export const hideAfterSignOut = (): void => {
+const hideAfterSignOut = (): void => {
   clearViewerData();
-  leaveGuard.release();
   window.addEventListener('pagehide', () => {
     document.body.hidden = true;
   }, { once: true });
+};
+
+/** ログアウトのフォームの送信で呼ぶ */
+export const signOut = (event: Event): void => {
+  if (!leaveGuard.isActive()) {
+    hideAfterSignOut();
+    return;
+  }
+  event.preventDefault();
+  const form = event.currentTarget as HTMLFormElement;
+  void leaveGuard.confirm().then((isConfirmed) => {
+    if (!isConfirmed) return;
+    leaveGuard.release();
+    hideAfterSignOut();
+    form.submit();
+  });
 };

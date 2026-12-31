@@ -1,3 +1,4 @@
+import { DEFAULT_SETTINGS_PAGE, settingsPageOfPath } from '../components/settings/settingsPages.ts';
 import type { HistoryEntry } from './historyEntry.ts';
 import { inPageRouteOfPath, type InPageScreen, isInPageScreen, type ScreenRoute } from './inPageRoutes.ts';
 
@@ -40,6 +41,12 @@ export const ScreenTarget = {
   keepsMounted: (from: ScreenTarget, to: ScreenTarget): boolean =>
     from.screen === 'settings' && to.screen === 'settings',
 } as const;
+
+const settingsBodyOf = ({ pathname }: ScreenTarget) => settingsPageOfPath(pathname) ?? DEFAULT_SETTINGS_PAGE;
+
+/** 移ると、入力した内容が消えるか。reopens は、同じ本文でも作り直す移動 */
+export const losesInput = (from: ScreenTarget, to: ScreenTarget, reopens: boolean): boolean =>
+  reopens || !ScreenTarget.keepsMounted(from, to) || settingsBodyOf(from) !== settingsBodyOf(to);
 
 export type LinkPress = Readonly<{
   href: string;

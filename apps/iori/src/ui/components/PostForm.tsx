@@ -5,6 +5,8 @@ import type { PostDestination } from '../../domain/post/postDestination.ts';
 import { createBlueskyPost, createStatus, updateMedia } from '../api/mastodonClient.ts';
 import { blueskyReplyRemaining } from '../hooks/blueskyReply.ts';
 import { useDefaultPostVisibility } from '../hooks/useDefaultPostVisibility.ts';
+import type { SentDraft } from '../router/draftSending.ts';
+import { useDraftSending } from '../router/useDraftSending.ts';
 import { useLeaveGuard } from '../router/useLeaveGuard.ts';
 import { useScreenState } from '../router/useScreenState.ts';
 import { useSendFailure } from '../router/useSendFailure.ts';
@@ -16,7 +18,6 @@ import { MarkdownEditor } from './MarkdownEditor.tsx';
 import { Notice } from './Notice.tsx';
 import { DEFAULT_POST_DESTINATION } from './postDestination.ts';
 import { PostDestinationSelect } from './PostDestinationSelect.tsx';
-import { announcePostedDraft, onPostedDraft } from './postedDraft.ts';
 import { canSubmitPost, postedNotice, type PostNotice, submitPost } from './postSubmission.ts';
 import {
   type PostVisibility,
@@ -46,7 +47,6 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
   const { uploaded, isUploading, hasImages, blockReason } = media;
   const reportFailure = useSendFailure();
   useLeaveGuard(media.items.length > 0);
-  const [isPosting, setIsPosting] = useState(false);
   const [destination, setDestination] = useScreenState<PostDestination>(
     `${draftName}:destination`,
     () => DEFAULT_POST_DESTINATION,
@@ -85,19 +85,24 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
     );
   }, [defaultVisibility]);
 
-  // 送信中に画面を離れて戻ると、送った本文が下書きとして残っている
-  useEffect(
-    () =>
-      onPostedDraft((posted) => {
-        if (posted.draftName === draftName) setContent((current) => current === posted.content ? '' : current);
-      }),
-    [draftName],
-  );
-
   const touchVisibility = (touched: boolean) => {
     visibilityTouched.current = touched;
     setIsVisibilityTouched(touched);
   };
+
+  const resetDraft = () => {
+    setContent('');
+    media.clear();
+    setDestination(DEFAULT_POST_DESTINATION);
+    touchVisibility(false);
+    setVisibility(defaultVisibility);
+    setCwEnabled(false);
+    setCw('');
+    setSensitiveChecked(false);
+    setBlueskyInteraction(DEFAULT_BLUESKY_INTERACTION_DRAFT);
+  };
+  const sending = useDraftSending(draftName, resetDraft);
+  const isPosting = sending.isSending;
 
   const handleVisibilityChange = (next: PostVisibility) => {
     touchVisibility(true);
@@ -114,8 +119,9 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
     if (
       isLoadingDefault || blockReason !== undefined || !canSubmitPost(content, isUploading, isPosting, uploaded.length)
     ) return;
-    setIsPosting(true);
+    if (!sending.start()) return;
     setErrorText('');
+    let sent: SentDraft<undefined> | undefined;
     try {
       const result = await submitPost(
         {
@@ -138,20 +144,11 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
       if (result.kind === 'failed') {
         reportFailure(result.message, setErrorText);
       } else {
-        setContent('');
-        announcePostedDraft({ draftName, content });
-        media.clear();
-        setDestination(DEFAULT_POST_DESTINATION);
-        touchVisibility(false);
-        setVisibility(defaultVisibility);
-        setCwEnabled(false);
-        setCw('');
-        setSensitiveChecked(false);
-        setBlueskyInteraction(DEFAULT_BLUESKY_INTERACTION_DRAFT);
+        sent = { value: undefined };
         setNotice(postedNotice(destination, result));
       }
     } finally {
-      setIsPosting(false);
+      sending.finish(sent);
     }
   };
 
@@ -209,6 +206,7 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
                 onInput={(e) => setCw((e.target as HTMLInputElement).value)}
                 placeholder='注意書きを入力'
                 aria-label='注意書き'
+                readOnly={isPosting}
                 class={`${inputClass} mb-1`}
               />
             )}
@@ -219,6 +217,7 @@ export const PostForm = ({ id, formId, onPosted, avatar, card = false, blueskyLi
                 onKeyDown={handleKeyDown}
                 placeholder='本文を入力'
                 name='content'
+                readOnly={isPosting}
                 bare
                 autoGrow
               />

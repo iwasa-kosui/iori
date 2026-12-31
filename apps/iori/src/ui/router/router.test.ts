@@ -1,14 +1,18 @@
 // @vitest-environment jsdom
 import { useEffect } from 'hono/jsx';
 import { createElement } from 'hono/jsx/dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SCREEN_POSITIONS_KEY } from '../api/responseCache.ts';
 import { confirmDialog } from '../components/askConfirmation.tsx';
 import type { InPageScreen } from './inPageRoutes.ts';
+import { leaveGuard } from './leaveGuard.ts';
 import { handleSameScreenPress, navigateTo, requireFullLoad } from './navigate.ts';
+import { pendingSaves } from './pendingSaves.ts';
 import { type DocumentLoader, startRouter } from './router.tsx';
 import { createScreenModules, type Screen, screenLoaders } from './screenModules.ts';
 import { pushScreenUrl } from './screenUrl.ts';
+import { clearShownData } from './shownData.ts';
 import { useLeaveGuard } from './useLeaveGuard.ts';
 import { useScreenNavigation } from './useScreenNavigation.ts';
 
@@ -82,9 +86,9 @@ describe('画面内の移動', () => {
       `
       <div class="shell"><aside class="side"><nav>
         ${
-        ['/', '/likes', '/notifications', '/settings', '/settings/profile', '/users/alice'].map((href) =>
-          `<a href="${href}">${href}</a>`
-        ).join('')
+        ['/', '/likes', '/notifications', '/settings', '/settings/account', '/settings/profile', '/users/alice'].map((
+          href,
+        ) => `<a href="${href}">${href}</a>`).join('')
       }
       </nav></aside><main><div id="root" data-is-logged-in="true" data-user-id="user-1" data-site-name="テスト"></div></main></div>`,
     );
@@ -348,13 +352,112 @@ describe('画面内の移動', () => {
     },
   );
 
-  it('新しい版を見つけた後は、次の移動で行き先を読み直す', async () => {
-    begin();
-    requireFullLoad();
-    navigateTo('/likes');
-    await wait(FRAMES_MS);
+  describe('設定の入力が残っているとき', () => {
+    beforeEach(async () => {
+      asks = true;
+      begin('/settings/profile');
+      await wait(FRAMES_MS);
+    });
 
-    expect(loader.assign.mock.calls).toEqual([['/likes']]);
-    expect(text()).toBe('home /');
+    it('同じ本文を出す /settings と /settings/profile の間は、確認せずに入力を残して移る', async () => {
+      press('/settings');
+      await wait(FRAMES_MS);
+      expect([text(), document.querySelector('dialog')]).toEqual(['settings /settings', null]);
+
+      window.history.back();
+      await wait(FRAMES_MS);
+
+      expect([text(), document.querySelector('dialog')]).toEqual(['settings /settings/profile', null]);
+      expect(mounted).toEqual(['settings']);
+    });
+
+    it('別の本文へ移るときは確認する', async () => {
+      press('/settings/account');
+      await answer('キャンセル');
+
+      expect(text()).toBe('settings /settings/profile');
+    });
+  });
+
+  it('利用者の内容を破棄した後は、文書を離れても、画面の位置を書き戻さない', async () => {
+    begin();
+    press('/likes');
+    await wait(FRAMES_MS);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(sessionStorage.getItem(SCREEN_POSITIONS_KEY)).not.toBeNull();
+
+    clearShownData();
+    window.dispatchEvent(new Event('pagehide'));
+
+    expect(sessionStorage.getItem(SCREEN_POSITIONS_KEY)).toBeNull();
+  });
+
+  describe('新しい版を見つけた後', () => {
+    let wasReleased: boolean | undefined;
+
+    // 読み直すまで取り消せないので、最後に置く
+    beforeAll(requireFullLoad);
+    beforeEach(() => {
+      wasReleased = undefined;
+      leaveGuard.add(async () => true)();
+      loader.assign.mockImplementationOnce(() => {
+        wasReleased = leaveGuard.isReleased();
+      });
+    });
+
+    it('次の移動で行き先を読み直す', async () => {
+      begin();
+      navigateTo('/likes');
+      await wait(FRAMES_MS);
+
+      expect(loader.assign.mock.calls).toEqual([['/likes']]);
+      expect(text()).toBe('home /');
+    });
+
+    it('自動保存が終わるのを待ってから読み直し、確認していない離脱の警告は残す', async () => {
+      let finish: (isSaved: boolean) => void = () => {};
+      pendingSaves.track(new Promise((resolve) => (finish = resolve)));
+      begin();
+      navigateTo('/likes');
+      await wait(FRAMES_MS);
+      expect(loader.assign).not.toHaveBeenCalled();
+
+      finish(true);
+      await wait(FRAMES_MS);
+
+      expect(loader.assign.mock.calls).toEqual([['/likes']]);
+      expect(wasReleased).toBe(false);
+    });
+
+    it('自動保存に失敗したら、読み直さずに画面を残す', async () => {
+      begin();
+      pendingSaves.track(Promise.resolve(false));
+      navigateTo('/likes');
+      await wait(FRAMES_MS);
+
+      expect(loader.assign).not.toHaveBeenCalled();
+      expect(text()).toBe('home /');
+    });
+
+    it('破棄を確認した移動では、もう一度警告しない', async () => {
+      asks = true;
+      begin();
+      await wait(FRAMES_MS);
+      press('/likes');
+      await answer('破棄');
+
+      expect(loader.assign.mock.calls).toEqual([['/likes']]);
+      expect(wasReleased).toBe(true);
+    });
+
+    it('同じ本文へ移るときも、読み直すと入力が消えるので確認する', async () => {
+      asks = true;
+      begin('/settings/profile');
+      await wait(FRAMES_MS);
+      press('/settings');
+      await answer('キャンセル');
+
+      expect(loader.assign).not.toHaveBeenCalled();
+    });
   });
 });

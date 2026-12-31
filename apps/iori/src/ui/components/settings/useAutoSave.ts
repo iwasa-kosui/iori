@@ -1,5 +1,6 @@
 import { useRef, useState } from 'hono/jsx';
 
+import { pendingSaves } from '../../router/pendingSaves.ts';
 import { useScreenNavigation } from '../../router/useScreenNavigation.ts';
 import { showToast } from '../toast.ts';
 import { AutoSave } from './autoSave.ts';
@@ -22,12 +23,14 @@ export const useAutoSave = <T>(
     setState(next);
   };
 
-  const flush = async (): Promise<void> => {
+  /** 最後に選んだ値を保存できたら true を返す */
+  const flush = async (): Promise<boolean> => {
     const current = ref.current!;
     const started = AutoSave.start(current);
-    if (started === current || started.sending === undefined) return;
+    if (started === current || started.sending === undefined) return true;
     apply(started);
     const sent = started.sending.value;
+    let isFailed = false;
     try {
       const saved = await save(sent);
       const next = AutoSave.succeed(ref.current!, saved);
@@ -37,15 +40,17 @@ export const useAutoSave = <T>(
       notifySettingsChanged();
     } catch (error) {
       const message = errorMessage(error);
-      apply(AutoSave.fail(ref.current!, message));
+      const next = AutoSave.fail(ref.current!, message);
+      isFailed = next.notice?.kind === 'error';
+      apply(next);
       if (!isShown()) showToast(message, 'error');
     }
-    await flush();
+    return await flush() && !isFailed;
   };
 
   const change = (value: T) => {
     apply(AutoSave.change(ref.current!, value));
-    void flush();
+    pendingSaves.track(flush());
   };
 
   return {

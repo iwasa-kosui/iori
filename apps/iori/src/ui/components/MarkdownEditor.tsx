@@ -14,6 +14,7 @@ type Props = Readonly<{
   placeholder?: string;
   minHeight?: string;
   disabled?: boolean;
+  readOnly?: boolean;
   name?: string;
   /** 外側の枠の中に置くときは、自分の枠線を持たない */
   bare?: boolean;
@@ -28,6 +29,7 @@ export const MarkdownEditor = ({
   placeholder = '本文を入力',
   minHeight = '150px',
   disabled = false,
+  readOnly = false,
   name,
   bare = false,
   autoGrow = false,
@@ -140,6 +142,7 @@ export const MarkdownEditor = ({
               aria-controls={mentionListId}
               aria-activedescendant={mention.isOpen ? mentionOptionId(mentionListId, mention.activeIndex) : undefined}
               disabled={disabled}
+              readOnly={readOnly}
               rows={2}
               class={`${boxClass} ${autoGrow ? 'min-h-[52px] overflow-hidden' : 'h-full'}`}
               style={boxStyle}

@@ -14,8 +14,9 @@ import { HistoryEntry, newEntryKey } from './historyEntry.ts';
 import { type InPageScreen, screenNameOf, titleOf } from './inPageRoutes.ts';
 import { leaveGuard } from './leaveGuard.ts';
 import { NAVIGATED_EVENT, needsFullLoad, requireFullLoad, sameScreenPress, setInPageNavigator } from './navigate.ts';
-import { decideLink, decideMove, decidePop, type LinkDecision, ScreenTarget } from './navigation.ts';
+import { decideLink, decideMove, decidePop, type LinkDecision, losesInput, ScreenTarget } from './navigation.ts';
 import { applyFrame, markCurrentNav } from './pageFrame.ts';
+import { pendingSaves } from './pendingSaves.ts';
 import { takeReload } from './reloadLimit.ts';
 import { announceScreen, prepareAnnouncer } from './screenAnnouncer.ts';
 import { ScreenFailure, ScreenPlaceholder } from './ScreenFallback.tsx';
@@ -37,11 +38,14 @@ import {
   watchScreenUrl,
   writeHistoryEntry,
 } from './screenUrl.ts';
+import { onShownDataCleared } from './shownData.ts';
 import { ScreenPath } from './useScreenState.ts';
 
 /** 操作から 100ms 以内に場所取りが見えるように、描画の時間を除いた長さにする */
 const PLACEHOLDER_DELAY_MS = 50;
 const PREFETCH_DELAY_MS = 1500;
+/** 自動保存の応答を待つ上限。過ぎたら、離脱の警告に任せる */
+const SAVE_LIMIT_MS = 2000;
 /** 下部メニューの画面。押される前に読んでおく */
 const PREFETCHED_SCREENS: readonly InPageScreen[] = ['home', 'notifications', 'search', 'settings'];
 
@@ -57,6 +61,8 @@ type Move = Readonly<{
   target: ScreenTarget;
   history: 'push' | 'replace' | 'pop' | 'keep';
   origin?: LinkOrigin | undefined;
+  /** 入力した内容の破棄を、利用者が確認した */
+  isConfirmed?: boolean;
 }>;
 
 const LayoutHook = ({ id, run }: Readonly<{ id: number; run: () => void }>) => {
@@ -86,7 +92,6 @@ const browserLoader: DocumentLoader = {
 
 /** 同じ URL を location.assign に渡すと、'#' への移動とみなされて読み直さない */
 const loadFully = (loader: DocumentLoader, url: string, isReplacing: boolean): void => {
-  leaveGuard.release();
   const next = new URL(url, window.location.href);
   if (next.pathname === window.location.pathname && next.search === window.location.search) {
     if (next.href !== window.location.href) replaceScreenUrl(url);
@@ -158,6 +163,17 @@ export const startRouter = (
     view: { kind: 'screen', Screen: FirstScreen },
   };
   if (restoredEntry === undefined) writeHistoryEntry(shown.entry);
+
+  const loadAfterSaves = async (
+    { target, isConfirmed }: Move,
+    { isReplacing, staysOnFailure = false }: Readonly<{ isReplacing: boolean; staysOnFailure?: boolean }>,
+  ) => {
+    const id = latestMove;
+    const outcome = await pendingSaves.settle(SAVE_LIMIT_MS);
+    if (id !== latestMove || signal.aborted || (staysOnFailure && outcome === 'failed')) return;
+    if (isConfirmed === true) leaveGuard.release();
+    loadFully(loader, target.url, isReplacing);
+  };
 
   const isHome = (target: ScreenTarget) => target.screen === 'home';
 
@@ -232,7 +248,7 @@ export const startRouter = (
         pushHistoryEntry(readHistoryEntry() ?? shown.entry, target.url);
       } catch {
         // Safari は、短い時間に多く足すと例外を出す
-        loadFully(loader, target.url, false);
+        void loadAfterSaves(move, { isReplacing: false });
         return;
       }
     } else if (history !== 'pop' && target.url !== locationUrl()) replaceScreenUrl(target.url);
@@ -247,7 +263,7 @@ export const startRouter = (
     const { locale } = host.dataset;
     if (locale !== undefined && document.documentElement.lang !== locale) document.documentElement.lang = locale;
     if (!render()) {
-      loadFully(loader, target.url, true);
+      void loadAfterSaves(move, { isReplacing: true });
       return;
     }
     markCurrentNav(target.pathname);
@@ -282,7 +298,7 @@ export const startRouter = (
       return;
     }
     if (takeReload(new URL(move.target.url, window.location.href).href)) {
-      loadFully(loader, move.target.url, isCommitted || move.history !== 'push');
+      await loadAfterSaves(move, { isReplacing: isCommitted || move.history !== 'push' });
       return;
     }
     commit(next, { kind: 'failed', message: '画面を読み込めませんでした', onRetry: () => loader.reload() });
@@ -292,9 +308,10 @@ export const startRouter = (
     latestMove += 1;
     const id = latestMove;
     const isLatest = () => id === latestMove && !signal.aborted;
-    const { screen, pathname, url } = move.target;
+    const { screen, pathname } = move.target;
     if (needsFullLoad()) {
-      loadFully(loader, url, move.history !== 'push');
+      // 戻る・進むでは URL がもう変わっているので、残せない
+      await loadAfterSaves(move, { isReplacing: move.history !== 'push', staysOnFailure: move.history !== 'pop' });
       return;
     }
     const ready = modules.loaded(screen);
@@ -341,9 +358,15 @@ export const startRouter = (
     return isConfirmed && id === latestMove && !signal.aborted;
   };
 
+  const needsConfirmation = (target: ScreenTarget, reopens = false): boolean =>
+    leaveGuard.isActive() && losesInput(shown.target, target, reopens || needsFullLoad());
+
   const start = async (move: Move): Promise<void> => {
-    if (leaveGuard.isActive() && !await confirmLeaving()) return;
-    await open(move);
+    if (!needsConfirmation(move.target, move.history === 'keep')) {
+      await open(move);
+      return;
+    }
+    if (await confirmLeaving()) await open({ ...move, isConfirmed: true });
   };
 
   const follow = (decision: LinkDecision, history: 'push' | 'replace', origin?: LinkOrigin): boolean => {
@@ -402,7 +425,12 @@ export const startRouter = (
     const entry = readHistoryEntry();
     const target = ScreenTarget.of(window.location.href, window.location.href, isLoggedIn);
     const isAllowed = allowedKey !== undefined && entry?.key === allowedKey;
-    const decision = decidePop({ shown, entry, target, needsConfirmation: leaveGuard.isActive() && !isAllowed });
+    const decision = decidePop({
+      shown,
+      entry,
+      target,
+      needsConfirmation: target !== undefined && !isAllowed && needsConfirmation(target),
+    });
     switch (decision.kind) {
       case 'settled':
         // 確認のために戻したときは、確認を続ける
@@ -444,7 +472,7 @@ export const startRouter = (
       }
       case 'move':
         allowedKey = undefined;
-        void open({ target: decision.target, history: 'pop' });
+        void open({ target: decision.target, history: 'pop', isConfirmed: isAllowed });
     }
   };
 
@@ -472,6 +500,11 @@ export const startRouter = (
   const unsetNavigator = setInPageNavigator({
     move: (url, history) => follow(decideMove(url, window.location.href, isLoggedIn), history),
   });
+  let isDiscarded = false;
+  const stopWatchingClear = onShownDataCleared(() => {
+    positions = ScreenPositions.empty;
+    isDiscarded = true;
+  });
   const restored = restoredEntry === undefined || isHome(first) ? undefined : positions.get(restoredEntry.key);
   if (restored !== undefined) stopKeeping = keepPosition(restored);
 
@@ -490,6 +523,7 @@ export const startRouter = (
   }, capture);
   window.addEventListener('popstate', onPopState, { signal });
   window.addEventListener('pagehide', () => {
+    if (isDiscarded) return;
     savePosition(positions.get(shown.entry.key)?.origin);
     writePositions(positions);
   }, { signal });
@@ -503,6 +537,7 @@ export const startRouter = (
     clearTimeout(prefetchTimer);
     stopKeeping();
     stopWatchingUrl();
+    stopWatchingClear();
     unsetNavigator();
     root.unmount();
   };

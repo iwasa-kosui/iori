@@ -23,6 +23,9 @@ export const SETTINGS_PAGES: Readonly<Record<SettingsPageId, Readonly<{ group: S
 
 const isSettingsPageId = (value: string): value is SettingsPageId => Object.hasOwn(SETTINGS_PAGES, value);
 
+/** /settings で、メニューの横に出すページ */
+export const DEFAULT_SETTINGS_PAGE: SettingsPageId = 'profile';
+
 export const settingsPath = (id: SettingsPageId): string => `/settings/${id}`;
 
 export const settingsPageOfPath = (pathname: string): SettingsPageId | undefined => {

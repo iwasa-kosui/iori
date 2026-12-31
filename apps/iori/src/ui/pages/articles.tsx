@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'hono/jsx';
 
 import type { Article } from '../../domain/article/article.ts';
-import { fetchWithEarly } from '../api/earlyResponses.ts';
+import { fetchWithEarly, sendPostAction } from '../api/earlyResponses.ts';
 import { ARTICLES_URL, failureMessage, toApiError } from '../api/mastodonClient.ts';
 import { keepsCachedView } from '../api/pageCache.ts';
 import { readCache, writeCache } from '../api/responseCache.ts';
@@ -22,9 +22,12 @@ import {
   textButtonClass,
 } from '../components/styles.ts';
 import { showToast } from '../components/toast.ts';
+import type { SentDraft } from '../router/draftSending.ts';
 import { savedKind } from '../router/screenStore.ts';
 import { clearShownData } from '../router/shownData.ts';
+import { useDraftSending } from '../router/useDraftSending.ts';
 import { useScreenState } from '../router/useScreenState.ts';
+import { useSendFailure } from '../router/useSendFailure.ts';
 import { articleHref } from './articleHref.ts';
 
 type ArticleWithStatus = Article & {
@@ -88,8 +91,18 @@ export const ArticlesScreen = () => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newArticlePostId, setNewArticlePostId] = useScreenState('articles:newPostId', () => '');
   const [newArticleTitle, setNewArticleTitle] = useScreenState('articles:newTitle', () => '');
-  const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const reportFailure = useSendFailure();
+  const creation = useDraftSending('articles:new', (created: ArticleWithStatus) => {
+    setArticles((prev) => [
+      { ...created, authorUsername: authorUsername ?? undefined },
+      ...prev.filter(({ articleId }) => articleId !== created.articleId),
+    ]);
+    setShowCreateModal(false);
+    setNewArticlePostId('');
+    setNewArticleTitle('');
+  });
+  const isCreating = creation.isSending;
 
   const fetchArticles = async () => {
     try {
@@ -120,7 +133,7 @@ export const ArticlesScreen = () => {
     setArticles((prev) => prev.map((a) => (a.articleId === articleId ? { ...a, isPublishing: true } : a)));
 
     try {
-      const res = await fetch(`/api/iori/v1/articles/${articleId}/publish`, {
+      const res = await sendPostAction(`/api/iori/v1/articles/${articleId}/publish`, {
         method: 'POST',
       });
       if (!res.ok) throw await toApiError(res);
@@ -144,7 +157,7 @@ export const ArticlesScreen = () => {
     setArticles((prev) => prev.map((a) => a.articleId === articleId ? { ...a, isUnpublishing: true } : a));
 
     try {
-      const res = await fetch(`/api/iori/v1/articles/${articleId}/unpublish`, {
+      const res = await sendPostAction(`/api/iori/v1/articles/${articleId}/unpublish`, {
         method: 'POST',
       });
       if (!res.ok) throw await toApiError(res);
@@ -170,7 +183,7 @@ export const ArticlesScreen = () => {
     setArticles((prev) => prev.map((a) => (a.articleId === articleId ? { ...a, isDeleting: true } : a)));
 
     try {
-      const res = await fetch(`/api/iori/v1/articles/${articleId}`, {
+      const res = await sendPostAction(`/api/iori/v1/articles/${articleId}`, {
         method: 'DELETE',
       });
       if (!res.ok) throw await toApiError(res);
@@ -189,11 +202,12 @@ export const ArticlesScreen = () => {
       return;
     }
 
-    setIsCreating(true);
+    if (!creation.start()) return;
     setCreateError(null);
 
+    let created: SentDraft<ArticleWithStatus> | undefined;
     try {
-      const res = await fetch('/api/iori/v1/articles', {
+      const res = await sendPostAction('/api/iori/v1/articles', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -204,18 +218,12 @@ export const ArticlesScreen = () => {
         }),
       });
       if (!res.ok) throw await toApiError(res);
-      const data = await res.json();
-      setArticles((
-        prev,
-      ) => [{ ...(data.article as ArticleWithStatus), authorUsername: authorUsername ?? undefined }, ...prev]);
-      setShowCreateModal(false);
-      setNewArticlePostId('');
-      setNewArticleTitle('');
+      created = { value: (await res.json()).article };
     } catch (err) {
       console.error('Failed to create the article:', err);
-      setCreateError(failureMessage('作成', err));
+      reportFailure(failureMessage('作成', err), setCreateError);
     } finally {
-      setIsCreating(false);
+      creation.finish(created);
     }
   };
 

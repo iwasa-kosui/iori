@@ -1,16 +1,24 @@
 import { useEffect, useRef, useState } from 'hono/jsx';
 
+import type { ConfirmRequest } from '../askConfirmation.tsx';
 import { checkRowClass, primaryButtonClass, secondaryButtonClass } from '../styles.ts';
 import { showToast } from '../toast.ts';
 import { rowPaddingClass } from './SettingRow.tsx';
 import { useUnsavedWarning } from './useUnsavedWarning.ts';
+
+const LEAVE_CODES: ConfirmRequest = {
+  title: '復旧コードの画面を離れますか？',
+  description: '離れると、この復旧コードは再表示できません',
+  confirmLabel: '離れる',
+  tone: 'danger',
+};
 
 type Props = Readonly<{ codes: readonly string[]; onClose: () => void }>;
 
 export const RecoveryCodesPanel = ({ codes, onClose }: Props) => {
   const [saved, setSaved] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  useUnsavedWarning(true);
+  useUnsavedWarning(true, { question: LEAVE_CODES });
 
   useEffect(() => heading.current?.focus(), []);
 
