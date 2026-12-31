@@ -3,7 +3,7 @@ import { RA } from '@iwasa-kosui/result';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { LocalActor } from '../../domain/actor/localActor.ts';
-import type { Relay } from '../../domain/relay/relay.ts';
+import { Relay } from '../../domain/relay/relay.ts';
 import type { Session } from '../../domain/session/session.ts';
 import type { User } from '../../domain/user/user.ts';
 import type { Username } from '../../domain/user/username.ts';
@@ -263,14 +263,15 @@ describe('CreatePostUseCase', () => {
   describe('公開範囲ごとの配送', () => {
     const publicUri = 'https://www.w3.org/ns/activitystreams#Public';
     const followersUri = 'https://example.com/users/kosui/followers';
-    const relay: Relay = {
-      relayId: crypto.randomUUID() as Relay['relayId'],
+    const relay = Relay.orThrow({
+      relayId: crypto.randomUUID(),
       inboxUrl: 'https://relay.example/inbox',
       actorUri: 'https://relay.example/actor',
       status: 'accepted',
       createdAt: 1,
       acceptedAt: 2,
-    };
+      followUri: null,
+    });
     const alice = {
       id: 'https://remote.example/users/alice',
       inboxUrl: 'https://remote.example/users/alice/inbox',

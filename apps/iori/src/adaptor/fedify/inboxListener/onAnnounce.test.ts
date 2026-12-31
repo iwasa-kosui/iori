@@ -314,6 +314,40 @@ describe('createOnAnnounce', () => {
     );
   });
 
+  describe('解除済みのリレーからの Announce', () => {
+    const unsubscribedRelay = { status: 'unsubscribed', actorUri: 'https://announcer.example/users/bob' };
+    const localPostId = '00000000-0000-4000-8000-000000000001';
+
+    it.each([
+      ['リモートの投稿', createActivity(createNote([])), createCtx()],
+      [
+        'ローカルの投稿',
+        createLocalActivity(`https://iori.test/posts/${localPostId}`),
+        createLocalCtx('Note', localPostId),
+      ],
+    ])('誰もフォローしていなければ、%sを保存しない', async (_name, activity, ctx) => {
+      const { deps, addReceivedRepostUseCase, remotePostUpserter, federatedTimelineItemCreatedStore } = createDeps(
+        unsubscribedRelay,
+        false,
+        [{ relayId: 'relay-2', status: 'accepted' }],
+      );
+
+      await createOnAnnounce(deps)(ctx, activity);
+
+      expect(remotePostUpserter.resolve).not.toHaveBeenCalled();
+      expect(federatedTimelineItemCreatedStore.store).not.toHaveBeenCalled();
+      expect(addReceivedRepostUseCase.run).not.toHaveBeenCalled();
+    });
+
+    it('フォローしている利用者がいれば、リポストとして保存する', async () => {
+      const { deps, addReceivedRepostUseCase } = createDeps(unsubscribedRelay, true);
+
+      await createOnAnnounce(deps)(createCtx(), createActivity(createNote([])));
+
+      expect(addReceivedRepostUseCase.run).toHaveBeenCalledOnce();
+    });
+  });
+
   it('does not check follows for a relay Announce', async () => {
     const { deps, followedByLocalActorResolverByActorUri, federatedTimelineItemCreatedStore } = createDeps({
       status: 'accepted',

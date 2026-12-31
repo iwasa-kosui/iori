@@ -1,32 +1,45 @@
+import { Result, type ResultAsync } from '@iwasa-kosui/result';
 import z from 'zod/v4';
 
 import { Schema } from '../../helper/schema.ts';
 import { AggregateEvent, type DomainEvent } from '../aggregate/event.ts';
 import type { Agg } from '../aggregate/index.ts';
-import type { Instant } from '../instant/instant.ts';
+import { Instant } from '../instant/instant.ts';
 import { RelayId } from './relayId.ts';
+import { RelayActorUri, RelayFollowUri, RelayInboxUrl } from './relayUri.ts';
 
 const RelayStatus = {
   Pending: 'pending',
   Accepted: 'accepted',
   Rejected: 'rejected',
+  Unsubscribed: 'unsubscribed',
 } as const;
-type RelayStatus = (typeof RelayStatus)[keyof typeof RelayStatus];
 
+const base = {
+  relayId: RelayId.zodType,
+  inboxUrl: RelayInboxUrl.zodType,
+  actorUri: RelayActorUri.zodType,
+  createdAt: Instant.zodType,
+  acceptedAt: z.nullable(Instant.zodType),
+  // null は、Follow の id を保存する前に購読したリレー
+  followUri: z.nullable(RelayFollowUri.zodType),
+};
+const pendingType = z.object({ ...base, status: z.literal(RelayStatus.Pending) });
+const acceptedType = z.object({ ...base, status: z.literal(RelayStatus.Accepted) });
+const rejectedType = z.object({ ...base, status: z.literal(RelayStatus.Rejected) });
+const unsubscribedType = z.object({ ...base, status: z.literal(RelayStatus.Unsubscribed) });
 const zodType = z
-  .object({
-    relayId: RelayId.zodType,
-    inboxUrl: z.string().url(),
-    actorUri: z.string().url(),
-    status: z.enum(['pending', 'accepted', 'rejected']),
-    createdAt: z.number(),
-    acceptedAt: z.nullable(z.number()),
-  })
+  .discriminatedUnion('status', [pendingType, acceptedType, rejectedType, unsubscribedType])
   .describe('Relay');
 const schema = Schema.create<z.output<typeof zodType>, z.input<typeof zodType>>(
   zodType,
 );
-export type Relay = z.output<typeof zodType>;
+export type PendingRelay = Readonly<z.output<typeof pendingType>>;
+export type AcceptedRelay = Readonly<z.output<typeof acceptedType>>;
+export type RejectedRelay = Readonly<z.output<typeof rejectedType>>;
+export type UnsubscribedRelay = Readonly<z.output<typeof unsubscribedType>>;
+export type SubscribedRelay = PendingRelay | AcceptedRelay | RejectedRelay;
+export type Relay = SubscribedRelay | UnsubscribedRelay;
 export type RelayAggregateId = Readonly<{
   relayId: RelayId;
 }>;
@@ -42,84 +55,134 @@ type RelayEvent<
 > = DomainEvent<RelayAggregate, TAggregateState, TEventName, TEventPayload>;
 const RelayEvent = AggregateEvent.createFactory<RelayAggregate>('relay');
 
+export type RequestedRelay = (PendingRelay | AcceptedRelay) & Readonly<{ followUri: RelayFollowUri }>;
 export type RelaySubscriptionRequested = RelayEvent<
-  Relay,
+  RequestedRelay,
   'relay.subscriptionRequested',
-  Relay
+  RequestedRelay
 >;
 export type RelaySubscriptionAccepted = RelayEvent<
-  Relay,
+  AcceptedRelay,
   'relay.subscriptionAccepted',
   { relayId: RelayId; acceptedAt: Instant }
 >;
 export type RelayUnsubscribed = RelayEvent<
-  undefined,
+  UnsubscribedRelay,
   'relay.unsubscribed',
   { relayId: RelayId }
 >;
 
-const requestSubscription = (
-  payload: Omit<Relay, 'status' | 'acceptedAt'>,
-  now: Instant,
-): RelaySubscriptionRequested => {
-  const relay: Relay = {
-    ...payload,
-    status: RelayStatus.Pending,
-    acceptedAt: null,
-  };
-  return RelayEvent.create(
+const isSubscribed = (relay: Relay): relay is SubscribedRelay => relay.status !== RelayStatus.Unsubscribed;
+
+const requested = (relay: RequestedRelay, now: Instant): RelaySubscriptionRequested =>
+  RelayEvent.create(
     toAggregateId(relay),
     relay,
     'relay.subscriptionRequested',
     relay,
     now,
   );
-};
+
+const requestSubscription = (
+  payload: Omit<PendingRelay, 'status' | 'acceptedAt' | 'followUri'> & Readonly<{ followUri: RelayFollowUri }>,
+  now: Instant,
+): RelaySubscriptionRequested => requested({ ...payload, status: RelayStatus.Pending, acceptedAt: null }, now);
+
+const resubscribe = (
+  relay: Relay,
+  { actorUri, inboxUrl, followUri }: Pick<RequestedRelay, 'actorUri' | 'inboxUrl' | 'followUri'>,
+  now: Instant,
+): RelaySubscriptionRequested =>
+  requested(
+    relay.status === RelayStatus.Accepted && relay.actorUri === actorUri
+      ? { ...relay, inboxUrl, followUri }
+      : { ...relay, actorUri, inboxUrl, followUri, status: RelayStatus.Pending, acceptedAt: null },
+    now,
+  );
 
 const acceptSubscription = (
   relay: Relay,
   now: Instant,
-): RelaySubscriptionAccepted => {
-  const acceptedRelay: Relay = {
+): Result<RelaySubscriptionAccepted, RelayNotAwaitingAcceptanceError> => {
+  if (relay.status !== RelayStatus.Pending && relay.status !== RelayStatus.Rejected) {
+    return Result.err(RelayNotAwaitingAcceptanceError.create(relay));
+  }
+  const acceptedRelay: AcceptedRelay = {
     ...relay,
     status: RelayStatus.Accepted,
     acceptedAt: now,
   };
-  return RelayEvent.create(
+  return Result.ok(RelayEvent.create(
     toAggregateId(acceptedRelay),
     acceptedRelay,
     'relay.subscriptionAccepted',
     { relayId: relay.relayId, acceptedAt: now },
     now,
-  );
+  ));
 };
 
-const unsubscribe = (relay: Relay, now: Instant): RelayUnsubscribed => {
+const unsubscribe = (relay: SubscribedRelay, now: Instant): RelayUnsubscribed => {
+  const unsubscribedRelay: UnsubscribedRelay = { ...relay, status: RelayStatus.Unsubscribed };
   return RelayEvent.create(
     toAggregateId(relay),
-    undefined,
+    unsubscribedRelay,
     'relay.unsubscribed',
     { relayId: relay.relayId },
     now,
   );
 };
 
-export type RelaySubscriptionRequestedStore = Agg.Store<RelaySubscriptionRequested>;
-export type RelaySubscriptionAcceptedStore = Agg.SingleEventStore<RelaySubscriptionAccepted>;
-export type RelayUnsubscribedStore = Agg.Store<RelayUnsubscribed>;
+/** from を読み込んだ後に行が変わっていたら、更新もイベントの記録もしない */
+type RelayTransitionStore<TEvent, TFrom = Relay> = Readonly<{
+  store: (event: TEvent, from: TFrom) => ResultAsync<void, RelayChangedError>;
+}>;
+export type RelaySubscriptionRequestedStore = RelayTransitionStore<RelaySubscriptionRequested, Relay | undefined>;
+export type RelaySubscriptionAcceptedStore = RelayTransitionStore<RelaySubscriptionAccepted>;
+export type RelayUnsubscribedStore = RelayTransitionStore<RelayUnsubscribed>;
 
 export type RelayResolver = Agg.Resolver<{ relayId: RelayId }, Relay | undefined>;
 export type RelayResolverByActorUri = Agg.Resolver<{ actorUri: string }, Relay | undefined>;
+export type RelayResolverByInboxUrl = Agg.Resolver<{ inboxUrl: RelayInboxUrl }, Relay | undefined>;
 export type AcceptedRelaysResolver = Agg.Resolver<void, readonly Relay[]>;
 export type AllRelaysResolver = Agg.Resolver<void, readonly Relay[]>;
 
 export const Relay = {
   ...schema,
   Status: RelayStatus,
+  isSubscribed,
   requestSubscription,
+  resubscribe,
   acceptSubscription,
   unsubscribe,
   toAggregateId,
+} as const;
+
+export type RelayNotAwaitingAcceptanceError = Readonly<{
+  type: 'RelayNotAwaitingAcceptanceError';
+  message: string;
+  detail: Pick<Relay, 'relayId' | 'status'>;
+}>;
+
+export const RelayNotAwaitingAcceptanceError = {
+  create: ({ relayId, status }: Relay): RelayNotAwaitingAcceptanceError => ({
+    type: 'RelayNotAwaitingAcceptanceError',
+    message: `The relay "${relayId}" is not awaiting acceptance.`,
+    detail: { relayId, status },
+  }),
+} as const;
+
+export type RelayChangedError = Readonly<{
+  type: 'RelayChangedError';
+  message: string;
+  detail: RelayAggregateId;
+}>;
+
+export const RelayChangedError = {
+  create: ({ relayId }: RelayAggregateId): RelayChangedError => ({
+    type: 'RelayChangedError',
+    message: `The relay "${relayId}" was changed by another operation.`,
+    detail: { relayId },
+  }),
 } as const;
 
 export type RelayAlreadyExistsError = Readonly<{

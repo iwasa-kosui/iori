@@ -16,6 +16,7 @@ import { INSTANCE_ACTOR_IDENTIFIER } from '../../adaptor/fedify/sharedKeyDispatc
 import { Instant } from '../../domain/instant/instant.ts';
 import { Relay } from '../../domain/relay/relay.ts';
 import { RelayId } from '../../domain/relay/relayId.ts';
+import { RelayActorUri, RelayFollowUri, RelayInboxUrl } from '../../domain/relay/relayUri.ts';
 import { SubscribeRelayUseCase } from '../subscribeRelay.ts';
 import { UnsubscribeRelayUseCase } from '../unsubscribeRelay.ts';
 
@@ -23,6 +24,7 @@ const PUBLIC_IRI = 'https://www.w3.org/ns/activitystreams#Public';
 const ORIGIN = 'https://iori.example';
 const RELAY_ACTOR_URI = 'https://relay.example/actor';
 const RELAY_INBOX_URL = 'https://relay.example/inbox';
+const FOLLOW_URI = `${ORIGIN}/#RelayFollow/5b0c6d0e-6c1f-4e0f-9b0a-3b6f2d1c9a10`;
 
 let rsa: CryptoKeyPair;
 let ed25519: CryptoKeyPair;
@@ -59,9 +61,10 @@ const setup = async () => {
 const createRelay = () =>
   Relay.requestSubscription({
     relayId: RelayId.generate(),
-    inboxUrl: RELAY_INBOX_URL,
-    actorUri: RELAY_ACTOR_URI,
+    inboxUrl: RelayInboxUrl.orThrow(RELAY_INBOX_URL),
+    actorUri: RelayActorUri.orThrow(RELAY_ACTOR_URI),
     createdAt: Instant.now(),
+    followUri: RelayFollowUri.orThrow(FOLLOW_URI),
   }, Instant.now()).aggregateState;
 
 const sha256Base64 = async (body: string) =>
@@ -119,9 +122,13 @@ describe('relay への送信', { timeout: 30_000 }, () => {
 
   it('Follow の object と to が完全な IRI で、proof と署名が送った JSON を覆う', async () => {
     const { ctx, keyCache } = await setup();
+    vi.spyOn(ctx, 'getDocumentLoader').mockReturnValue(
+      (async () => ({ document: { id: RELAY_ACTOR_URI, inbox: RELAY_INBOX_URL } })) as never,
+    );
     const useCase = SubscribeRelayUseCase.create({
-      relayResolverByActorUri: { resolve: vi.fn(async () => RA.ok(createRelay())) } as never,
-      relaySubscriptionRequestedStore: { store: vi.fn() } as never,
+      relayResolverByActorUri: { resolve: vi.fn(async () => RA.ok(undefined)) } as never,
+      relayResolverByInboxUrl: { resolve: vi.fn(async () => RA.ok(undefined)) } as never,
+      relaySubscriptionRequestedStore: { store: vi.fn(async () => RA.ok(undefined)) } as never,
     });
 
     await useCase.run({ relayActorUri: RELAY_ACTOR_URI, ctx });
@@ -144,7 +151,7 @@ describe('relay への送信', { timeout: 30_000 }, () => {
     await expectSignaturesCover(sent, keyCache);
   });
 
-  it('Undo Follow を送っても、proof と署名が送った JSON を覆う', async () => {
+  it('Undo は送った Follow と同じ id と object を持ち、proof と署名が送った JSON を覆う', async () => {
     const { ctx, keyCache } = await setup();
     const relay = createRelay();
     const useCase = UnsubscribeRelayUseCase.create({
@@ -158,7 +165,7 @@ describe('relay への送信', { timeout: 30_000 }, () => {
     expect(sent.json).toMatchObject({
       type: 'Undo',
       actor: `${ORIGIN}/users/${INSTANCE_ACTOR_IDENTIFIER}`,
-      object: { type: 'Follow', object: RELAY_ACTOR_URI },
+      object: { id: FOLLOW_URI, type: 'Follow', object: PUBLIC_IRI },
       to: RELAY_ACTOR_URI,
     });
     await expectSignaturesCover(sent, keyCache);

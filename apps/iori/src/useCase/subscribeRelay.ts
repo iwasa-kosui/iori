@@ -1,17 +1,22 @@
 import type { RequestContext } from '@fedify/fedify';
-import { Follow } from '@fedify/vocab';
-import { RA } from '@iwasa-kosui/result';
+import { RA, Result } from '@iwasa-kosui/result';
+import { getLogger } from '@logtape/logtape';
 
-import { RELAY_FOLLOW_ID_HASH_PREFIX } from '../adaptor/fedify/relayFollow.ts';
+import { createRelayFollow, newRelayFollowUri } from '../adaptor/fedify/relayFollow.ts';
 import { INSTANCE_ACTOR_IDENTIFIER } from '../adaptor/fedify/sharedKeyDispatcher.ts';
 import { Instant } from '../domain/instant/instant.ts';
 import {
   Relay,
   RelayActorLookupError,
+  RelayAlreadyExistsError,
+  type RelayChangedError,
   type RelayResolverByActorUri,
+  type RelayResolverByInboxUrl,
   type RelaySubscriptionRequestedStore,
+  type RequestedRelay,
 } from '../domain/relay/relay.ts';
 import { RelayId } from '../domain/relay/relayId.ts';
+import { RelayActorUri, RelayInboxUrl } from '../domain/relay/relayUri.ts';
 import type { UseCase } from './useCase.ts';
 
 type Input = Readonly<{
@@ -19,20 +24,24 @@ type Input = Readonly<{
   ctx: RequestContext<unknown>;
 }>;
 
-type Ok = Relay;
+type Ok = Readonly<{
+  relay: Relay;
+  follow: 'queued' | 'failed' | 'skipped';
+}>;
 
-type Err = RelayActorLookupError;
+type Err = RelayActorLookupError | RelayAlreadyExistsError | RelayChangedError;
 
 export type SubscribeRelayUseCase = UseCase<Input, Ok, Err>;
 
 type Deps = Readonly<{
   relayResolverByActorUri: RelayResolverByActorUri;
+  relayResolverByInboxUrl: RelayResolverByInboxUrl;
   relaySubscriptionRequestedStore: RelaySubscriptionRequestedStore;
 }>;
 
 const sendFollowActivity = async (
   ctx: RequestContext<unknown>,
-  relay: Relay,
+  relay: RequestedRelay,
 ): Promise<void> => {
   // Get key pairs directly to ensure proper signing
   const keys = await ctx.getActorKeyPairs(INSTANCE_ACTOR_IDENTIFIER);
@@ -43,12 +52,7 @@ const sendFollowActivity = async (
       id: new URL(relay.actorUri),
       inboxId: new URL(relay.inboxUrl),
     },
-    new Follow({
-      id: new URL(`/${RELAY_FOLLOW_ID_HASH_PREFIX}${crypto.randomUUID()}`, actorUri.origin),
-      actor: actorUri,
-      object: new URL('https://www.w3.org/ns/activitystreams#Public'),
-      to: new URL('https://www.w3.org/ns/activitystreams#Public'),
-    }),
+    createRelayFollow(actorUri, relay.followUri),
   );
 };
 
@@ -67,53 +71,54 @@ const lookupRelayActor = (
     if (!actorData.inbox || !actorData.id) {
       throw new Error('Missing inbox or id');
     }
+    // 別のサーバーの文書で、既存のリレーの宛先を書き換えさせない
+    if (new URL(actorData.id).origin !== new URL(relayActorUri).origin) {
+      throw new Error('The actor id is on another origin');
+    }
     return {
-      inboxUrl: actorData.inbox,
-      actorUri: actorData.id,
+      inboxUrl: RelayInboxUrl.orThrow(actorData.inbox),
+      actorUri: RelayActorUri.orThrow(actorData.id),
     };
   }, () => RelayActorLookupError.create({ actorUri: relayActorUri }))();
 
 const create = ({
   relayResolverByActorUri,
+  relayResolverByInboxUrl,
   relaySubscriptionRequestedStore,
 }: Deps): SubscribeRelayUseCase => {
   const now = Instant.now();
 
-  const run = async (input: Input) =>
-    RA.flow(
-      RA.ok(input),
-      RA.andBind('existingRelay', ({ relayActorUri }) => relayResolverByActorUri.resolve({ actorUri: relayActorUri })),
-      RA.andThen(({ existingRelay, relayActorUri, ctx }) => {
-        // If relay already exists, resend Follow activity and return existing relay
-        if (existingRelay) {
-          return RA.flow(
-            RA.ok(existingRelay),
-            RA.andThrough((relay) => sendFollowActivity(ctx, relay).then(() => RA.ok(undefined))),
-          );
-        }
-        // Otherwise, look up actor and create new relay
-        return RA.flow(
-          lookupRelayActor(ctx, relayActorUri),
-          RA.andBind('relay', (relayActor) => {
-            const event = Relay.requestSubscription(
-              {
-                relayId: RelayId.generate(),
-                inboxUrl: relayActor.inboxUrl,
-                actorUri: relayActor.actorUri,
-                createdAt: now,
-              },
-              now,
-            );
-            return RA.flow(
-              relaySubscriptionRequestedStore.store(event),
-              RA.map(() => event.aggregateState),
-            );
-          }),
-          RA.andThrough(({ relay }) => sendFollowActivity(ctx, relay).then(() => RA.ok(undefined))),
-          RA.map(({ relay }) => relay),
-        );
-      }),
-    );
+  const run = async ({ relayActorUri, ctx }: Input): Promise<Result<Ok, Err>> => {
+    const looked = await lookupRelayActor(ctx, relayActorUri);
+    if (!looked.ok) return looked;
+    const actor = looked.val;
+    const sameInbox = (await relayResolverByInboxUrl.resolve({ inboxUrl: actor.inboxUrl })).val;
+    const from = (await relayResolverByActorUri.resolve({ actorUri: actor.actorUri })).val
+      ?? (await relayResolverByActorUri.resolve({ actorUri: relayActorUri })).val
+      ?? (sameInbox !== undefined && !Relay.isSubscribed(sameInbox) ? sameInbox : undefined);
+    if (sameInbox !== undefined && sameInbox.relayId !== from?.relayId) {
+      return Result.err(RelayAlreadyExistsError.create({ actorUri: sameInbox.actorUri }));
+    }
+
+    const requested = { ...actor, followUri: newRelayFollowUri(ctx.getActorUri(INSTANCE_ACTOR_IDENTIFIER).origin) };
+    const event = from === undefined
+      ? Relay.requestSubscription({ relayId: RelayId.generate(), ...requested, createdAt: now }, now)
+      : Relay.resubscribe(from, requested, now);
+    const relay = event.aggregateState;
+    const stored = await relaySubscriptionRequestedStore.store(event, from);
+    if (!stored.ok) {
+      const current = (await relayResolverByActorUri.resolve({ actorUri: from?.actorUri ?? actor.actorUri })).val;
+      return current === undefined ? stored : Result.ok({ relay: current, follow: 'skipped' });
+    }
+
+    try {
+      await sendFollowActivity(ctx, relay);
+      return Result.ok({ relay, follow: 'queued' });
+    } catch (error) {
+      getLogger().warn(`Failed to send Follow to a relay: ${relay.actorUri} - ${String(error)}`);
+      return Result.ok({ relay, follow: 'failed' });
+    }
+  };
 
   return { run };
 };

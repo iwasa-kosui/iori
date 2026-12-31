@@ -339,6 +339,7 @@ export default {
             ...runtime.mastodon,
             ...runtime.socialActions,
             subscribeRelayUseCase: runtime.mutesRelays.subscribeRelayUseCase,
+            unsubscribeRelayUseCase: runtime.mutesRelays.unsubscribeRelayUseCase,
             subscribePushUseCase: runtime.core.subscribePushUseCase,
             getPushRegistrationUseCase: runtime.core.getPushRegistrationUseCase,
             allRelaysResolver: runtime.mutesRelays.allRelaysResolver,

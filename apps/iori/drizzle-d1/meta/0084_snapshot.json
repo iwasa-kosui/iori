@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "c2ad86c3-ed79-4f7e-bb16-ba9754287800",
-  "prevId": "8988200f-dd12-4bc2-9fc8-ce0404fb60e8",
+  "id": "fd4ed05f-be9c-47c1-be4a-d4ff24dba95c",
+  "prevId": "8f1def0e-a43d-41cf-b664-b2a0c99de5b5",
   "tables": {
     "actors": {
       "name": "actors",
@@ -6313,13 +6313,6 @@
         "followUri": {
           "name": "followUri",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "lastUnsubscribedAt": {
-          "name": "lastUnsubscribedAt",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

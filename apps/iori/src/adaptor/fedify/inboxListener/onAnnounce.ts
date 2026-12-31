@@ -113,6 +113,7 @@ export const createOnAnnounce = (deps: OnAnnounceDeps) => async (ctx: InboxConte
     await processRelayAnnounce(deps, ctx, activity, relayResult.val);
     return;
   }
+  const isUnsubscribedRelay = relayResult.ok && relayResult.val?.status === 'unsubscribed';
 
   const objectId = activity.objectId;
   if (!objectId) {
@@ -127,7 +128,7 @@ export const createOnAnnounce = (deps: OnAnnounceDeps) => async (ctx: InboxConte
     ? parsed
     : undefined;
 
-  if (!localObject) {
+  if (!localObject || isUnsubscribedRelay) {
     const followedResult = await deps.followedByLocalActorResolverByActorUri.resolve({ actorUri: actorId.href });
     if (!followedResult.ok) {
       getLogger().warn(
@@ -138,6 +139,10 @@ export const createOnAnnounce = (deps: OnAnnounceDeps) => async (ctx: InboxConte
       throw new Error(`Failed to determine whether a local actor follows ${actorId.href}`);
     }
     if (!followedResult.val) {
+      if (isUnsubscribedRelay) {
+        getLogger().info(`Ignoring an Announce from an unsubscribed relay: ${actorId.href} (${activity.id?.href})`);
+        return;
+      }
       getLogger().info(
         `Not creating a repost for an Announce from an actor no local actor follows; trying to save it to the federated timeline as a relay-forwarded boost: ${actorId.href} (${activity.id?.href})`,
       );

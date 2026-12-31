@@ -42,7 +42,9 @@ export const useSettingsFacts = (isAdmin: boolean): SettingsFacts => {
     );
     if (!isAdmin) return;
     collect(fetchRegistrationMode(), (registrationMode) => ({ registrationMode }));
-    collect(fetchRelaysOrThrow(), (relays) => ({ relayCount: relays.length }));
+    collect(fetchRelaysOrThrow(), (relays) => ({
+      relayCount: relays.filter((relay) => relay.status === 'accepted').length,
+    }));
     collect(fetchBlockedInboxDomains(), (domains) => ({ blockedDomainCount: domains.length }));
     collect(fetchInstancePlugins(), (loaded) => ({
       installedPluginCount: loaded.plugins.length + loaded.rejected.length,
