@@ -254,9 +254,6 @@ export const layoutStyle = `
               .fab {
                 display: grid;
               }
-              .no-fab .fab {
-                display: none;
-              }
             }
 
             .popup {

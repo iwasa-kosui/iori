@@ -85,8 +85,6 @@ export const shellClassOf = ({ shell }: ScreenRoute, isLoggedIn: boolean): strin
   return shell === 'wide' ? 'shell shell-wide' : 'shell';
 };
 
-export const bodyClassOf = ({ shell }: ScreenRoute): string | undefined => shell === 'wide' ? 'no-fab' : undefined;
-
 export const titleOf = ({ title }: ScreenRoute, t: NameOfKey, siteName: string): string =>
   title === undefined ? siteName : `${t(title)} | ${siteName}`;
 

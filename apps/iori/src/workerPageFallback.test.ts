@@ -203,7 +203,7 @@ describe('createWorkerPageFallback', () => {
     ...overrides,
   });
   const privatePage = (entry: string, title: string): PageParts => page(entry, title, { isPrivate: true });
-  const settingsPage = page('settings', '設定', { isPrivate: true, shell: 'shell shell-wide', bodyClass: 'no-fab' });
+  const settingsPage = page('settings', '設定', { isPrivate: true, shell: 'shell shell-wide' });
 
   const pages: readonly (readonly [string, PageParts])[] = [
     ['/', page('home', '', { title: 'My Site' })],

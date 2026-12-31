@@ -2,7 +2,7 @@ import type { InstanceSettings } from './domain/instanceSettings/instanceSetting
 import { createTranslator } from './i18n/translator.ts';
 import { stylesheetLinkTag } from './stylesheet.ts';
 import { speculationRulesScript } from './ui/api/speculationRules.ts';
-import { bodyClassOf, isInPageScreen, routeOfPath, shellClassOf, titleOf } from './ui/router/routes.ts';
+import { isInPageScreen, routeOfPath, shellClassOf, titleOf } from './ui/router/routes.ts';
 import { renderBottomNav, renderSidebar } from './workerPageNav.tsx';
 
 export type WorkerPageIdentity = Readonly<{
@@ -50,7 +50,6 @@ export const createWorkerPageFallback = async (
       renderBottomNav(isLoggedIn, settings.locale, pathname),
     ])
     : ['', ''];
-  const bodyClass = bodyClassOf(route);
   const html = `<!doctype html>
 <html lang="${settings.locale}">
   <head>
@@ -78,7 +77,7 @@ export const createWorkerPageFallback = async (
     <script type="module" src="/static/glassBend.js"></script>
     <script type="module" src="/static/shortcuts.js"></script>
   </head>
-  <body${bodyClass === undefined ? '' : ` class="${bodyClass}"`}>
+  <body>
     <div class="${shellClassOf(route, isLoggedIn)}">
       ${sidebar}
       <main>
