@@ -13,7 +13,7 @@ export type BlueskyCrosspostMark = Readonly<{
 
 const skipReasonTexts: Readonly<Record<NonNullable<IoriBlueskyCrosspost['skip_reason']>, string>> = {
   visibility: '公開範囲が公開ではないため Bluesky に送っていません',
-  content_warning: 'この投稿の当時は、CW 付きの投稿を Bluesky に送っていませんでした',
+  content_warning: 'この投稿の当時は、注意書き付きの投稿を Bluesky に送っていませんでした',
   sensitive: 'この投稿の当時は、センシティブ指定の投稿を Bluesky に送っていませんでした',
   reply_to_unsent: '返信先が Bluesky にないため送っていません',
   deleted_on_bluesky: 'Bluesky で削除されていたため、送り直していません',
@@ -92,7 +92,7 @@ export const postedMessage = (
 
 export const BLUESKY_ONLY_POSTED_MESSAGE = 'Bluesky に投稿しました';
 
-export const BLUESKY_CONTENT_WARNING_NOTICE = 'Bluesky には CW の文と投稿へのリンクだけを送ります';
+export const BLUESKY_CONTENT_WARNING_NOTICE = 'Bluesky には注意書きと投稿へのリンクだけを送ります';
 export const BLUESKY_SENSITIVE_NOTICE = 'Bluesky には画像に注意のラベルを付けて送ります';
 
 /** Bluesky に本文が届く投稿かどうか。残りの文字数を出す条件に使う */

@@ -52,7 +52,7 @@ describe('NotificationItem', () => {
       status: status('p4', { spoiler_text: 'spoiler topic' }),
     }));
 
-    expect(html).toContain('CW: spoiler topic');
+    expect(html).toContain('注意書き: spoiler topic');
     expect(html).not.toContain('content of p4');
   });
 
@@ -62,7 +62,7 @@ describe('NotificationItem', () => {
       status: status('p5', { spoiler_text: '<img src=x onerror=alert(1)>' }),
     }));
 
-    expect(html).toContain('CW: &lt;img src=x onerror=alert(1)&gt;');
+    expect(html).toContain('注意書き: &lt;img src=x onerror=alert(1)&gt;');
     expect(html).not.toContain('<img src=x');
     expect(html).not.toContain('content of p5');
   });

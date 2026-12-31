@@ -24,10 +24,10 @@ export const HeartIcon = ({ filled, class: className = iconClass }: Readonly<{ f
   />
 );
 
-export const SmileIcon = () => (
+export const SmileIcon = ({ class: className = iconClass }: Readonly<{ class?: string }>) => (
   <NavIcon
     paths={['M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM8.5 14c1.5 3 5.5 3 7 0M9 9.5h.01M15 9.5h.01']}
-    class={iconClass}
+    class={className}
   />
 );
 

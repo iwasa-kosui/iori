@@ -1444,7 +1444,7 @@ describe('/api/iori/v1/bluesky/posts', () => {
     const client = replyClient();
     const t = setupReadApi({ blueskyPostClient: client });
     const me = await t.signIn('write:statuses');
-    const error = { error: 'Bluesky だけの投稿では CW とセンシティブ指定を使えません' };
+    const error = { error: 'Bluesky だけの投稿では注意書きとセンシティブ指定を使えません' };
 
     for (const extra of [{ spoiler_text: '注意' }, { sensitive: true }, { sensitive: 'true' }]) {
       const response = await post(t, me.bearer, { status: 'hi', ...extra });
