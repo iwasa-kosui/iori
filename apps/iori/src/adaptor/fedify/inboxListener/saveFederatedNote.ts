@@ -62,6 +62,11 @@ export const saveFederatedNote = async (
     return;
   }
 
+  if (note.id.origin === new URL(deps.origin).origin) {
+    getLogger().info(`Ignoring a federated Note of this server: ${note.id.href}`);
+    return;
+  }
+
   if (deps.isBlockedUri && isBlockedRemoteObject(note, deps.isBlockedUri)) {
     getLogger().info(`Ignoring a federated Note from a blocked domain: ${note.id.href}`);
     return;

@@ -203,6 +203,26 @@ describe('createOnCreate', () => {
       return { ...forwarding, addRemotePostUseCase, fetchReplyNotesRecursiveUseCase, listener, create };
     };
 
+    it.each([true, false])(
+      'ignores a post of this server that a relay sends back (followed by a local actor: %s)',
+      async (followed) => {
+        const { listener, create, addRemotePostUseCase, remotePostUpserter } = setup(followed, [{
+          relayId: 'relay-1',
+        }]);
+        const note = new Note({
+          id: new URL('https://iori.test/users/kosui/posts/1'),
+          content: 'hi',
+          attribution: kosuiId,
+          tos: [publicUri],
+        });
+
+        await listener(createCtx(), create(note));
+
+        expect(addRemotePostUseCase.run).not.toHaveBeenCalled();
+        expect(remotePostUpserter.resolve).not.toHaveBeenCalled();
+      },
+    );
+
     it('adds the post through addRemotePostUseCase when a local actor follows the actor', async () => {
       const { listener, create, addRemotePostUseCase, followedByLocalActorResolverByActorUri } = setup(true);
 

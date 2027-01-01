@@ -1,24 +1,36 @@
 import { RA } from '@iwasa-kosui/result';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 
 import type { PostDeletedStore } from '../../../domain/post/post.ts';
 import type { IoriD1Db } from '../client.ts';
 import {
   directPostParticipantsTable,
   domainEventsTable,
+  emojiReactsTable,
+  likesTable,
+  localLikesTable,
   localPostsTable,
   postImagesTable,
   postQuotesTable,
   postsTable,
+  remoteLikesTable,
   remotePostPollsTable,
   remotePostPollVotesTable,
   remotePostRecipientsTable,
   remotePostsTable,
+  repostsTable,
 } from '../schema.ts';
 
 export const createD1PostDeletedStore = (db: IoriD1Db): PostDeletedStore => ({
   store: async (event) => {
+    const likeIds = db.select({ likeId: likesTable.likeId }).from(likesTable)
+      .where(eq(likesTable.postId, event.eventPayload.postId));
     await db.batch([
+      db.delete(localLikesTable).where(inArray(localLikesTable.likeId, likeIds)),
+      db.delete(remoteLikesTable).where(inArray(remoteLikesTable.likeId, likeIds)),
+      db.delete(likesTable).where(eq(likesTable.postId, event.eventPayload.postId)),
+      db.delete(repostsTable).where(eq(repostsTable.postId, event.eventPayload.postId)),
+      db.delete(emojiReactsTable).where(eq(emojiReactsTable.postId, event.eventPayload.postId)),
       db.delete(postImagesTable).where(eq(postImagesTable.postId, event.eventPayload.postId)),
       db.delete(postQuotesTable).where(eq(postQuotesTable.postId, event.eventPayload.postId)),
       db.delete(remotePostPollVotesTable).where(eq(remotePostPollVotesTable.postId, event.eventPayload.postId)),

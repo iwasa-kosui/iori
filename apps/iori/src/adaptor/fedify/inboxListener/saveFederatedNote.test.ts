@@ -128,6 +128,18 @@ describe('saveFederatedNote', () => {
     expect(federatedTimelineItemCreatedStore.store).not.toHaveBeenCalled();
   });
 
+  it('does not save a Note of this server', async () => {
+    const { deps, remotePostUpserter, federatedTimelineItemCreatedStore } = createDeps();
+    const note = createNote('https://iori.test/users/kosui').clone({
+      id: new URL('https://iori.test/users/kosui/posts/1'),
+    });
+
+    await saveFederatedNote(deps, { note, relayId, documentLoader });
+
+    expect(remotePostUpserter.resolve).not.toHaveBeenCalled();
+    expect(federatedTimelineItemCreatedStore.store).not.toHaveBeenCalled();
+  });
+
   it('does not save a Note whose attribution is on another origin', async () => {
     const { deps, remotePostUpserter, federatedTimelineItemCreatedStore } = createDeps();
     const note = createNote('https://other.example/users/alice');
