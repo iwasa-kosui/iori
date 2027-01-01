@@ -154,4 +154,16 @@ describe('delete_own_remote_copies migration', () => {
     expect(column(sqlite, 'SELECT notificationId FROM notifications ORDER BY notificationId'))
       .toEqual(['notification-original', 'notification-remote']);
   });
+
+  it('投稿を全件走査しない', () => {
+    const sqlite = setupAfterMigration();
+    const statements = readFileSync(new URL(migrationFiles[targetIndex]!, migrationsDir), 'utf8')
+      .replace(/^--.*\n/gm, '')
+      .split('--> statement-breakpoint');
+
+    for (const statement of statements) {
+      const plan = sqlite.prepare(`EXPLAIN QUERY PLAN ${statement}`).all().map((row) => row['detail']);
+      expect(plan, statement).not.toContainEqual(expect.stringMatching(/^SCAN (posts|remote_posts)\b/));
+    }
+  });
 });
