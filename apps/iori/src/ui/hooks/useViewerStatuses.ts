@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'hono/jsx';
 
 import type { Status } from '../../adaptor/mastodon/entities.ts';
 import { isUnauthorizedError, type Page } from '../api/mastodonClient.ts';
+import { readIsLoggedIn } from '../api/navPrefetch.ts';
 import { readPageCache, writePageCache } from '../api/pageCache.ts';
 import { postChangeLog } from '../router/postChanges.ts';
 import { leaveForSignIn } from '../router/shownData.ts';
@@ -55,7 +56,8 @@ export const useViewerStatuses = ({ name, url, fetchPage, failureText }: Readonl
         setIsFirstPageSettled(true);
       }
     };
-    void loadFirstPage();
+    if (readIsLoggedIn(document)) void loadFirstPage();
+    else leaveForSignIn();
   }, []);
 
   const loadMore = useCallback(async (maxId: string) => {

@@ -10,13 +10,17 @@ import { BlueskyTimelineItemView } from '../components/BlueskyTimelineItemView.t
 import { Loading, Notice } from '../components/Notice.tsx';
 import { PageHeader } from '../components/PageHeader.tsx';
 import { cardClass, textButtonClass } from '../components/styles.ts';
-import type { BlueskyItemsUpdater } from '../hooks/optimisticBlueskyLike.ts';
 import { useBlueskyQuoteDialog } from '../hooks/useBlueskyQuoteDialog.ts';
 import { useBlueskyUriActions } from '../hooks/useBlueskyUriActions.ts';
+import { useFocusedPost } from '../hooks/useFocusedPost.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { knownContent } from '../router/knownContent.ts';
+import { postChangeLog } from '../router/postChanges.ts';
 import type { ScreenProps } from '../router/screen.ts';
+import { savedKind } from '../router/screenStore.ts';
 import { useScreenNavigation } from '../router/useScreenNavigation.ts';
-import { updateThreadItems } from './blueskyThread.ts';
+import { useScreenState } from '../router/useScreenState.ts';
+import { ShownBlueskyThread, threadItems } from './blueskyThread.ts';
 
 type ThreadNode = BlueskyPostThread['ancestors'][number];
 
@@ -63,6 +67,18 @@ export const ThreadNodeView = ({ node, isFocused, actions }: Readonly<{
   );
 };
 
+const threadKind = savedKind<ShownBlueskyThread | null>({
+  countOf: (thread) => thread === null ? 0 : threadItems(thread).length,
+  toSaved: (thread) => thread ?? undefined,
+  withPostChange: (thread, change) => thread === null ? null : ShownBlueskyThread.changePosts(thread, change),
+});
+
+const fetchThread = async (uri: string): Promise<ShownBlueskyThread> => {
+  const startedAt = Date.now();
+  const thread = ShownBlueskyThread.loaded(await fetchBlueskyPostThread(uri));
+  return postChangeLog.replay(thread, startedAt, ShownBlueskyThread.changePosts);
+};
+
 const moderationOptions = {
   removeItems: () => false,
   keptItemsNote: 'この画面の投稿は再読み込みまで表示されます',
@@ -72,18 +88,23 @@ export const BlueskyPostScreen = ({ pathname }: ScreenProps) => {
   useListShortcuts('posts');
   const uri = postUriOfPath(pathname);
   const navigation = useScreenNavigation();
-  const [thread, setThread] = useState<BlueskyPostThread | null>(null);
+  const [thread, setThread] = useScreenState<ShownBlueskyThread | null>(
+    'post:blueskyThread',
+    () => {
+      const known = uri === undefined ? undefined : knownContent.blueskyItem(uri);
+      return known === undefined ? null : ShownBlueskyThread.ofPost(known);
+    },
+    threadKind,
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const focusRef = useRef<HTMLDivElement>(null);
-  const hasScrolledRef = useRef(false);
+  const hasScrolledRef = useRef(thread !== null);
+  const { containerRef, ancestorsRef, style } = useFocusedPost(thread?.ancestors.length);
 
-  const updateItems: BlueskyItemsUpdater = useCallback((updater) => {
-    setThread((prev) => prev === null ? prev : updateThreadItems(prev, updater));
-  }, []);
   const reloadThread = useCallback(() => {
     if (uri === undefined) return;
-    fetchBlueskyPostThread(uri)
+    fetchThread(uri)
       .then(setThread)
       .catch((err) => console.error('Failed to reload the Bluesky thread:', err));
   }, [uri]);
@@ -94,7 +115,7 @@ export const BlueskyPostScreen = ({ pathname }: ScreenProps) => {
     }
     navigation.assign('/');
   }, [uri, reloadThread]);
-  const { actions: uriActions, replyDialog, reportDialog, notice } = useBlueskyUriActions(updateItems, {
+  const { actions: uriActions, replyDialog, reportDialog, notice } = useBlueskyUriActions(undefined, {
     ...moderationOptions,
     onPostDeleted,
   });
@@ -107,9 +128,12 @@ export const BlueskyPostScreen = ({ pathname }: ScreenProps) => {
       setIsLoading(false);
       return;
     }
-    fetchBlueskyPostThread(uri)
+    fetchThread(uri)
       .then(setThread)
-      .catch((err) => setError(errorMessageOf(err)))
+      .catch((err) => {
+        if (isMastodonApiError(err) && (err.status === 403 || err.status === 404)) setThread(null);
+        setError(errorMessageOf(err));
+      })
       .finally(() => setIsLoading(false));
   }, []);
 
@@ -126,24 +150,26 @@ export const BlueskyPostScreen = ({ pathname }: ScreenProps) => {
     return sent;
   }, [sendReplyOnly, reloadThread]);
 
-  if (isLoading) {
+  if (isLoading && thread === null) {
     return <Loading />;
   }
 
   const openOnBluesky = thread === null ? undefined : blueskyPostUrl(thread.post.authorDid, thread.post.uri);
 
   return (
-    <div class='flex flex-col h-full'>
+    <div ref={containerRef} class='flex flex-col h-full' style={style}>
       <PageHeader title='投稿' back={{ href: '/', label: 'ホーム' }} />
 
-      {error !== null && <Notice tone='error' class='py-8 text-center'>{error}</Notice>}
+      {error !== null && thread?.hasContext !== true && <Notice tone='error' class='py-8 text-center'>{error}</Notice>}
 
       {thread !== null && (
         <div>
           <div>
-            {thread.ancestors.map((node) => (
-              <ThreadNodeView key={node.kind === 'post' ? node.item.uri : node.uri} node={node} actions={actions} />
-            ))}
+            <div ref={ancestorsRef}>
+              {thread.ancestors.map((node) => (
+                <ThreadNodeView key={node.kind === 'post' ? node.item.uri : node.uri} node={node} actions={actions} />
+              ))}
+            </div>
             <div ref={focusRef}>
               <ThreadNodeView node={{ kind: 'post', item: thread.post }} isFocused actions={actions} />
               {openOnBluesky !== undefined && (

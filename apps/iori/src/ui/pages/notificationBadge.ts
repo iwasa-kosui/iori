@@ -10,6 +10,7 @@ import {
   fetchUnreadNotificationCount,
   NOTIFICATIONS_READ_EVENT,
 } from '../api/notificationBadge.ts';
+import { messagesAccess } from '../router/messagesAccess.ts';
 import { NAVIGATED_EVENT } from '../router/navigate.ts';
 
 const POLL_INTERVAL_MS = 60 * 1000;
@@ -44,6 +45,8 @@ if (globalThis.window && readIsLoggedIn(document)) {
     if (messagesUnavailable || document.visibilityState !== 'visible') return;
     const polled = await pollUnreadMessages((input, init) => fetch(input, init), messagePolling);
     messagePolling = polled.polling;
+    // Fediverse の会話の API は、サーバーの所有者にだけ件数を返す
+    if (polled.fediverse !== undefined) messagesAccess.set(polled.fediverse !== 'unavailable');
     if (polled.unread === 'unavailable') messagesUnavailable = true;
     applyMessageBadge(document, typeof polled.unread === 'number' ? polled.unread : 0);
   };

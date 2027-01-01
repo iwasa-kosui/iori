@@ -86,7 +86,7 @@ describe('画面内の移動', () => {
       `
       <div class="shell"><aside class="side"><nav>
         ${
-        ['/', '/likes', '/notifications', '/settings', '/settings/account', '/settings/profile', '/users/alice'].map((
+        ['/', '/likes', '/notifications', '/settings', '/settings/account', '/settings/profile', '/sign-in'].map((
           href,
         ) => `<a href="${href}">${href}</a>`).join('')
       }
@@ -131,7 +131,7 @@ describe('画面内の移動', () => {
     });
     document.addEventListener('click', seen, { once: true });
 
-    link('/users/alice').dispatchEvent(event);
+    link('/sign-in').dispatchEvent(event);
 
     expect(seen).toHaveReturnedWith(false);
     expect(text()).toBe('home /');
@@ -437,6 +437,55 @@ describe('画面内の移動', () => {
 
       expect(loader.assign).not.toHaveBeenCalled();
       expect(text()).toBe('home /');
+    });
+
+    describe('自動保存の途中で戻る操作をしたとき', () => {
+      let finish: (isSaved: boolean) => void;
+      let removeGuard: () => void;
+
+      beforeEach(async () => {
+        window.history.pushState({ key: 'older', index: 0 }, '', '/');
+        window.history.pushState({ key: 'settings', index: 1 }, '', '/settings');
+        resume();
+        await wait(FRAMES_MS);
+        pendingSaves.track(new Promise((resolve) => (finish = resolve)));
+        removeGuard = leaveGuard.addForReload(() => confirmDialog({ title: '保存', confirmLabel: '移動' }));
+        window.history.back();
+        await wait(FRAMES_MS);
+      });
+      afterEach(() => {
+        removeGuard();
+        finish(true);
+      });
+
+      const shownUrl = () => [text(), window.location.pathname, loader.reload.mock.calls.length];
+
+      it('保存が終わるまで元の URL と画面を残し、終わったら戻って読み直す', async () => {
+        expect(shownUrl()).toEqual(['settings /settings', '/settings', 0]);
+
+        finish(true);
+        await wait(FRAMES_MS * 2);
+
+        expect(shownUrl()).toEqual(['settings /settings', '/', 1]);
+      });
+
+      it('保存に失敗したら、元の URL と画面を残す', async () => {
+        finish(false);
+        await wait(FRAMES_MS * 2);
+
+        expect(shownUrl()).toEqual(['settings /settings', '/settings', 0]);
+      });
+
+      it.each([['キャンセル', '/settings', 0], ['移動', '/', 1]])(
+        '保存が上限の時間で終わらなければ確認し、「%s」なら URL は %s になる',
+        async (label, pathname, reloads) => {
+          await wait(2000);
+          await answer(label);
+          await wait(FRAMES_MS);
+
+          expect(shownUrl()).toEqual(['settings /settings', pathname, reloads]);
+        },
+      );
     });
 
     it('破棄を確認した移動では、もう一度警告しない', async () => {

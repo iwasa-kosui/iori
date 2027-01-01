@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'hono/jsx';
+import { useEffect } from 'hono/jsx';
 
 import { IORI_SOURCE_URL } from '../../helper/sourceRepository.ts';
 import { fetchInstanceSettingsOrThrow, readSiteName } from '../api/instanceSettings.ts';
 import { AboutArchitecture, bodyClass, listClass, sectionClass } from '../components/AboutArchitecture.tsx';
 import { secondaryButtonClass } from '../components/styles.ts';
+import { useScreenState } from '../router/useScreenState.ts';
 
 const content = {
   ja: {
@@ -223,7 +224,7 @@ const AboutView = ({ lang, siteName, siteDescription, aboutText }: AboutViewProp
 export const AboutScreen = () => {
   const lang = detectLanguage();
   document.documentElement.lang = lang;
-  const [settings, setSettings] = useState({ siteDescription: '', aboutText: '' });
+  const [settings, setSettings] = useScreenState('about:settings', () => ({ siteDescription: '', aboutText: '' }));
 
   useEffect(() => {
     // 読み込めなかったときは、設定の本文を出さずに iori の説明だけを表示する

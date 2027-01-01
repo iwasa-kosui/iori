@@ -9,6 +9,7 @@ import { hideQuoteInline, quoteOf, quoteTargetUrls } from '../api/quote.ts';
 import { accountHandle, accountHref, detailHref, displayStatus, isLocalAccount } from '../api/status.ts';
 import { translationErrorMessage } from '../api/translation.ts';
 import { ACTION_ATTRIBUTE, ITEM_ATTRIBUTE, POST_ATTRIBUTE } from '../keyboard/attributes.ts';
+import { knownContent } from '../router/knownContent.ts';
 import { HeartIcon, ReplyIcon, RepostIcon, SmileIcon } from './ActionIcons.tsx';
 import { confirmDialog } from './askConfirmation.tsx';
 import { BlueskyCrosspostIcon } from './BlueskyCrosspostIcon.tsx';
@@ -316,6 +317,7 @@ export const PostView = (
       onTouchStart={canLike ? handleTouchStart : undefined}
       onTouchEnd={canLike ? handleTouchEnd : undefined}
       onClick={canLike ? handleClick : undefined}
+      onClickCapture={() => knownContent.rememberStatus(status)}
     >
       {repostedBy && (
         <div class={postContextClass}>

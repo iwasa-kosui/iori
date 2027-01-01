@@ -39,7 +39,7 @@ type Override = readonly [RegExp, (url: URL, init: RequestInit | undefined) => u
 const statusPages = (total: number): Override[1] => (url) => {
   if (url.searchParams.has('since_id')) return [];
   const from = Number(url.searchParams.get('max_id')?.split('-')[1] ?? -1) + 1;
-  return from >= total ? [] : Array.from({ length: PAGE_SIZE }, (_, index) => statusAt(from + index));
+  return from >= total ? [] : Array.from({ length: pageSize }, (_, index) => statusAt(from + index));
 };
 const pageOfStatuses = statusPages(TOTAL);
 const never = () => new Promise<never>(() => {});
@@ -50,6 +50,7 @@ const changed = (url: URL, values: Partial<Status>): Status => ({
 });
 
 let overrides: readonly Override[];
+let pageSize = PAGE_SIZE;
 let held: Array<() => void> | undefined;
 let root: ReturnType<typeof createRoot>;
 let visits = 0;
@@ -61,7 +62,7 @@ const respond = async (input: RequestInfo | URL, init?: RequestInit): Promise<Re
   if (found === undefined) return respondToScreen(input);
   const headers = new Headers();
   const body = await found[1](url, init);
-  if (Array.isArray(body) && body.length === PAGE_SIZE) {
+  if (Array.isArray(body) && body.length === pageSize) {
     headers.set('Link', `<https://iori.test${url.pathname}?max_id=${body.at(-1).id}>; rel="next"`);
   }
   return Response.json(body, { headers });
@@ -106,6 +107,15 @@ const scrollTo = (y: number) => {
   window.dispatchEvent(new Event('scroll'));
 };
 
+/** 行を数えて位置を決めると、件数の2乗の時間がかかる */
+const placeRowsEvery100px = () => {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function(this: Element) {
+    const index = Number(this.getAttribute('data-item-key')?.split('-')[1] ?? -1);
+    const top = index * 100 - window.scrollY;
+    return { top, bottom: top + 100, width: 100, height: 100 } as DOMRect;
+  });
+};
+
 const newItemsButton = () =>
   [...document.querySelectorAll<HTMLButtonElement>('button[data-kbd-top-bar]')].map((button) => button.textContent);
 
@@ -127,6 +137,7 @@ describe('画面を離れて戻ったとき', () => {
     document.body.innerHTML = '<main><div id="root" data-is-logged-in="true" data-user-id="user-1"></div></main>';
     root = createRoot(document.getElementById('root')!);
     held = undefined;
+    pageSize = PAGE_SIZE;
     overrides = [
       [/^\/api\/v1\/statuses\/[^/]+\/favourite$/, (url) => changed(url, { favourited: true, favourites_count: 1 })],
       [/^\/api\/v1\/statuses\/[^/]+\/bookmark$/, (url) => changed(url, { bookmarked: true })],
@@ -396,17 +407,14 @@ describe('画面を離れて戻ったとき', () => {
   });
 
   it('300件を超えて読み進めたホームでも、読んでいた投稿から始める', async () => {
-    overrides = [[/^\/api\/v1\/timelines\/home/, statusPages(400)], ...overrides];
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function(this: Element) {
-      const index = [...document.querySelectorAll('[data-item-key]')].indexOf(this);
-      const top = index * 100 - window.scrollY;
-      return { top, bottom: top + 100, width: 100, height: 100 } as DOMRect;
-    });
+    pageSize = 80;
+    overrides = [[/^\/api\/v1\/timelines\/home/, statusPages(320)], ...overrides];
+    placeRowsEvery100px();
     open(HomeScreen, '/');
-    await settle(400);
-    expect(shownPosts()).toHaveLength(400);
-    const readingId = shownPosts()[350];
-    scrollTo(350 * 100 + 30);
+    await settle(100);
+    expect(shownPosts()).toHaveLength(320);
+    const readingId = shownPosts()[310];
+    scrollTo(310 * 100 + 30);
     await settle(2);
     open(NotificationsScreen, '/notifications');
     await settle();
@@ -419,11 +427,7 @@ describe('画面を離れて戻ったとき', () => {
   });
 
   it('ホームの更新の応答が離れた後に届いても、戻ったときに新着を知らせる', async () => {
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function(this: Element) {
-      const index = [...document.querySelectorAll('[data-item-key]')].indexOf(this);
-      const top = index * 100 - window.scrollY;
-      return { top, bottom: top + 100, width: 100, height: 100 } as DOMRect;
-    });
+    placeRowsEvery100px();
     open(HomeScreen, '/');
     await settle();
     scrollTo(530);
@@ -858,6 +862,49 @@ describe('画面を離れて戻ったとき', () => {
     expect(input().value).toBe('猫');
     expect(text()).toContain('本文7。');
     expect(searches).toHaveBeenCalledTimes(1);
+  });
+
+  it('相手のサーバーの投稿を取り込む前に検索から離れて戻ると、取り込みをやり直す', async () => {
+    const wait = gate();
+    const resolves = vi.fn(async () => {
+      if (resolves.mock.calls.length === 1) await wait.opened;
+      return { statuses: [statusAt(7)] };
+    });
+    overrides = [
+      [
+        /^\/api\/iori\/v1\/search/,
+        () => ({
+          statuses: [],
+          terms: { original: ['x'], expanded: [] },
+          dropped_original: [],
+          expansion: 'ok',
+        }),
+      ],
+      [/^\/api\/v2\/search/, resolves],
+      ...overrides,
+    ];
+    open(SearchScreen, '/search');
+    await settle();
+    const input = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    input.value = 'https://remote.example/@bob/7';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    document.querySelector('form')!.dispatchEvent(
+      new CustomEvent('submit', { bubbles: true, cancelable: true, detail: {} }),
+    );
+    await settle();
+    expect(text()).toContain('相手のサーバーから投稿を読み込んでいます');
+    open(NotificationsScreen, '/notifications');
+    await settle();
+
+    open(SearchScreen, '/search');
+    await settle();
+    expect(text()).toContain('本文7。');
+    open(NotificationsScreen, '/notifications');
+    open(SearchScreen, '/search');
+    await settle();
+
+    expect(resolves).toHaveBeenCalledTimes(2);
   });
 
   it('ログアウトを送信したら、残した画面を捨てる', async () => {

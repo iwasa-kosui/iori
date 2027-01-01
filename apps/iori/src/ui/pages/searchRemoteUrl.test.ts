@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { remoteSearchUrl } from './searchRemoteUrl.ts';
+import { remoteSearchUrl, unimportedUrl } from './searchRemoteUrl.ts';
 
 const OWN_HOST = 'iori.test';
 
@@ -36,5 +36,16 @@ describe('remoteSearchUrl', () => {
 
   it('URL として解釈できない入力は返さない', () => {
     expect(remoteSearchUrl('https://', OWN_HOST)).toBeUndefined();
+  });
+});
+
+describe('unimportedUrl', () => {
+  const url = 'https://remote.example/@alice/123';
+
+  it('取り込みの結果が無いときだけ、検索した URL を返す', () => {
+    expect(unimportedUrl(url, undefined, OWN_HOST)).toBe(url);
+    expect(unimportedUrl(url, { kind: 'failed' }, OWN_HOST)).toBeUndefined();
+    expect(unimportedUrl(url, { kind: 'loaded', count: 0 }, OWN_HOST)).toBeUndefined();
+    expect(unimportedUrl('猫', undefined, OWN_HOST)).toBeUndefined();
   });
 });

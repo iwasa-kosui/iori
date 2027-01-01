@@ -95,6 +95,7 @@ const createRecordingClient = (query: BlueskyQueryClient['query']) => {
     createReport: async () => RA.err(failure('createReport is not used')),
     createFollow: async () => RA.err(failure('createFollow is not used')),
     deleteFollow: async () => RA.err(failure('deleteFollow is not used')),
+    findFollow: async () => RA.err(failure('findFollow is not used')),
     updateSeen: async () => RA.err(failure('updateSeen is not used')),
     createBookmark: async () => RA.err(failure('createBookmark is not used')),
     deleteBookmark: async () => RA.err(failure('deleteBookmark is not used')),

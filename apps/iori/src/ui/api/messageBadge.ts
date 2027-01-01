@@ -52,14 +52,18 @@ export const nextMessagePolling = (polling: MessagePolling, bluesky: UnreadMessa
 export const pollUnreadMessages = async (
   fetcher: typeof fetch,
   polling: MessagePolling,
-): Promise<Readonly<{ unread: UnreadMessages; polling: MessagePolling }>> => {
+): Promise<Readonly<{ unread: UnreadMessages; fediverse: UnreadMessages; polling: MessagePolling }>> => {
   const [bluesky, fediverse] = await Promise.all([
     polling.blueskyUnavailable
       ? Promise.resolve<UnreadMessages>('unavailable')
       : fetchCount(fetcher, unreadMessageCountUrl(), blueskyCountOf),
     fetchCount(fetcher, unreadFediverseMessageCountUrl(), fediverseCountOf),
   ]);
-  return { unread: combineUnreadMessages([bluesky, fediverse]), polling: nextMessagePolling(polling, bluesky) };
+  return {
+    unread: combineUnreadMessages([bluesky, fediverse]),
+    fediverse,
+    polling: nextMessagePolling(polling, bluesky),
+  };
 };
 
 export const fetchUnreadMessagesBySource = async (

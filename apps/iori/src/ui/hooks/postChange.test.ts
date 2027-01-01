@@ -34,4 +34,22 @@ describe('PostChange', () => {
 
     expect(next.map(({ id }) => id)).toEqual(['p3']);
   });
+
+  it('Bluesky のフォローの操作は、その人の項目だけを変え、ほかの操作では同じ配列を返す', () => {
+    const actorOf = (did: string, followedByMe: boolean) => ({
+      did,
+      handle: did,
+      displayName: null,
+      avatar: null,
+      description: null,
+      followedByMe,
+    });
+    const actors = [actorOf('did:plc:a', false), actorOf('did:plc:b', false)];
+    const change = (relation: { followUri?: string | null; muted?: boolean }) =>
+      PostChange.applyToBlueskyActors(actors, { kind: 'blueskyRelationChanged', did: 'did:plc:b', relation });
+
+    expect(change({ followUri: 'at://me/follow/1' }).map(({ followedByMe }) => followedByMe)).toEqual([false, true]);
+    expect(change({ followUri: null })).toBe(actors);
+    expect(change({ muted: true })).toBe(actors);
+  });
 });

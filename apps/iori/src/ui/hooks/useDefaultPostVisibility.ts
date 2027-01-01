@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'hono/jsx';
 
 import { fetchPreferences } from '../api/mastodonClient.ts';
+import { readIsLoggedIn } from '../api/navPrefetch.ts';
 import { DEFAULT_POST_VISIBILITY, type PostVisibility } from '../components/postVisibility.ts';
 
 export const createDefaultPostVisibilityCache = (fetchDefault: () => Promise<PostVisibility>) => {
@@ -43,6 +44,7 @@ export const useDefaultPostVisibility = (): Readonly<{ defaultVisibility: PostVi
   const [isLoading, setIsLoading] = useState(() => cache.peek() === undefined);
 
   useEffect(() => {
+    if (!readIsLoggedIn(document)) return;
     cache.load().then(
       (loaded) => {
         setVisibility(loaded);

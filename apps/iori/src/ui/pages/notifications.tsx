@@ -10,6 +10,7 @@ import {
   notificationsUrl,
   saveNotificationsMarker,
 } from '../api/mastodonClient.ts';
+import { readIsLoggedIn } from '../api/navPrefetch.ts';
 import { fetchUnreadNotificationCount, NOTIFICATIONS_READ_EVENT } from '../api/notificationBadge.ts';
 import { readMeCache, readPageCache, writeMeCache, writePageCache } from '../api/pageCache.ts';
 import { BlueskyStatusNotice } from '../components/BlueskyStatusNotice.tsx';
@@ -23,6 +24,7 @@ import { useBlueskyStatus } from '../hooks/useBlueskyStatus.ts';
 import { useInfiniteScroll } from '../hooks/useInfiniteScroll.ts';
 import { ITEM_ATTRIBUTE } from '../keyboard/attributes.ts';
 import { useListShortcuts } from '../keyboard/useListShortcuts.ts';
+import { knownContent } from '../router/knownContent.ts';
 import { savedKind } from '../router/screenStore.ts';
 import { leaveForSignIn } from '../router/shownData.ts';
 import { useScreenState } from '../router/useScreenState.ts';
@@ -87,7 +89,8 @@ export const NotificationsScreen = () => {
         setIsFirstPageSettled(true);
       }
     };
-    fetchFirstPage();
+    if (readIsLoggedIn(document)) fetchFirstPage();
+    else leaveForSignIn();
   }, []);
 
   const newest = data === null || !isRefreshed ? undefined : NotificationFeed.newestSeen(data);
@@ -177,7 +180,15 @@ export const NotificationsScreen = () => {
         ? (
           <div class={`${cardClass} space-y-0.5 p-1.5`}>
             {NotificationFeed.entries(data).map((entry) => (
-              <div key={entry.key} class='rounded-xl' {...{ [ITEM_ATTRIBUTE]: entry.key }}>
+              <div
+                key={entry.key}
+                class='rounded-xl'
+                {...{ [ITEM_ATTRIBUTE]: entry.key }}
+                onClickCapture={() =>
+                  knownContent.rememberNotifications(
+                    entry.type === 'single' ? [entry.notification] : entry.notifications,
+                  )}
+              >
                 {entry.type === 'single'
                   ? (
                     <NotificationItem
@@ -191,8 +202,7 @@ export const NotificationsScreen = () => {
                       entry={entry}
                       recipientUsername={data.username}
                       isOpen={openGroups.has(entry.groupId)}
-                      onToggle={() =>
-                        setOpenGroups((current) => toggleGroup(current, entry.groupId))}
+                      onToggle={() => setOpenGroups((current) => toggleGroup(current, entry.groupId))}
                     />
                   )}
               </div>

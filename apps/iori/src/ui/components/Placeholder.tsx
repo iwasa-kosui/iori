@@ -1,7 +1,7 @@
 import { cardClass } from './styles.ts';
 
 // 読み込み中の場所取り。実際の並びに近い大きさにし、動きは付けない
-const blockClass = 'rounded bg-line/60';
+export const blockClass = 'rounded bg-line/60';
 
 const PostPlaceholder = () => (
   <div class={`mb-3 grid grid-cols-[44px_minmax(0,1fr)] gap-x-3 ${cardClass} px-3.5 pb-1.5 pt-3.5 md:px-4 md:pt-4`}>
@@ -15,7 +15,7 @@ const PostPlaceholder = () => (
   </div>
 );
 
-const PostPlaceholders = () => (
+export const PostPlaceholders = () => (
   <>
     <PostPlaceholder />
     <PostPlaceholder />

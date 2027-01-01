@@ -123,7 +123,13 @@ const setup = async (options: {
   client?: Partial<
     Pick<
       BlueskyClient,
-      'createFollow' | 'deleteFollow' | 'getRecord' | 'getProfileRecord' | 'putProfileRecord' | 'uploadBlob'
+      | 'createFollow'
+      | 'deleteFollow'
+      | 'findFollow'
+      | 'getRecord'
+      | 'getProfileRecord'
+      | 'putProfileRecord'
+      | 'uploadBlob'
     >
   >;
   viewerDid?: () => RA<string, BlueskyClientError>;
@@ -178,6 +184,7 @@ const setup = async (options: {
   const client = {
     createFollow: vi.fn<BlueskyClient['createFollow']>(async () => RA.ok({ uri: NEW_FOLLOW_URI })),
     deleteFollow: vi.fn<BlueskyClient['deleteFollow']>(async () => RA.ok(undefined)),
+    findFollow: vi.fn<BlueskyClient['findFollow']>(async () => RA.ok(undefined)),
     getRecord: vi.fn<BlueskyClient['getRecord']>(async () =>
       RA.err(clientError({ status: 400, code: 'RecordNotFound' }))
     ),

@@ -1,4 +1,4 @@
 import { MessagesScreen } from '../pages/messages.tsx';
-import { bootScreen } from '../router/boot.tsx';
+import { bootInPageScreen } from '../router/bootInPage.tsx';
 
-bootScreen(MessagesScreen);
+bootInPageScreen('messages', MessagesScreen);

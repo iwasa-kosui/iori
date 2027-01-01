@@ -36,6 +36,14 @@ export const IN_PAGE_SCREENS = [
   'articles',
   'blueskyFeeds',
   'federatedTimeline',
+  'localPost',
+  'localUser',
+  'remoteUser',
+  'articleDetail',
+  'about',
+  'blueskyPost',
+  'blueskyProfile',
+  'messages',
 ] as const satisfies readonly ScreenName[];
 
 export type InPageScreen = (typeof IN_PAGE_SCREENS)[number];
@@ -65,20 +73,40 @@ export const signedInScreen = (screen: ScreenName, title: ScreenRoute['title']):
 
 const settingsRoute: ScreenRoute = { ...signedInScreen('settings', 'pageTitle.settings'), shell: 'wide' };
 
+const messagesRoute = signedInScreen('messages', 'pageTitle.messages');
+
 const routes: ReadonlyMap<string, ScreenRoute> = new Map([
   ['/', publicScreen('home')],
+  ['/about', publicScreen('about', 'pageTitle.about')],
   ['/articles', publicScreen('articles', 'pageTitle.articles')],
   ['/bookmarks', signedInScreen('bookmarks', 'pageTitle.bookmarks')],
   ['/federated', signedInScreen('federatedTimeline', 'pageTitle.federatedTimeline')],
   ['/feeds', signedInScreen('blueskyFeeds', 'pageTitle.feeds')],
   ['/likes', publicScreen('likedPosts', 'pageTitle.likes')],
+  ['/messages', messagesRoute],
   ['/notifications', publicScreen('notifications', 'pageTitle.notifications')],
   ['/search', publicScreen('search', 'pageTitle.search')],
   ['/settings', settingsRoute],
 ]);
 
+const patternRoutes: readonly (readonly [RegExp, ScreenRoute])[] = [
+  [/^\/remote-users\/[^/]+\/?$/, publicScreen('remoteUser', 'pageTitle.profile')],
+  [/^\/bluesky\/profile\/[^/]+\/?$/, signedInScreen('blueskyProfile', 'pageTitle.blueskyProfile')],
+  [/^\/(?:users\/[^/]+\/)?posts\/[^/]+\/?$/, publicScreen('localPost', 'pageTitle.post')],
+  [/^\/(?:users\/[^/]+\/)?articles\/[^/]+\/?$/, publicScreen('articleDetail', 'pageTitle.article')],
+  [/^\/users\/[^/]+\/?$/, publicScreen('localUser', 'pageTitle.profile')],
+  [
+    /^\/bluesky\/profile\/did:[a-z]+:[^/]+\/post\/[^/]+\/?$/,
+    signedInScreen('blueskyPost', 'pageTitle.blueskyPost'),
+  ],
+  [/^\/messages\/fediverse\/[^/]+\/?$/, messagesRoute],
+  [/^\/messages\/(?!fediverse\/?$)[^/]+\/?$/, messagesRoute],
+];
+
 export const inPageRouteOfPath = (pathname: string): ScreenRoute | undefined =>
-  routes.get(pathname) ?? (settingsPageOfPath(pathname) === undefined ? undefined : settingsRoute);
+  routes.get(pathname)
+    ?? (settingsPageOfPath(pathname) === undefined ? undefined : settingsRoute)
+    ?? patternRoutes.find(([pattern]) => pattern.test(pathname))?.[1];
 
 export const shellClassOf = ({ shell }: ScreenRoute, isLoggedIn: boolean): string => {
   if (!isLoggedIn) return 'shell shell-solo';

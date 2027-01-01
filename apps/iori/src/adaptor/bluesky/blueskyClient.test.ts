@@ -393,6 +393,26 @@ describe('createBlueskyClient の各操作', () => {
     expect(await client.createFollow('did:plc:other')).toMatchObject({ ok: false, err: { kind: 'invalid_response' } });
   });
 
+  it('findFollow は、自分の repo の新しいフォローから、相手の記録を探す', async () => {
+    const follow = (rkey: string, subject: string) => ({
+      uri: `at://did:plc:abc/app.bsky.graph.follow/${rkey}`,
+      cid: 'c',
+      value: { $type: 'app.bsky.graph.follow', subject },
+    });
+    const records = [follow('3k2', 'did:plc:other'), follow('3k1', 'did:plc:alice')];
+    const { client, calls } = setup(stored(), [() => json({ records }), () => json({ records: [] })]);
+
+    expect(await client.findFollow('did:plc:alice')).toEqual({ ok: true, val: { uri: records[1]!.uri } });
+    expect(await client.findFollow('did:plc:alice')).toEqual({ ok: true, val: undefined });
+    const url = new URL(calls[0]!.url);
+    expect(`${url.origin}${url.pathname}`).toBe(`${PDS}/xrpc/com.atproto.repo.listRecords`);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      repo: 'did:plc:abc',
+      collection: 'app.bsky.graph.follow',
+      limit: '100',
+    });
+  });
+
   it('deleteFollow は uri の末尾を rkey として app.bsky.graph.follow の collection に送る', async () => {
     const { client, calls } = setup(stored(), [() => json({})]);
 

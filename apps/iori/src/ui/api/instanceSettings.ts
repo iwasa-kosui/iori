@@ -36,11 +36,14 @@ export const saveInstanceSettings = async (
   settings: InstanceSettingsBody,
   t: Translator = createTranslator(InstanceLocale.fallback),
 ): Promise<SaveInstanceSettingsOutcome> => {
+  const body = JSON.stringify(settings);
   try {
     const response = await fetch(path, {
       method: 'PUT',
+      // 本文が 64KiB を超えると、keepalive の送信は失敗する
+      keepalive: body.length < 20_000,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(settings),
+      body,
     });
     if (!response.ok) return { ok: false, message: failureMessage(response.status, t) };
     return { ok: true, settings: await response.json() as InstanceSettingsBody };

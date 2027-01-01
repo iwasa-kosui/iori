@@ -85,6 +85,9 @@ const applyWritesResponseSchema = z.object({
   results: z.array(z.looseObject({ uri: z.string().min(1), cid: z.string().min(1) })).min(1),
 });
 const getRecordResponseSchema = createRecordResponseSchema.extend({ value: z.unknown().optional() });
+const listFollowsResponseSchema = z.object({
+  records: z.array(z.object({ uri: z.string(), value: z.looseObject({ subject: z.string() }) })),
+});
 const getProfileRecordResponseSchema = createRecordResponseSchema.extend({ value: z.record(z.string(), z.unknown()) });
 const emptyResponseSchema = z.looseObject({});
 const queryResponseSchema = z.record(z.string(), z.unknown());
@@ -612,6 +615,19 @@ export const createBlueskyClient = (
         ? RA.err(clientError('invalid_response', 'deleteFollow received an unexpected uri'))
         : removeRecord(FOLLOW_COLLECTION, rkey);
     },
+    findFollow: (subjectDid) =>
+      withSession(async (session) => {
+        const query = new URLSearchParams({ repo: session.did, collection: FOLLOW_COLLECTION, limit: '100' });
+        const listed = await call(
+          'listFollows',
+          `${session.pdsUrl}/xrpc/com.atproto.repo.listRecords?${query.toString()}`,
+          { method: 'GET', headers: authorized(session) },
+          listFollowsResponseSchema,
+        );
+        if (!listed.ok) return listed;
+        const found = listed.val.records.find(({ value }) => value.subject === subjectDid);
+        return RA.ok(found && { uri: found.uri });
+      }),
     updateSeen: (seenAt) =>
       withSession(async (session) => {
         const updated = await call(

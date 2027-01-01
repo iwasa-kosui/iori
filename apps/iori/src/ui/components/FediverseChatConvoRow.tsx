@@ -8,9 +8,9 @@ import {
 } from '../hooks/fediverseConversation.ts';
 import { listRowClass, listRowHoverClass, postAvatarClass } from './styles.ts';
 
-type Props = Readonly<{ conversation: IoriFediverseConversationBody; now: number }>;
+type Props = Readonly<{ conversation: IoriFediverseConversationBody; now: number; onOpen: () => void }>;
 
-export const FediverseChatConvoRow = ({ conversation, now }: Props) => {
+export const FediverseChatConvoRow = ({ conversation, now, onOpen }: Props) => {
   const [peer] = conversation.peers;
   const title = fediverseConversationTitle(conversation.peers);
   const avatar = safeAbsoluteUrl(peer?.avatar);
@@ -18,6 +18,7 @@ export const FediverseChatConvoRow = ({ conversation, now }: Props) => {
   return (
     <a
       href={fediverseChatPath(conversation.key)}
+      onClickCapture={onOpen}
       data-testid='fediverse-chat-convo'
       class={`${listRowClass} ${conversation.unreadCount > 0 ? 'bg-field' : listRowHoverClass}`}
     >

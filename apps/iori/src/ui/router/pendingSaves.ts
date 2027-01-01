@@ -9,6 +9,7 @@ export const pendingSaves = {
     saves.add(save);
     void save.finally(() => saves.delete(save));
   },
+  isActive: (): boolean => saves.size > 0,
   settle: async (limitMs: number): Promise<SaveOutcome> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limit = new Promise<SaveOutcome>((resolve) => {

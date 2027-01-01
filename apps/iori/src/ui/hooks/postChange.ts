@@ -1,5 +1,8 @@
 import type { Status } from '../../adaptor/mastodon/entities.ts';
-import type { IoriBlueskyTimelineItemBody } from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
+import type {
+  IoriBlueskyActorBody,
+  IoriBlueskyTimelineItemBody,
+} from '../../adaptor/routes/workerIoriBlueskyRouter.ts';
 import {
   displayStatus,
   removeStatusesByAccountId,
@@ -11,7 +14,14 @@ import { withoutBlueskyActor } from './blueskyAuthorModeration.ts';
 
 type BlueskyItems = readonly IoriBlueskyTimelineItemBody[];
 
+/** followUri は、フォローを変えた後だけ分かる */
+export type BlueskyActor = IoriBlueskyActorBody & Readonly<{ followUri?: string | null }>;
+
 type HiddenBy = 'mute' | 'block';
+
+export type AccountRelation = Readonly<{ isFollowing: boolean; isMuted: boolean; isBlocked: boolean }>;
+
+export type BlueskyRelation = Readonly<{ followUri: string | null; muted: boolean; blockUri: string | null }>;
 
 export type PostChange =
   | Readonly<{ kind: 'statusUpdated'; postId: string; update: (status: Status) => Status }>
@@ -20,7 +30,9 @@ export type PostChange =
   | Readonly<{ kind: 'repostMade'; postId: string }>
   | Readonly<{ kind: 'accountHidden' | 'accountShown'; accountId: string; by: HiddenBy }>
   | Readonly<{ kind: 'blueskyUpdated'; update: (items: BlueskyItems) => BlueskyItems }>
-  | Readonly<{ kind: 'blueskyActorHidden' | 'blueskyActorShown'; did: string; by: HiddenBy }>;
+  | Readonly<{ kind: 'blueskyActorHidden' | 'blueskyActorShown'; did: string; by: HiddenBy }>
+  | Readonly<{ kind: 'accountRelationChanged'; accountId: string; relation: Partial<AccountRelation> }>
+  | Readonly<{ kind: 'blueskyRelationChanged'; did: string; relation: Partial<BlueskyRelation> }>;
 
 const unlessSame = <T>(before: readonly T[], after: readonly T[]): readonly T[] =>
   before.length === after.length && before.every((item, index) => item === after[index]) ? before : after;
@@ -46,6 +58,8 @@ const changedStatuses = (
     case 'blueskyUpdated':
     case 'blueskyActorHidden':
     case 'blueskyActorShown':
+    case 'accountRelationChanged':
+    case 'blueskyRelationChanged':
       return statuses;
   }
 };
@@ -59,6 +73,20 @@ const changedBlueskyItems = (items: BlueskyItems, change: PostChange): BlueskyIt
     default:
       return items;
   }
+};
+
+const changedBlueskyActors = (
+  actors: readonly BlueskyActor[],
+  change: PostChange,
+): readonly BlueskyActor[] => {
+  if (change.kind !== 'blueskyRelationChanged' || change.relation.followUri === undefined) return actors;
+  const { followUri } = change.relation;
+  const followedByMe = followUri !== null;
+  return actors.map((actor) =>
+    actor.did !== change.did || (actor.followedByMe === followedByMe && (actor.followUri ?? null) === followUri)
+      ? actor
+      : { ...actor, followedByMe, followUri }
+  );
 };
 
 const isUndoneBy = (change: PostChange, later: PostChange): boolean => {
@@ -80,5 +108,9 @@ export const PostChange = {
     unlessSame(statuses, changedStatuses(statuses, change, viewerAccountId)),
   applyToBlueskyItems: (items: BlueskyItems, change: PostChange): BlueskyItems =>
     unlessSame(items, changedBlueskyItems(items, change)),
+  applyToBlueskyActors: (
+    actors: readonly BlueskyActor[],
+    change: PostChange,
+  ): readonly BlueskyActor[] => unlessSame(actors, changedBlueskyActors(actors, change)),
   isUndoneBy,
 } as const;
